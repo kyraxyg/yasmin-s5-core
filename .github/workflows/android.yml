@@ -823,7 +823,8 @@ jobs:
           assert 'QueueSubmitBatch' in scheduler
           assert 'KYTY_GPU_PIPELINE=1' not in launch
           assert 'KYTY_PIPE_BATCH=1' not in launch
-          assert 'eColorAttachmentWrite' in indirect and 'eDepthStencilAttachmentWrite' in indirect
+          # The fix-up waits on every earlier access, which covers color and depth/stencil writes.
+          assert 'before.srcAccessMask = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite;' in indirect
           assert 'eColorAttachmentWrite' in compute and 'eDepthStencilAttachmentWrite' in compute
           assert '[DS_LIGHTING_GROUPS]' in indirect
           assert '[DS_LIGHTING_FEATURES]' in compute

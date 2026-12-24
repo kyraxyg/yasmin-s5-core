@@ -204,6 +204,7 @@ int main() {
     changed[9] ^= 4;
     assert(!Clear::MatchesCode(Clear::Shader, changed));
     assert(!Clear::MatchesCode(Clear::Shader, std::span(Clear::Code).first(27)));
+    Hot::g_dispatch_operands_active.store(true); // pipelineCache.cpp opens the capture the same way.
     Hot::dispatch_user_data = std::span(operand);
     Hot::dispatch_operands_complete = true;
     for (size_t i = 0; i < Hot::dispatch_operands.size(); ++i) Hot::NoteDispatchOperand(address, operand, true);
@@ -212,6 +213,7 @@ int main() {
     Hot::NoteDispatchOperand(address, operand, true);
     assert(!Hot::dispatch_operands_complete && Hot::dispatch_operand_count == Hot::dispatch_operands.size());
     Hot::dispatch_user_data = {};
+    Hot::g_dispatch_operands_active.store(false);
     for (auto flags : {0u, 8u, 16u, 24u, 0x2000u, 0x2008u, 0x2010u, 0x2018u}) {
         for (uint32_t x = 1; x <= 256; ++x) {
             const auto groups = (x + 63) / 64;

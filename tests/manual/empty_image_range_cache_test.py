@@ -489,15 +489,15 @@ public:
     generated += 'const bool fast=std::getenv("KYTY_DS_LOOKUP_FAST") && std::getenv("KYTY_DS_LOOKUP_FAST")[0]==\'1\';\n'
     generated += '''
 #if defined(__ANDROID__)
-Libs::Graphics::UfcPerf::sampling_stages=true;
+Libs::Graphics::UfcPerf::SamplingStagesSlot()=true;
 #endif
 Libs::Graphics::RunTests(fast);
 #if defined(__ANDROID__)
 using namespace Libs::Graphics::UfcPerf;
-Check(sampled_fast_paths[static_cast<size_t>(FastPath::ImageEmptyPage)]>0,"page hit counter absent");
-Check(sampled_fast_paths[static_cast<size_t>(FastPath::ImageEmptyRange)]>0,"range hit counter absent");
-Check(sampled_fast_paths[static_cast<size_t>(FastPath::ImageSearch)]>0,"search counter absent");
-sampling_stages=false;
+Check(SampledFastPathsSlot()[static_cast<size_t>(FastPath::ImageEmptyPage)]>0,"page hit counter absent");
+Check(SampledFastPathsSlot()[static_cast<size_t>(FastPath::ImageEmptyRange)]>0,"range hit counter absent");
+Check(SampledFastPathsSlot()[static_cast<size_t>(FastPath::ImageSearch)]>0,"search counter absent");
+SamplingStagesSlot()=false;
 #endif
 '''
     if args.benchmark:

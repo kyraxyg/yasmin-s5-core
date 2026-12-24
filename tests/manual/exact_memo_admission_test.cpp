@@ -7,7 +7,8 @@ int main() {
     ExactMemoAdmission a;
     assert(!a.Observe(0)); assert(a.Observe(0));
     a.Reset(); assert(!a.Observe(0));
-    assert(!a.Observe(16)); assert(a.Observe(16));
+    // 256 shares the slot of 0 in the 256-entry filter.
+    assert(!a.Observe(256)); assert(a.Observe(256));
     assert(!a.Observe(0)); assert(a.Observe(0));
     a.Reset();
     for (uint64_t i = 1; i <= 100000; ++i) assert(!a.Observe(i));

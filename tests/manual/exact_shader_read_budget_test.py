@@ -32,12 +32,24 @@ def main():
 namespace Common::PerfStats {
 uint64_t CurrentTraceShader() { return 1; }
 }
+// The routes drain the record thread before they trust the backing. This fixture has no pipeline,
+// so nothing is ever pending; it counts the drains that the exact routes still request.
+namespace Graphics::GpuPipeline {
+enum class DrainCause { Other };
+uint64_t drains = 0;
+bool OnBack() { return false; }
+bool MayHavePendingWrite(uint64_t, uint64_t) { return false; }
+bool HasPendingComputeWrites() { return false; }
+void DrainForFront(DrainCause, unsigned) { ++drains; }
+}
 struct Cache {
     uint64_t attempts = 0;
     uint64_t completed_fallbacks = 0, mixed_fallbacks = 0;
     bool dirty = false, proof = false;
     uint64_t GpuDirtyGeneration() const { return 1; }
     bool HasGpuDirtyBytes(uint64_t, uint64_t) const { return dirty; }
+    bool TryReadStreamOverlay(uint64_t, void*, uint64_t) { return false; }
+    bool TryReadLargeExactCopy(uint64_t, void*, uint64_t) { return false; }
     bool TryReadExactProducer(uint64_t, void* data, uint64_t, uint64_t) {
         ++attempts;
         if (!proof) return false;
@@ -90,6 +102,7 @@ int main() {
         assert(data == 0x123456);
     }
     assert(render.cache.attempts == 0);
+    assert(Graphics::GpuPipeline::drains == 0);
     render.clean_page = false;
     render.cache.dirty = true;
     assert(!Read(0x208880010, &data, 4));

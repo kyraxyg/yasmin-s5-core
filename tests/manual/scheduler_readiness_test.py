@@ -89,6 +89,7 @@ public:
     std::mutex m_operation_mutex;
     std::condition_variable m_operation_available;
     std::atomic<uint64_t> m_priority_outstanding {0};
+    std::atomic<uint64_t> m_deferred_op_tick {0};
     bool m_priority_active = false;
     uint64_t m_priority_active_tick = 0;
     BackingWriteRange m_priority_active_backing;
@@ -124,7 +125,10 @@ public:
         events.push_back({'P', tick});
     }
 };
-static thread_local CommandScheduler* g_deferred_callback_scheduler = nullptr;
+static CommandScheduler*& DeferredCallbackScheduler() {
+    static thread_local CommandScheduler* scheduler = nullptr;
+    return scheduler;
+}
 
 enum class MemoryUsage { Upload, Download };
 class StreamBuffer {

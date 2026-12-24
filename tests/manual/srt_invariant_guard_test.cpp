@@ -31,6 +31,7 @@ int main(){
     Libs::Graphics::SrtCleanPageProof p;int probes=0;bool clean=true;auto probe=[&]{++probes;return clean;};
     assert(!p.Prove(0x1000,1,1,probe)&&probes==0);assert(p.Prove(0x1000,1,1,probe)&&probes==1);for(int i=0;i<100;i++)assert(p.Prove(0x1000,1,1,probe));assert(probes==1);
     clean=false;assert(!p.Prove(0x1000,2,1,probe));assert(!p.Prove(0x1000,2,1,probe)&&probes==2);for(int i=0;i<100;i++)assert(!p.Prove(0x1000,2,1,probe));assert(probes==2);clean=true;assert(!p.Prove(0x1000,2,2,probe));assert(p.Prove(0x1000,2,2,probe)&&probes==3);
-    assert(!p.Prove(0x41000,2,2,probe));assert(!p.Prove(0x1000,2,2,probe));
+    // 0x200000 shares the 512-entry slot of 0x1000: (page >> 12) ^ (page >> 21).
+    assert(!p.Prove(0x200000,2,2,probe));assert(!p.Prove(0x1000,2,2,probe));
     std::printf("%llu graph/output comparisons, %llu invariant guards; epoch/collision/refusal controls passed\n",(unsigned long long)cases,(unsigned long long)skipped);
 }
