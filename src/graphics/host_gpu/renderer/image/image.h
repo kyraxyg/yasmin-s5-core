@@ -73,6 +73,13 @@ public:
 	// Its GPU handles are retired only when the scheduler finishes their last use.
 	[[nodiscard]] uint64_t InactiveBackingBytes() const;
 	[[nodiscard]] uint64_t ReleaseInactiveBacking();
+	[[nodiscard]] bool     HasInactiveBacking() const noexcept {
+		return m_alternate_backing.image != nullptr;
+	}
+	// The texture cache tick, stamped on every render-scale size switch.
+	static void SetScaleClock(uint64_t tick) noexcept;
+	uint64_t    last_scale_swap_tick = 0;
+	uint64_t    last_used_frame      = 0; // frame-boundary collections (TextureCache::m_gc_frame)
 	void BlockScaling() {
 		SetScaled(false);
 		scale_blocked = true;

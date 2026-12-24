@@ -658,6 +658,7 @@ void TextureCache::FreeImage(ImageId id) {
 void TextureCache::TouchImage(Image& image) {
 	if (m_written_window.image && m_slot_images.try_get(m_written_window.image) == &image)
 		m_written_window = {};
+	image.last_used_frame = m_gc_frame;
 	if (image.registered) {
 		m_lru_cache.Touch(image.lru_id, m_gc_tick);
 	}
@@ -4746,7 +4747,45 @@ void TextureCache::LogMemoryBreakdown(uint64_t used_memory) {
 	m_log_writeback_chunks = m_log_writeback_chunk_bytes = 0;
 }
 
-void TextureCache::RunGarbageCollector() {
+// --render-scale keeps a second, inactive backing of every scalable image so that it can switch size
+// without an allocation. Images that stopped switching kept paying for both: tarek369 measured
+// 880 MiB of them in Astro Bot's hub (18351b3). KYTY_RS_ALT_RELEASE_TICKS (default 120, 0 = off)
+// frees the inactive one of an image that has not switched for that long; a later switch makes a new
+// one. Astro Bot only, and independent of the pressure path in TrimGtInactiveBackings.
+void TextureCache::ReleaseIdleScaleBackings(uint64_t tick) {
+	static const uint64_t idle_ticks = [] {
+		const char* value = std::getenv("KYTY_RS_ALT_RELEASE_TICKS");
+		return value != nullptr && value[0] != '\0' ? std::strtoull(value, nullptr, 10) : 120ull;
+	}();
+	if (idle_ticks == 0 || tick % 30 != 0 || !m_scheduler.Active()) {
+		return;
+	}
+	uint64_t released = 0;
+	uint32_t count    = 0;
+	m_slot_images.ForEach([&](ImageId, Image& image) {
+		if (!image.HasInactiveBacking() || tick < image.last_scale_swap_tick + idle_ticks ||
+		    !GpuBudget::AstroAlternateEligible(
+		        image.registered, bool(image.depth_id), image.bindless_pinned, image.binding.is_bound,
+		        image.binding.is_target, image.usage.video_out,
+		        !image.kept_gpu_layers.empty() || !image.kept_unwatched.empty())) {
+			return;
+		}
+		released += image.ReleaseInactiveBacking();
+		count++;
+	});
+	if (count != 0) {
+		Log::WriteToConsoleAndLog(
+		    fmt::format("[ASTRO_IDLE_ALTERNATES] released={} MiB images={} tick={}\n",
+		                released / GpuBudget::MiB, count, tick));
+	}
+}
+
+bool TextureCache::UnderBudgetPressure() {
+	std::scoped_lock lock {m_lock};
+	return m_budget_mode && m_graphics.GetLiveDeviceMemory() >= m_pressure_gc_memory;
+}
+
+void TextureCache::RunGarbageCollector(bool frame_boundary) {
 	std::scoped_lock lock {m_lock};
 	// The title is not reliably available in the texture-cache constructor.
 	// On the first successful title lookup enable the already-tested, bounded
@@ -4772,6 +4811,14 @@ void TextureCache::RunGarbageCollector() {
 		}
 	}
 	const uint64_t   tick = m_gc_tick++;
+	if (frame_boundary) {
+		m_gc_frame++;
+	}
+	const bool astro = UfcPerf::AstroEnabled();
+	if (astro) {
+		Image::SetScaleClock(tick);
+		ReleaseIdleScaleBackings(tick);
+	}
 	if (m_budget_mode) {
 		ApplyBudgetThresholds(m_graphics.UpdateMemoryBudget());
 		// Live allocations: free space inside VMA blocks is not something eviction can return.
@@ -4779,7 +4826,7 @@ void TextureCache::RunGarbageCollector() {
 		LogMemoryBreakdown(used_memory);
 		TrimGtInactiveBackings();
 		const auto live_after_trim = m_graphics.GetLiveDeviceMemory();
-		if (live_after_trim >= m_trigger_gc_memory) {
+		if (live_after_trim >= m_trigger_gc_memory || (astro && AstroMemoryEmergency())) {
 			CollectWithinBudget(tick, live_after_trim);
 		}
 		return;

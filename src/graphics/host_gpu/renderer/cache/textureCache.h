@@ -136,7 +136,12 @@ public:
 	void UnmapMemory(uint64_t address, uint64_t size);
 	void RestoreMappedProtection(uint64_t address, uint64_t size);
 	void ProcessDownloadImages();
-	void RunGarbageCollector();
+	// frame_boundary: false for the timed collector (RenderContext::RunTimedTextureCollector).
+	void RunGarbageCollector(bool frame_boundary = true);
+	// Device memory is at the pressure threshold (budget mode only).
+	[[nodiscard]] bool UnderBudgetPressure();
+	// KYTY_MEM_EMERGENCY_MB (default 1024, 0 = off): MemAvailable is below it. Re-read every 100 ms.
+	[[nodiscard]] static bool AstroMemoryEmergency();
 	// Logs device memory by category (render targets, depth, storage, sampled, other) at most
 	// every 10 s. Caller holds m_lock.
 	void LogMemoryBreakdown(uint64_t used_memory);
@@ -154,6 +159,7 @@ private:
 	// GT only. Free redundant native/scaled alternate images through deferred
 	// Vulkan retirement, before trying to destroy authoritative cached images.
 	void TrimGtInactiveBackings();
+	void ReleaseIdleScaleBackings(uint64_t tick);
 	struct MetaDataInfo {
 		enum class Type : uint8_t { CMask, FMask, HTile };
 
@@ -324,6 +330,7 @@ private:
 	uint64_t                                          m_pressure_gc_memory = 1536ull * 1024 * 1024;
 	uint64_t         m_critical_gc_memory     = 3ull * 1024 * 1024 * 1024;
 	uint64_t         m_gc_tick                = 0;
+	uint64_t         m_gc_frame               = 0; // frame-boundary collections only
 	uint64_t         m_gpu_image_write_order  = 0; // monotonic GPU recording order
 	bool             m_budget_mode            = false;
 	bool             m_evict_written          = false;

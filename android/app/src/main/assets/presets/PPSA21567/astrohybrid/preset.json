@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 2,
+  "id": "astrohybrid",
+  "name": "Astro: 1080p + frame generation",
+  "description": "Faster lighting, 1080p output and post-processing instead of 4K, crash guards, real-time speed below 60 fps and frame generation. Patches are found by their bytes and skipped with a log line when this game version differs. Based on the AstroHybrid project.",
+  "launch": {
+    "env": {
+      "KYTY_GAME_SPEED": "1",
+      "KYTY_FRAMEGEN": "1",
+      "KYTY_MESH_MERGE": "1",
+      "KYTY_GPU_FAN_WORKERS": "3",
+      "KYTY_FRAMEGEN_MAX": "3"
+    },
+    "gamePatch": "astro_astrohybrid.json"
+  }
+}

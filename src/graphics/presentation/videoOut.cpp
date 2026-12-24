@@ -19,6 +19,7 @@
 #include "graphics/host_gpu/renderer/image/imageInfo.h"
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/host_gpu/renderer/renderContext.h"
+#include "graphics/presentation/gameStep.h"
 #include "graphics/presentation/presenter.h"
 #include "graphics/presentation/renderDoc.h"
 #include "kernel/addressFold.h"
@@ -26,6 +27,7 @@
 #include "kernel/threadPlacement.h"
 #include "libs/errno.h"
 #include "libs/libs.h"
+#include "loader/gamePatch.h"
 #include "loader/systemContent.h"
 
 #include <algorithm>
@@ -34,6 +36,7 @@
 #include <cstdio>
 #include <chrono>
 #include <cstdlib>
+#include <string>
 #include <fmt/format.h>
 #include <list>
 #include <thread>
@@ -853,7 +856,27 @@ void VideoOutDriver::Impl::VblankEnd() {
 	}
 }
 
+// KYTY_GAME_SPEED=1: the loader found Astro Bot's frame-rate block (Loader::GamePatch::LocateGameStep);
+// each presented guest frame feeds the measured rate to it (gameStep.h). Silent for other games.
+static void UpdateGameStep(GameStep::Controller& step, uint64_t now, uint64_t frequency,
+                           uint32_t refresh) {
+	if (step.Dead()) {
+		return;
+	}
+	if (!step.Attached()) {
+		const auto address = Loader::GamePatch::GameStepAddress();
+		if (address == 0) {
+			return;
+		}
+		std::string message;
+		step.Attach(address, &message);
+		::printf("Game speed: %s\n", message.c_str());
+	}
+	step.OnFrame(now, frequency, refresh);
+}
+
 void VideoOutDriver::Impl::PresentThread(std::stop_token token) {
+	GameStep::Controller game_step;
     const auto frequency = Common::Timer::QueryPerformanceFrequency();
     EXIT_IF(frequency == 0);
     const bool ds_trace = Common::GuestTrace::Enabled();
@@ -893,6 +916,7 @@ void VideoOutDriver::Impl::PresentThread(std::stop_token token) {
             if (presented) ++sample_guest_flips;
             else ++sample_empty_vblanks;
         }
+        if (presented) UpdateGameStep(game_step, frame_begin, frequency, refresh);
         if (!presented) presented = m_presenter.PresentGenerated();
 		if (!presented && m_presenter.NeedsSystemOverlayRefresh()) {
 			if (m_presenter.PresentLastFrame()) {

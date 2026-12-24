@@ -14,6 +14,7 @@
 #include "graphics/presentation/videoOut.h"
 #include "libs/errno.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <bit>
 #include <algorithm>
@@ -298,6 +299,43 @@ void RenderContext::PrepareBda() {
 	m_fault_process_pending = true;
 }
 
+static int64_t SteadyNowMs() {
+	return std::chrono::duration_cast<std::chrono::milliseconds>(
+	           std::chrono::steady_clock::now().time_since_epoch())
+	    .count();
+}
+
+// KYTY_GC_TIMED_MS=<n> (0 = off, default 250; live knob gc_ms): the texture cache ages and collects
+// at frame boundaries only, so a loading screen that shows a frame every few seconds while a level
+// streams in never makes anything old enough to evict. Entering a level from Astro Bot's hub grew
+// device memory by ~2 GB that way until the low-memory killer ended it (tarek369, 9cb95ed).
+bool RenderContext::TimedTextureCollectorDue() {
+	if (!UfcPerf::AstroEnabled()) {
+		return false;
+	}
+	static const int64_t start_ms = [] {
+		const char* value = std::getenv("KYTY_GC_TIMED_MS");
+		return value != nullptr && value[0] != '\0'
+		           ? static_cast<int64_t>(std::strtoull(value, nullptr, 10))
+		           : int64_t {250};
+	}();
+	const auto ms  = LiveKnobs::Int("gc_ms", start_ms);
+	const auto now = SteadyNowMs();
+	if (ms <= 0 || m_last_texture_gc_ms == 0 || now - m_last_texture_gc_ms < ms) {
+		return false;
+	}
+	if (!m_texture_cache.UnderBudgetPressure() && !TextureCache::AstroMemoryEmergency()) {
+		m_last_texture_gc_ms = now; // look again after another interval
+		return false;
+	}
+	return true;
+}
+
+void RenderContext::RunTimedTextureCollector() {
+	m_last_texture_gc_ms = SteadyNowMs();
+	m_texture_cache.RunGarbageCollector(false);
+}
+
 void RenderContext::RunGarbageCollector() {
 	const UfcPerf::Scoped measured(UfcPerf::Site::GarbageCollect);
 	if (m_fault_process_pending) {
@@ -315,6 +353,7 @@ void RenderContext::RunGarbageCollector() {
 	}();
 	if (clean_buffers_first) m_buffer_cache.RunGarbageCollector();
 	m_texture_cache.RunGarbageCollector();
+	m_last_texture_gc_ms = SteadyNowMs();
 	if (!clean_buffers_first) m_buffer_cache.RunGarbageCollector();
 	m_buffer_cache.PollLoopGuardLog();
 	m_buffer_cache.PollRtHalfCheck();

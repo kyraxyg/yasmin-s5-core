@@ -1171,6 +1171,14 @@ static void MoveVulkanImage(VulkanImage& into, VulkanImage& from) {
 }
 
 // Exchanges the active backing (and its views) with the alternate one.
+namespace {
+std::atomic_uint64_t g_scale_clock {0};
+} // namespace
+
+void Image::SetScaleClock(uint64_t tick) noexcept {
+	g_scale_clock.store(tick, std::memory_order_relaxed);
+}
+
 void Image::SwapBackings() {
     DemonsPrelightTrace::Cache(m_scheduler.CurrentTick(),*this,"swap_backing_before");
 	VulkanImage held;
@@ -1310,7 +1318,8 @@ void Image::SetScaled(bool want_scaled, bool preserve) {
 		}
 	}
 	SwapBackings();
-	scaled = want_scaled;
+	scaled               = want_scaled;
+	last_scale_swap_tick = g_scale_clock.load(std::memory_order_relaxed);
 }
 
 vk::Extent3D Image::HostExtent() const {

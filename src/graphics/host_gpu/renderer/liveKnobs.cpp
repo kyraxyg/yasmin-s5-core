@@ -245,6 +245,9 @@ struct TitleWorkaround {
 constexpr TitleWorkaround kTitleWorkarounds[] = {
     {"PPSA21567", "skip=2b3be82b",
      "Astro Bot: VK_ERROR_DEVICE_LOST in the crash-landing cinematic on Adreno 830"},
+    // The same shader by hash (so the same trail); without it in this build nothing matches.
+    {"PPSA21564", "skip=2b3be82b",
+     "Astro Bot: VK_ERROR_DEVICE_LOST in the crash-landing cinematic on Adreno 830"},
     // PPSA03671 (2026-11-06, pid 12685) was killed by Android's low-memory killer
     // immediately after CS 0x4aeaa757f8135f95 first bound a 2.67-GiB SSBO.
     // Segmentation still allocated the whole arena and did not fix the OOM.
@@ -262,8 +265,16 @@ bool Matches(const std::vector<std::string>& prefixes, uint64_t hash) {
 
 const Snapshot& TitleWorkarounds() {
 	static const Snapshot snapshot = [] {
+		// Default on for Android (Adreno/Turnip device losses), opt-in elsewhere;
+		// KYTY_TITLE_WORKAROUNDS=0 / =1 force it off / on.
+#if defined(__ANDROID__)
+		constexpr bool kDefaultOn = true;
+#else
+		constexpr bool kDefaultOn = false;
+#endif
 		const char* value = std::getenv("KYTY_TITLE_WORKAROUNDS");
-		if (value == nullptr || std::strcmp(value, "1") != 0) {
+		const bool  on    = value == nullptr || *value == '\0' ? kDefaultOn : std::strcmp(value, "0") != 0;
+		if (!on) {
 			return Snapshot {};
 		}
 		std::string title_id;

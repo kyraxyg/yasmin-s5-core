@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "id": "stability",
+  "name": "Astro: crash guards and real-time speed only",
+  "description": "Guards against crashes seen in heavy scenes and keeps the game at real speed below 60 fps instead of slow motion. No image quality change.",
+  "launch": {
+    "env": {
+      "KYTY_GAME_SPEED": "1"
+    },
+    "gamePatch": "astro_stability.json"
+  }
+}

@@ -61,6 +61,10 @@ public:
     void ReleaseRayOriginWatches();
 	void               PrepareBda();
 	void               RunGarbageCollector();
+	// Astro Bot: a texture collection inside a frame that runs longer than KYTY_GC_TIMED_MS while
+	// memory is short. Due: check first, the caller must drain the pipeline before running it.
+	[[nodiscard]] bool TimedTextureCollectorDue();
+	void               RunTimedTextureCollector();
 
 	void AddInterruptEq(LibKernel::EventQueue::KernelEqueue eq, int event_id);
 	void DeleteInterruptEq(LibKernel::EventQueue::KernelEqueue eq, int event_id);
@@ -96,6 +100,7 @@ private:
 	std::unique_ptr<GuestGpu> m_gpu;
 	VideoOut::VideoOutDriver* m_video_out = nullptr;
 	bool                      m_fault_process_pending = false;
+	int64_t                   m_last_texture_gc_ms    = 0;
 	bool                      m_bda_logged = false;
 
 	Common::Mutex                        m_interrupt_mutex;

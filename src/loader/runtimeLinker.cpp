@@ -1763,6 +1763,10 @@ void RuntimeLinker::Execute(const std::filesystem::path& game_patch) {
 			EXIT("Failed to apply game cheat\n");
 		}
 	}
+	if (const char* speed = std::getenv("KYTY_GAME_SPEED");
+	    speed != nullptr && std::strcmp(speed, "1") == 0 && !m_programs.empty()) {
+		GamePatch::LocateGameStep(m_programs.front());
+	}
 	// Install only when the on-disk EBOOT code signatures match the audited
 	// Bluepoint worker-poll. This hook invokes the host via FEX HLE on ARM64.
 	DemonsSoulsIdle::Install(m_programs.empty() ? nullptr : m_programs.front());

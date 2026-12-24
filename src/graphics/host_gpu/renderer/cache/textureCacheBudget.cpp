@@ -9,9 +9,11 @@
 #include "graphics/host_gpu/renderer/cache/bufferCache.h"
 #include "graphics/host_gpu/renderer/cache/textureCache.h"
 #include "graphics/host_gpu/renderer/commandScheduler.h"
+#include "graphics/host_gpu/renderer/ufcPerf.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -123,6 +125,28 @@ void TextureCache::PreflightDsSampled(ImageId keep, uint64_t incoming) {
     }
 }
 
+bool TextureCache::AstroMemoryEmergency() {
+	static const uint64_t limit = [] {
+		const char* value = std::getenv("KYTY_MEM_EMERGENCY_MB");
+		return (value != nullptr && value[0] != '\0' ? std::strtoull(value, nullptr, 10) : 1024ull) *
+		       GpuBudget::MiB;
+	}();
+	if (limit == 0) {
+		return false;
+	}
+	static std::atomic_int64_t next_read {0};
+	static std::atomic_bool    low {false};
+	const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+	                     std::chrono::steady_clock::now().time_since_epoch())
+	                     .count();
+	if (now >= next_read.load(std::memory_order_relaxed)) {
+		next_read.store(now + 100, std::memory_order_relaxed);
+		const auto available = Common::ReadProcessMemory().available;
+		low.store(available && *available < limit, std::memory_order_relaxed);
+	}
+	return low.load(std::memory_order_relaxed);
+}
+
 void TextureCache::CollectWithinBudget(uint64_t tick, uint64_t used_memory) {
 	m_gc_written_cold_bytes  = 0;
 	m_gc_written_large_bytes = 0;
@@ -150,18 +174,27 @@ void TextureCache::CollectWithinBudget(uint64_t tick, uint64_t used_memory) {
 	    }
 	}
 	const bool emergency = gt_title && available && *available < 768u * GpuBudget::MiB;
-	const bool critical  = emergency || used_memory >= m_critical_gc_memory;
+	// Astro Bot: anything unused for two frames may go when the low-memory killer is close, since
+	// uploading it again beats being killed (tarek369, 9cb95ed). Only CPU-owned images are dropped.
+	const bool astro           = UfcPerf::AstroEnabled();
+	const bool astro_emergency = astro && AstroMemoryEmergency();
+	const bool critical  = emergency || astro_emergency || used_memory >= m_critical_gc_memory;
 	const bool pressured = critical || used_memory >= m_pressure_gc_memory;
 	const auto age       = std::min<uint64_t>(
-	    emergency ? 1u : critical ? kAgeCritical : pressured ? kAgePressured : kAgeNormal,
+	    emergency ? 1u : astro_emergency ? 2u : critical ? kAgeCritical : pressured ? kAgePressured : kAgeNormal,
 	    tick);
-	const size_t limit = emergency ? 128 : critical ? 40 : pressured ? 20 : 10;
+	const size_t limit = emergency ? 128 : astro_emergency ? 256 : critical ? 40 : pressured ? 20 : 10;
 
 	const auto evictable = [&](ImageId id) -> const Image* {
 		const auto* image = m_slot_images.try_get(id);
 		if (image == nullptr || !image->registered || image->depth_id ||
 		    image->bindless_pinned || image->usage.video_out || !image->kept_gpu_layers.empty() || !image->kept_unwatched.empty() ||
 		    image->binding.is_bound || image->binding.is_target) {
+			return nullptr;
+		}
+		// The timed collector also ticks inside a long frame, so a tick age can be shorter than a
+		// frame there: what one of the last two real frames used stays (tarek369, b25da0e).
+		if (astro && m_gc_frame - image->last_used_frame < 2) {
 			return nullptr;
 		}
 		return image;
@@ -191,7 +224,8 @@ void TextureCache::CollectWithinBudget(uint64_t tick, uint64_t used_memory) {
 		freed += image->AccountedSize();
 		NoteEviction(*image, false);
 		FreeImage(id);
-		if (GpuBudget::CleanRetirementCovers(used_memory, m_trigger_gc_memory, freed)) {
+		if (!astro_emergency &&
+		    GpuBudget::CleanRetirementCovers(used_memory, m_trigger_gc_memory, freed)) {
 			return;
 		}
 	}

@@ -1156,12 +1156,19 @@ bool GuestGpu::Process(Submission& submission) {
 		cp.SetFlip({});
 	}
 
-	if (submission.type == SubmissionType::Graphics || submission.type == SubmissionType::Compute) {
+	// A collection inside a long frame needs the same drained state as one at a suspend point.
+	const bool timed_collection = first_slice && submission.type == SubmissionType::Graphics &&
+	                              m_renderer.TimedTextureCollectorDue();
+	if (!timed_collection &&
+	    (submission.type == SubmissionType::Graphics || submission.type == SubmissionType::Compute)) {
 		cp.BufferInitForFront();
 	} else {
 		GpuPipeline::DrainForFront(GpuPipeline::DrainCause::EndOfStream);
 		m_renderer.GetBufferCache().StampPendingWrites();
 		cp.BufferInit();
+	}
+	if (timed_collection) {
+		m_renderer.RunTimedTextureCollector();
 	}
 	bool complete = true;
 

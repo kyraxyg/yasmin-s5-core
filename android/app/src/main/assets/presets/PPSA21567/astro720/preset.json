@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 2,
+  "id": "astro720",
+  "name": "Astro: 720p + frame generation (fastest)",
+  "description": "The game renders its 3D scene at 1280x720 with faster lighting, crash guards, real-time speed below 60 fps and frame generation. Its patches are found by their bytes, so other game versions work or skip them with a log line. Its author measured 22.3 fps against 16.5 at 1080p on a OnePlus Pad 3. Softer image, a little more input lag. Turn off the resolution setting above when you use it.",
+  "launch": {
+    "env": {
+      "KYTY_GAME_SPEED": "1",
+      "KYTY_FRAMEGEN": "1",
+      "KYTY_MESH_MERGE": "1",
+      "KYTY_GPU_FAN_WORKERS": "3",
+      "KYTY_FRAMEGEN_MAX": "3"
+    },
+    "gamePatch": "astro_r720.json"
+  }
+}
