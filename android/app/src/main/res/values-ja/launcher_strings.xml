@@ -17,7 +17,7 @@
     <string name="ui_015" formatted="false">"設定"</string>
     <string name="ui_016" formatted="false">"ゲームが見つかりません。ゲームフォルダーを選択してください。"</string>
     <string name="ui_017" formatted="false">"マイゲーム"</string>
-    <string name="ui_018" formatted="false">"+ フォルダー"</string>
+    <string name="ui_018" formatted="false">"フォルダーを追加"</string>
     <string name="ui_019" formatted="false">"PKG をインストール"</string>
     <string name="ui_020" formatted="false">"更新"</string>
     <string name="ui_021" formatted="false">"ログを出力"</string>
@@ -44,7 +44,7 @@
     <string name="ui_042" formatted="false">"Adreno 8xx の既定ドライバーは Mainline Turnip V32 です。"</string>
     <string name="ui_043" formatted="false">"レンダリングと表示の全体設定。"</string>
     <string name="ui_044" formatted="false">"ゲーム別"</string>
-    <string name="ui_045" formatted="false">"ゲームの歯車ボタンで全体設定を上書きできます。"</string>
+    <string name="ui_045" formatted="false">"これらの値は、各ゲームの設定で個別に上書きできます。"</string>
     <string name="ui_046" formatted="false">"詳細 · FPS、フレーム時間、GPU、CPU、RAM、スワップ、バッテリー"</string>
     <string name="ui_047" formatted="false">"コンパクト · FPS、GPU、温度、RAM"</string>
     <string name="ui_048" formatted="false">"最小 · FPS のみ"</string>
@@ -57,7 +57,7 @@
     <string name="ui_055" formatted="false">"ゲーム中の ⋯ メニューで HUD の変更や終了ができます。"</string>
     <string name="ui_056" formatted="false">"一般"</string>
     <string name="ui_057" formatted="false">"映像"</string>
-    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_058" formatted="false">"ドライバー"</string>
     <string name="ui_059" formatted="false">"操作"</string>
     <string name="ui_060" formatted="false">"システムの Vulkan ドライバー"</string>
     <string name="ui_061" formatted="false">"ネイティブ"</string>
@@ -93,7 +93,7 @@
     <string name="ui_091" formatted="false">"検索の深さの上限に達しました"</string>
     <string name="ui_092" formatted="false">"フォルダー数の上限に達しました"</string>
     <string name="ui_093">"%1$s にゲームがありません。%2$s。ゲームを含むフォルダーを選択してください。"</string>
-    <string name="ui_094">"%1$s 件のゲーム（%2$s）。タップで起動、長押しで設定。"</string>
+    <string name="ui_094">"%1$s 件のゲーム（%2$s）。"</string>
     <string name="ui_095">"Demon’s Souls のパッチを適用できません：%1$s"</string>
     <string name="ui_096" formatted="false">"不明なエラー"</string>
     <string name="ui_097" formatted="false">"霧を復元できませんでした"</string>
@@ -177,7 +177,7 @@
     <string name="ui_175" formatted="false">"冗長な描画状態コマンドを避けます。"</string>
     <string name="ui_176" formatted="false">"PS5 ゲーム"</string>
     <string name="ui_177" formatted="false">"外部"</string>
-    <string name="ui_178" formatted="false">"▶ プレイ"</string>
+    <string name="ui_178" formatted="false">"プレイ"</string>
     <string name="ui_179" formatted="false">"ゲーム設定"</string>
     <string name="ui_180" formatted="false">"変更"</string>
     <string name="ui_181" formatted="false">"ダウンロード"</string>

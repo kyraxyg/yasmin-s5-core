@@ -5,12 +5,8 @@ import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import com.kytyps5.android.drivers.DriverBrowserDialog
 import java.io.IOException
 import java.util.concurrent.ExecutorService
@@ -26,31 +22,18 @@ class GpuDriverPanel(
     private val worker: ExecutorService,
     private val post: (Runnable) -> Unit,
     private val showMessage: (String) -> Unit,
-    private val label: (String) -> TextView,
 ) {
     val store = GpuDriverStore(activity.filesDir)
-    private val current: TextView = label("")
-    private var onDriversChanged: () -> Unit = {}
+    private val ui = YasminUi(activity)
 
-    fun build(onChanged: () -> Unit): View {
-        onDriversChanged = onChanged
-        refresh()
-        // Two rows of actions instead of one over-wide horizontal row on phones.
-        return LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(current)
-            addView(actions(activity.tr("Change") to ::chooseGlobal, activity.tr("Download") to ::openBrowser))
-            addView(actions(activity.tr("Import Turnip ZIP") to ::openPicker, activity.tr("Remove") to ::chooseToRemove))
-        }
-    }
+    /** Every driver as a row; the chosen one is the global driver. */
+    val list: LinearLayout = ui.column()
 
-    private fun actions(first: Pair<String, () -> Unit>, second: Pair<String, () -> Unit>) = LinearLayout(activity).apply {
-        val gap = (activity.resources.displayMetrics.density * 8).toInt()
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(0, gap, 0, 0)
-        addView(button(first.first, first.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap })
-        addView(button(second.first, second.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    }
+    fun actions(): Array<View> = arrayOf(
+        ui.button(activity.tr("Remove"), YasminUi.Kind.DANGER_TEXT, ::chooseToRemove),
+        ui.button(activity.tr("Download"), action = ::openBrowser),
+        ui.button(activity.tr("Import Turnip ZIP"), YasminUi.Kind.PRIMARY, ::openPicker),
+    )
 
     /** Driver directory for [gamePath] (per-game override, else global), or null for the system driver. */
     fun driverDirFor(gamePath: String): String? =
@@ -78,7 +61,7 @@ class GpuDriverPanel(
                 onChosen()
             }
             .setNegativeButton(activity.tr("Cancel"), null)
-            .show()
+            .open()
     }
 
     /** Import a package picked with ACTION_OPEN_DOCUMENT; called from onActivityResult. */
@@ -102,7 +85,6 @@ class GpuDriverPanel(
                     is DriverImportResult.Failure -> showMessage(activity.trDetail(result.message))
                 }
                 refresh()
-                onDriversChanged()
             })
         }
     }
@@ -126,25 +108,7 @@ class GpuDriverPanel(
             if (useNow) settings.gpuDriverId = driver.id
             showMessage(if (useNow) activity.tr("Installed %1\$s; it is now the global GPU driver.", driver.label) else activity.tr("Installed %1\$s.", driver.label))
             refresh()
-            onDriversChanged()
         }.show()
-    }
-
-    private fun chooseGlobal() {
-        val drivers = store.list()
-        val labels = listOf(activity.tr(SYSTEM_LABEL)) + drivers.map { it.label }
-        val values = listOf(LauncherSettings.SYSTEM_DRIVER) + drivers.map { it.id }
-        val checked = values.indexOf(settings.gpuDriverId).coerceAtLeast(0)
-        AlertDialog.Builder(activity)
-            .setTitle(activity.tr("GPU driver"))
-            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
-                settings.gpuDriverId = values[which]
-                dialog.dismiss()
-                refresh()
-                onDriversChanged()
-            }
-            .setNegativeButton(activity.tr("Cancel"), null)
-            .show()
     }
 
     private fun chooseToRemove() {
@@ -164,10 +128,9 @@ class GpuDriverPanel(
                     showMessage(activity.tr("Could not remove %1\$s.", driver.label))
                 }
                 refresh()
-                onDriversChanged()
             }
             .setNegativeButton(activity.tr("Cancel"), null)
-            .show()
+            .open()
     }
 
     private fun openPicker() {
@@ -185,22 +148,17 @@ class GpuDriverPanel(
 
     /** Re-reads the global choice, e.g. after the first-run default driver setup changed it. */
     fun refresh() {
-        current.text = activity.tr("GPU driver: %1\$s", nameOf(settings.gpuDriverId))
+        val drivers = store.list()
+        val rows = listOf(Triple(LauncherSettings.SYSTEM_DRIVER, activity.tr(SYSTEM_LABEL), "")) +
+            drivers.map { Triple(it.id, it.label, "") }
+        val chosen = settings.gpuDriverId
+        val missing = if (rows.any { it.first == chosen }) emptyList() else listOf(Triple(chosen, nameOf(chosen), ""))
+        list.removeAllViews()
+        list.addView(ui.radioRows(missing + rows, chosen) { settings.gpuDriverId = it })
     }
 
     private fun nameOf(id: String): String =
         if (id == LauncherSettings.SYSTEM_DRIVER) activity.tr(SYSTEM_LABEL) else store.find(id)?.label ?: activity.tr("System driver (missing: %1\$s)", id)
-
-    private fun button(text: String, onClick: () -> Unit) = Button(activity).apply {
-        this.text = text
-        isAllCaps = false
-        textSize = 13f
-        val density = activity.resources.displayMetrics.density
-        setTextColor(android.graphics.Color.rgb(194, 211, 232))
-        background = Surfaces.pressable(Surfaces.rounded(android.graphics.Color.rgb(20, 38, 60), density * 12f,
-            density.toInt(), android.graphics.Color.rgb(38, 66, 92)))
-        setOnClickListener { onClick() }
-    }
 
     companion object {
         const val REQUEST_PICK_DRIVER = 2

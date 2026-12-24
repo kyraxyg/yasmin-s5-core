@@ -1267,3 +1267,10 @@ accept both spellings. Astro Bot gameplay and all device behaviour still await a
 Delivery: Actions run 51528816863, revision 33f9192ba70edb38c3d4986ab8278ad0be03409e, artifact 17745173123,
 versionCode 104, APK SHA-256 395f4bdc379e50c9c54c38b9ccaea3a06758b353078f6ba715bf5b6175e34c21. Signature (v2),
 embedded native revision and package audit verified. Not run on a device yet.
+
+## YasminS5: launcher in the Yasmin-S4 design (2026-12-24)
+
+No Demon's Souls branch was cut, because no Demon's Souls capture or operation was examined: this build changes
+the launcher's layout, colours, typefaces and texts, plus the look of the in-game menu, HUD and control editor.
+Launch arguments, per-game patches, the emulator core and the active V4 contract with its next decision are
+unchanged. The appearance was checked in rendered screens at phone and tablet sizes, not on a device.

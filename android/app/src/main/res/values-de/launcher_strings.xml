@@ -17,16 +17,16 @@
     <string name="ui_015" formatted="false">"Einstellungen"</string>
     <string name="ui_016" formatted="false">"Keine Spiele gefunden. Wählen Sie einen Spieleordner."</string>
     <string name="ui_017" formatted="false">"Meine Spiele"</string>
-    <string name="ui_018" formatted="false">"+ Ordner"</string>
+    <string name="ui_018" formatted="false">"Ordner hinzufügen"</string>
     <string name="ui_019" formatted="false">"PKG installieren"</string>
     <string name="ui_020" formatted="false">"Aktualisieren"</string>
     <string name="ui_021" formatted="false">"Protokolle exportieren"</string>
-    <string name="ui_022" formatted="false">"BIBLIOTHEK UND SPEICHER"</string>
+    <string name="ui_022" formatted="false">"Bibliothek und Speicher"</string>
     <string name="ui_023" formatted="false">"Spieleordner und Zugriffsrechte."</string>
     <string name="ui_024" formatted="false">"Aktueller Ordner:"</string>
     <string name="ui_025" formatted="false">"Ordner wählen"</string>
     <string name="ui_026" formatted="false">"Diagnosedaten exportieren"</string>
-    <string name="ui_027" formatted="false">"LEISTUNG"</string>
+    <string name="ui_027" formatted="false">"Leistung"</string>
     <string name="ui_028" formatted="false">"Schnelle Systemeinstellungen."</string>
     <string name="ui_029" formatted="false">"Maximaler GPU-Takt (mehr Wärme)"</string>
     <string name="ui_030" formatted="false">"VIDEO"</string>
@@ -35,20 +35,20 @@
     <string name="ui_033" formatted="false">"Interne Auflösung (Vulkan)"</string>
     <string name="ui_034" formatted="false">"1080p als Referenz. Andere interne Auflösungen werden proportional skaliert; Ausgabe bleibt unverändert."</string>
     <string name="ui_035" formatted="false">"Schattenskalierung (experimentell)"</string>
-    <string name="ui_036" formatted="false">"BILDAUSGABE"</string>
+    <string name="ui_036" formatted="false">"Bildausgabe"</string>
     <string name="ui_037" formatted="false">"Hochskalierung und finale Bildeffekte."</string>
-    <string name="ui_038" formatted="false">"NACHBEARBEITUNG"</string>
+    <string name="ui_038" formatted="false">"Nachbearbeitung"</string>
     <string name="ui_039" formatted="false">"Globale Vorgaben, pro Spiel überschreibbar."</string>
     <string name="ui_040" formatted="false">"TURNIP / VULKAN"</string>
     <string name="ui_041" formatted="false">"Globalen Treiber wählen oder Turnip-ZIP importieren."</string>
     <string name="ui_042" formatted="false">"Mainline Turnip V32 ist der Standardtreiber für Adreno 8xx."</string>
     <string name="ui_043" formatted="false">"Globale Render- und Ausgabevorgaben."</string>
     <string name="ui_044" formatted="false">"PRO SPIEL"</string>
-    <string name="ui_045" formatted="false">"Über das Zahnrad lassen sich globale Einstellungen pro Spiel ändern."</string>
+    <string name="ui_045" formatted="false">"Jedes Spiel kann diese Werte in seinen Spieleinstellungen überschreiben."</string>
     <string name="ui_046" formatted="false">"Vollständig · FPS, Framezeit, GPU, CPU, RAM, Swap, Akku"</string>
     <string name="ui_047" formatted="false">"Kompakt · FPS, GPU, Temperatur und RAM"</string>
     <string name="ui_048" formatted="false">"Minimal · nur FPS"</string>
-    <string name="ui_049" formatted="false">"LEISTUNGS-HUD"</string>
+    <string name="ui_049" formatted="false">"Leistungs-HUD"</string>
     <string name="ui_050" formatted="false">"Kompakte Anzeige außerhalb der Touch-Steuerung."</string>
     <string name="ui_051" formatted="false">"HUD im Spiel anzeigen"</string>
     <string name="ui_052" formatted="false">"STEUERUNG"</string>
@@ -57,7 +57,7 @@
     <string name="ui_055" formatted="false">"Im Spiel über ⋯ das HUD ändern oder sicher beenden."</string>
     <string name="ui_056" formatted="false">"Allgemein"</string>
     <string name="ui_057" formatted="false">"Video"</string>
-    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_058" formatted="false">"Treiber"</string>
     <string name="ui_059" formatted="false">"Steuerung"</string>
     <string name="ui_060" formatted="false">"System-Vulkan-Treiber"</string>
     <string name="ui_061" formatted="false">"Nativ"</string>
@@ -93,7 +93,7 @@
     <string name="ui_091" formatted="false">"Maximale Suchtiefe erreicht"</string>
     <string name="ui_092" formatted="false">"Ordnerlimit erreicht"</string>
     <string name="ui_093">"Keine Spiele in %1$s. %2$s. Ordner mit Spielen auswählen."</string>
-    <string name="ui_094">"%1$s Spiel(e) gefunden (%2$s). Tippen zum Spielen, halten für Einstellungen."</string>
+    <string name="ui_094">"%1$s Spiel(e) gefunden (%2$s)."</string>
     <string name="ui_095">"Demon’s Souls-Patch nicht anwendbar: %1$s"</string>
     <string name="ui_096" formatted="false">"Unbekannter Fehler"</string>
     <string name="ui_097" formatted="false">"Nebel konnte nicht wiederhergestellt werden"</string>
@@ -177,7 +177,7 @@
     <string name="ui_175" formatted="false">"Vermeidet redundante Grafikzustandsbefehle."</string>
     <string name="ui_176" formatted="false">"PS5-Spiel"</string>
     <string name="ui_177" formatted="false">"EXTERN"</string>
-    <string name="ui_178" formatted="false">"▶ Spielen"</string>
+    <string name="ui_178" formatted="false">"Spielen"</string>
     <string name="ui_179" formatted="false">"Spieleinstellungen"</string>
     <string name="ui_180" formatted="false">"Ändern"</string>
     <string name="ui_181" formatted="false">"Herunterladen"</string>
@@ -350,7 +350,7 @@
     <string name="ui_348" formatted="false">"Installation abbrechen?"</string>
     <string name="ui_349" formatted="false">"Weiter installieren"</string>
     <string name="ui_350" formatted="false">"Speicher wählen"</string>
-    <string name="ui_351" formatted="false">"DEBUG"</string>
+    <string name="ui_351" formatted="false">"Debug"</string>
     <string name="ui_352">"Zeichnet ab dem nächsten Spielstart auf. Dateien: %1$s"</string>
     <string name="ui_353" formatted="false">"Debug: aus"</string>
     <string name="ui_354" formatted="false">"Debug: einfach"</string>

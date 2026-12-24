@@ -17,7 +17,7 @@
     <string name="ui_015" formatted="false">"设置"</string>
     <string name="ui_016" formatted="false">"未找到游戏。请选择游戏文件夹。"</string>
     <string name="ui_017" formatted="false">"我的游戏"</string>
-    <string name="ui_018" formatted="false">"+ 文件夹"</string>
+    <string name="ui_018" formatted="false">"添加文件夹"</string>
     <string name="ui_019" formatted="false">"安装 PKG"</string>
     <string name="ui_020" formatted="false">"刷新"</string>
     <string name="ui_021" formatted="false">"导出日志"</string>
@@ -44,7 +44,7 @@
     <string name="ui_042" formatted="false">"Mainline Turnip V32 是 Adreno 8xx 的默认驱动。"</string>
     <string name="ui_043" formatted="false">"全局渲染和显示默认值。"</string>
     <string name="ui_044" formatted="false">"按游戏"</string>
-    <string name="ui_045" formatted="false">"点击游戏封面的齿轮可覆盖全局设置。"</string>
+    <string name="ui_045" formatted="false">"每个游戏都可以在自己的设置中覆盖这些值。"</string>
     <string name="ui_046" formatted="false">"完整 · FPS、帧时间、GPU、CPU、RAM、交换区、电池"</string>
     <string name="ui_047" formatted="false">"精简 · FPS、GPU、温度和 RAM"</string>
     <string name="ui_048" formatted="false">"最小 · 仅 FPS"</string>
@@ -57,7 +57,7 @@
     <string name="ui_055" formatted="false">"游戏中使用 ⋯ 菜单调整 HUD 或安全退出。"</string>
     <string name="ui_056" formatted="false">"常规"</string>
     <string name="ui_057" formatted="false">"视频"</string>
-    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_058" formatted="false">"驱动"</string>
     <string name="ui_059" formatted="false">"控制"</string>
     <string name="ui_060" formatted="false">"系统 Vulkan 驱动"</string>
     <string name="ui_061" formatted="false">"原生"</string>
@@ -93,7 +93,7 @@
     <string name="ui_091" formatted="false">"已达到扫描深度限制"</string>
     <string name="ui_092" formatted="false">"已达到文件夹数量限制"</string>
     <string name="ui_093">"%1$s 中没有游戏。%2$s。请选择包含游戏的文件夹。"</string>
-    <string name="ui_094">"找到 %1$s 个游戏（%2$s）。点击游玩，长按设置。"</string>
+    <string name="ui_094">"找到 %1$s 个游戏（%2$s）。"</string>
     <string name="ui_095">"无法应用 Demon’s Souls 补丁：%1$s"</string>
     <string name="ui_096" formatted="false">"未知错误"</string>
     <string name="ui_097" formatted="false">"无法恢复雾效"</string>
@@ -177,7 +177,7 @@
     <string name="ui_175" formatted="false">"避免重复图形状态命令。"</string>
     <string name="ui_176" formatted="false">"PS5 游戏"</string>
     <string name="ui_177" formatted="false">"外部"</string>
-    <string name="ui_178" formatted="false">"▶ 游玩"</string>
+    <string name="ui_178" formatted="false">"游玩"</string>
     <string name="ui_179" formatted="false">"游戏设置"</string>
     <string name="ui_180" formatted="false">"更改"</string>
     <string name="ui_181" formatted="false">"下载"</string>

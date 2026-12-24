@@ -17,16 +17,16 @@
     <string name="ui_015" formatted="false">"Ayarlar"</string>
     <string name="ui_016" formatted="false">"Oyun bulunamadı. Bir oyun klasörü seçin."</string>
     <string name="ui_017" formatted="false">"Oyunlarım"</string>
-    <string name="ui_018" formatted="false">"+ Klasör"</string>
+    <string name="ui_018" formatted="false">"Klasör ekle"</string>
     <string name="ui_019" formatted="false">"PKG yükle"</string>
     <string name="ui_020" formatted="false">"Yenile"</string>
     <string name="ui_021" formatted="false">"Günlükleri aktar"</string>
-    <string name="ui_022" formatted="false">"KİTAPLIK VE DEPOLAMA"</string>
+    <string name="ui_022" formatted="false">"Kitaplık ve depolama"</string>
     <string name="ui_023" formatted="false">"Oyun klasörü ve erişim izinleri."</string>
     <string name="ui_024" formatted="false">"Geçerli klasör:"</string>
     <string name="ui_025" formatted="false">"Klasör seç"</string>
     <string name="ui_026" formatted="false">"Tanılama verilerini aktar"</string>
-    <string name="ui_027" formatted="false">"PERFORMANS"</string>
+    <string name="ui_027" formatted="false">"Performans"</string>
     <string name="ui_028" formatted="false">"Hızlı sistem ayarları."</string>
     <string name="ui_029" formatted="false">"En yüksek GPU hızı (daha çok ısınır)"</string>
     <string name="ui_030" formatted="false">"GÖRÜNTÜ"</string>
@@ -35,20 +35,20 @@
     <string name="ui_033" formatted="false">"İç çözünürlük (Vulkan)"</string>
     <string name="ui_034" formatted="false">"Referans 1080p'dir. Diğer iç çözünürlükler orantılı ölçeklenir. Çıkış çözünürlüğü değişmez."</string>
     <string name="ui_035" formatted="false">"Gölge ölçekleme (deneysel)"</string>
-    <string name="ui_036" formatted="false">"SUNUM"</string>
+    <string name="ui_036" formatted="false">"Sunum"</string>
     <string name="ui_037" formatted="false">"Görüntü büyütme ve son efektler."</string>
-    <string name="ui_038" formatted="false">"SON İŞLEME"</string>
+    <string name="ui_038" formatted="false">"Son işleme"</string>
     <string name="ui_039" formatted="false">"Genel varsayılanlar; her oyun bunları değiştirebilir."</string>
     <string name="ui_040" formatted="false">"TURNIP / VULKAN"</string>
     <string name="ui_041" formatted="false">"Genel sürücüyü seçin veya bir Turnip ZIP dosyası içe aktarın."</string>
     <string name="ui_042" formatted="false">"Adreno 8xx için varsayılan sürücü Mainline Turnip V32'dir."</string>
     <string name="ui_043" formatted="false">"Genel işleme ve sunum varsayılanları."</string>
     <string name="ui_044" formatted="false">"OYUNA ÖZEL"</string>
-    <string name="ui_045" formatted="false">"Genel ayarları tek bir oyun için değiştirmek üzere o oyunun dişli düğmesini kullanın."</string>
+    <string name="ui_045" formatted="false">"Her oyun, kendi oyun ayarlarında bu değerleri değiştirebilir."</string>
     <string name="ui_046" formatted="false">"Tam · FPS, kare süresi, GPU, CPU, RAM, takas, pil"</string>
     <string name="ui_047" formatted="false">"Kompakt · FPS, GPU, sıcaklık ve RAM"</string>
     <string name="ui_048" formatted="false">"Minimal · yalnızca FPS"</string>
-    <string name="ui_049" formatted="false">"PERFORMANS GÖSTERGESİ"</string>
+    <string name="ui_049" formatted="false">"Performans göstergesi"</string>
     <string name="ui_050" formatted="false">"Dokunmatik kontrollerden uzağa yerleşen küçük gösterge."</string>
     <string name="ui_051" formatted="false">"Oyunda performans göstergesini göster"</string>
     <string name="ui_052" formatted="false">"KONTROLLER"</string>
@@ -57,7 +57,7 @@
     <string name="ui_055" formatted="false">"Göstergeyi değiştirmek veya güvenle çıkmak için oyundaki ⋯ menüsünü kullanın."</string>
     <string name="ui_056" formatted="false">"Genel"</string>
     <string name="ui_057" formatted="false">"Görüntü"</string>
-    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_058" formatted="false">"Sürücüler"</string>
     <string name="ui_059" formatted="false">"Kontroller"</string>
     <string name="ui_060" formatted="false">"Sistem Vulkan sürücüsü"</string>
     <string name="ui_061" formatted="false">"Doğal"</string>
@@ -93,7 +93,7 @@
     <string name="ui_091" formatted="false">"Tarama derinliği sınırına ulaşıldı"</string>
     <string name="ui_092" formatted="false">"Klasör sınırına ulaşıldı"</string>
     <string name="ui_093">"%1$s içinde oyun yok. %2$s. Oyunların veya alt klasörlerinin bulunduğu bir klasör seçin."</string>
-    <string name="ui_094">"%1$s oyun bulundu (%2$s). Oynamak için dokunun, ayarlar için basılı tutun."</string>
+    <string name="ui_094">"%1$s oyun bulundu (%2$s)."</string>
     <string name="ui_095">"Demon’s Souls yaması uygulanamadı: %1$s"</string>
     <string name="ui_096" formatted="false">"Bilinmeyen hata"</string>
     <string name="ui_097" formatted="false">"Sis geri yüklenemedi"</string>
@@ -177,7 +177,7 @@
     <string name="ui_175" formatted="false">"Gereksiz grafik durumu komutlarını önler."</string>
     <string name="ui_176" formatted="false">"PS5 oyunu"</string>
     <string name="ui_177" formatted="false">"HARİCİ"</string>
-    <string name="ui_178" formatted="false">"▶ Oyna"</string>
+    <string name="ui_178" formatted="false">"Oyna"</string>
     <string name="ui_179" formatted="false">"Oyun ayarları"</string>
     <string name="ui_180" formatted="false">"Değiştir"</string>
     <string name="ui_181" formatted="false">"İndir"</string>
@@ -350,7 +350,7 @@
     <string name="ui_348" formatted="false">"Yükleme iptal edilsin mi?"</string>
     <string name="ui_349" formatted="false">"Yüklemeye devam et"</string>
     <string name="ui_350" formatted="false">"Bir depolama seçin"</string>
-    <string name="ui_351" formatted="false">"HATA AYIKLAMA"</string>
+    <string name="ui_351" formatted="false">"Hata ayıklama"</string>
     <string name="ui_352">"Bir sonraki oyun başlangıcından itibaren günlük tutar. Dosyalar: %1$s"</string>
     <string name="ui_353" formatted="false">"Hata ayıklama: kapalı"</string>
     <string name="ui_354" formatted="false">"Hata ayıklama: temel"</string>

@@ -85,11 +85,11 @@ class GameOverlays(
         text = "⋯"
         textSize = 22f
         gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
+        setTextColor(Palette.PRIMARY)
         alpha = 0.7f
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.argb(120, 0, 0, 0))
+            setColor(Color.argb(150, 9, 26, 21))
         }
         setOnClickListener { showMenu(it) }
     }
@@ -226,7 +226,6 @@ class GameOverlays(
         root.post { updateHudPosition() }
     }
 
-    /** Right-side in-game panel matching the landscape launcher's aesthetic. */
     fun consumeMenuSwipe(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val hudView = performanceHud.view
@@ -261,93 +260,48 @@ class GameOverlays(
     private fun showMenu(anchor: View) {
         if (menuDialog?.isShowing == true) return
         controller.releaseAll()
-        val sheet = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18.dp, 20.dp, 18.dp, 18.dp)
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(17, 30, 49))
-                cornerRadius = 16.dp.toFloat()
-                setStroke(1.dp, Color.rgb(53, 91, 126))
-            }
-        }
-        fun heading(text: String, size: Float, color: Int = Color.WHITE) = TextView(activity).apply {
-            this.text = text
-            textSize = size
-            setTextColor(color)
-            setPadding(0, 0, 0, 12.dp)
-            if (size >= 15f) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        }
-        sheet.addView(heading(activity.tr("YASMINS5  /  IN-GAME"), 11f, Color.rgb(107, 207, 255)))
-        sheet.addView(heading(activity.tr("Game menu"), 21f))
-        sheet.addView(heading(activity.tr("Change the overlay or exit the game."), 12f, Color.rgb(164, 187, 210)))
+        val ui = YasminUi(activity)
         lateinit var dialog: AlertDialog
-        fun action(title: String, danger: Boolean = false, onClick: () -> Unit) {
-            val button = TextView(activity).apply {
-                text = title
-                textSize = 14f
-                gravity = Gravity.CENTER_VERTICAL
-                setTextColor(if (danger) Color.rgb(255, 165, 170) else Color.WHITE)
-                setPadding(14.dp, 0, 12.dp, 0)
-                background = Surfaces.pressable(Surfaces.rounded(
-                    if (danger) Color.rgb(70, 30, 41) else Color.rgb(26, 47, 73), 12.dp.toFloat(), 1.dp,
-                    if (danger) Color.rgb(132, 59, 69) else Color.rgb(47, 79, 112)))
-                isFocusable = true
-                setOnClickListener { onClick() }
-            }
-            sheet.addView(button, LinearLayout.LayoutParams(-1, 44.dp).apply { bottomMargin = 10.dp })
-        }
-        action(activity.tr("Retomar jogo")) { dialog.dismiss() }
-        action(if (controller.visibility == View.VISIBLE) activity.tr("Hide touch controls") else activity.tr("Show touch controls")) {
-            setControllerVisible(controller.visibility != View.VISIBLE)
-            dialog.dismiss()
-        }
-        action(activity.tr("Edit touch controls")) {
-            setControllerVisible(true)
-            menuButton.visibility = View.GONE
-            editor.open()
-            updateHudPosition()
-            dialog.dismiss()
-        }
-        action(if (hudWanted) activity.tr("Hide performance HUD") else activity.tr("Show performance HUD")) {
-            setHudVisible(!hudWanted)
-            dialog.dismiss()
-        }
-        action(activity.tr("Restaurar posição da HUD")) {
-            hudAnchor = null
-            saveHudAnchor()
-            updateHudPosition()
-            dialog.dismiss()
-        }
-        action(activity.tr("HUD style: %1\$s", activity.tr(mode.label))) {
-            dialog.dismiss()
-            AlertDialog.Builder(activity)
-                .setTitle(activity.tr("Performance HUD"))
-                .setSingleChoiceItems(HudMode.entries.map { activity.tr(it.label) }.toTypedArray(),
-                    HudMode.entries.indexOf(mode)) { chooser, which ->
-                    mode = HudMode.entries[which]
-                    performanceHud.setMode(mode)
-                    LauncherSettings(activity).hudMode = mode
-                    root.post { updateHudPosition() }
-                    chooser.dismiss()
-                }
-                .setNegativeButton(activity.tr("Cancel"), null)
-                .show()
-        }
-        action(activity.tr("Exit game"), danger = true) {
-            dialog.dismiss()
-            AlertDialog.Builder(activity)
-                .setTitle(activity.tr("Exit game?"))
-                .setMessage(activity.tr("Close the game and return to the library? Unsaved progress may be lost."))
-                .setNegativeButton(activity.tr("Cancel"), null)
-                .setPositiveButton(activity.tr("Exit game")) { _, _ ->
-                    controller.releaseAll()
-                    performanceHud.stop()
-                    activity.finish()
-                }
-                .show()
-        }
+        val sheet = ui.column(
+            ui.heading(activity.tr("Game menu"), 22f),
+            // Both ways out of the menu are visible without scrolling.
+            LinearLayout(activity).apply {
+                addView(ui.button(activity.tr("Retomar jogo"), YasminUi.Kind.PRIMARY) { dialog.dismiss() },
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 10.dp })
+                addView(ui.button(activity.tr("Exit game"), YasminUi.Kind.DANGER_TEXT) {
+                    dialog.dismiss()
+                    confirmExit()
+                })
+            },
+            ui.switchLine(activity.tr("Performance HUD"), hudWanted) { setHudVisible(it) }.view,
+            ui.switchLine(activity.tr("Controles virtuais"), controller.visibility == View.VISIBLE) { setControllerVisible(it) }.view,
+            ui.settingRow(activity.tr("Estilo da HUD"), "", ui.segments(HudMode.entries.map { it to activity.tr(it.label) }, mode) {
+                mode = it
+                performanceHud.setMode(it)
+                LauncherSettings(activity).hudMode = it
+                root.post { updateHudPosition() }
+            }),
+            ui.flow(
+                ui.button(activity.tr("Edit touch controls")) {
+                    setControllerVisible(true)
+                    menuButton.visibility = View.GONE
+                    editor.open()
+                    updateHudPosition()
+                    dialog.dismiss()
+                },
+                ui.button(activity.tr("Restaurar posição da HUD")) {
+                    hudAnchor = null
+                    saveHudAnchor()
+                    updateHudPosition()
+                    dialog.dismiss()
+                },
+            ),
+            gapDp = 8,
+        ).apply { setPadding(22.dp, 20.dp, 22.dp, 20.dp) }
         val scroll = ScrollView(activity).apply {
-            isFillViewport = true
+            background = ui.rounded(Palette.SURFACE, YasminUi.PANEL_RADIUS, 1, Palette.LINE)
+            clipToOutline = true
+            isVerticalScrollBarEnabled = false
             addView(sheet, ViewGroup.LayoutParams(-1, -2))
         }
         dialog = AlertDialog.Builder(activity).setView(scroll).create()
@@ -356,10 +310,23 @@ class GameOverlays(
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
-            setGravity(Gravity.END or Gravity.TOP)
-            setLayout(minOf(340.dp, (activity.resources.displayMetrics.widthPixels * 0.74f).toInt()),
-                ViewGroup.LayoutParams.MATCH_PARENT)
+            setLayout(minOf(520.dp, (activity.resources.displayMetrics.widthPixels * 0.9f).toInt()),
+                ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+    }
+
+    private fun confirmExit() {
+        val confirm = AlertDialog.Builder(activity)
+            .setTitle(activity.tr("Exit game?"))
+            .setMessage(activity.tr("Close the game and return to the library? Unsaved progress may be lost."))
+            .setNegativeButton(activity.tr("Cancel"), null)
+            .setPositiveButton(activity.tr("Exit game")) { _, _ ->
+                controller.releaseAll()
+                performanceHud.stop()
+                activity.finish()
+            }
+            .open()
+        YasminUi.markDanger(confirm)
     }
 
     /** A real controller makes the touch overlay redundant; it can still be shown from the menu. */

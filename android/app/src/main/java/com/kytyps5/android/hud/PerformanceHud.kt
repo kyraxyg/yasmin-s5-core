@@ -1,6 +1,8 @@
 package com.kytyps5.android.hud
 
 import android.content.Context
+import com.kytyps5.android.Palette
+import com.kytyps5.android.R
 import com.kytyps5.android.tr
 import android.content.Intent
 import android.content.IntentFilter
@@ -45,20 +47,21 @@ class PerformanceHud(context: Context) {
 
     private val d = context.resources.displayMetrics.density
     private fun dp(value: Int) = (value * d).toInt().coerceAtLeast(1)
+    private val font = Typeface.create(context.resources.getFont(R.font.yasmin_body), Typeface.BOLD)
     private val compactValues = mutableListOf<TextView>()
     private val compactRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         listOf("FPS" to 26, "GPU" to 30, "TEMP" to 31, "RAM GB" to 52).forEachIndexed { index, (name, width) ->
             if (index > 0) addView(View(context).apply {
-                setBackgroundColor(Color.argb(85, 123, 158, 184))
+                setBackgroundColor(Palette.LINE)
             }, LinearLayout.LayoutParams(dp(1), dp(17)))
             val value = TextView(context).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                typeface = font
                 textSize = if (index == 0) 14f else 11f
-                setTextColor(if (index == 0) Color.rgb(102, 222, 241) else Color.rgb(235, 243, 251))
+                setTextColor(if (index == 0) Palette.ACCENT else Palette.PRIMARY)
                 setSingleLine(true)
                 ellipsize = TextUtils.TruncateAt.END
                 text = "--"
@@ -72,8 +75,8 @@ class PerformanceHud(context: Context) {
                     textSize = 8f
                     includeFontPadding = false
                     gravity = Gravity.CENTER
-                    setTextColor(Color.rgb(160, 185, 205))
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Palette.SECONDARY)
+                    typeface = font
                     letterSpacing = 0.04f
                     setSingleLine(true)
                 }, LinearLayout.LayoutParams(-1,-2))
@@ -95,14 +98,14 @@ class PerformanceHud(context: Context) {
             listOf(metrics.indices.toList()) else listOf((0..4).toList(), (5..8).toList())
         groups.forEachIndexed { rowIndex, indices ->
             if (rowIndex > 0) addView(View(context).apply {
-                setBackgroundColor(Color.argb(75, 123, 158, 184))
+                setBackgroundColor(Palette.LINE)
             }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(3); bottomMargin = dp(3) })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 indices.forEachIndexed { indexInRow, index ->
                     if (indexInRow > 0) addView(View(context).apply {
-                        setBackgroundColor(Color.argb(75, 123, 158, 184))
+                        setBackgroundColor(Palette.LINE)
                     }, LinearLayout.LayoutParams(dp(1), dp(24)))
                     val label = TextView(context).apply {
                         text = context.tr(metrics[index].label)
@@ -110,16 +113,16 @@ class PerformanceHud(context: Context) {
                         gravity = Gravity.CENTER
                         includeFontPadding = false
                         setSingleLine(true)
-                        setTextColor(Color.rgb(171, 191, 211))
+                        setTextColor(Palette.SECONDARY)
                     }
                     val value = TextView(context).apply {
                         text = metrics[index].value
                         textSize = if (index == 0) 15f else 12f
                         gravity = Gravity.CENTER
                         includeFontPadding = false
-                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        typeface = font
                         setSingleLine(true)
-                        setTextColor(if (index == 0) Color.rgb(102, 222, 241) else Color.rgb(235, 243, 251))
+                        setTextColor(if (index == 0) Palette.ACCENT else Palette.PRIMARY)
                     }
                     fullLabels += label
                     fullValues += value
@@ -136,9 +139,9 @@ class PerformanceHud(context: Context) {
         }
     }
     private val measurements = TextView(context).apply {
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = font
         textSize = 10f
-        setTextColor(Color.rgb(235,243,251))
+        setTextColor(Palette.PRIMARY)
         includeFontPadding = false
         setLineSpacing(0f, 1f)
         maxWidth = dp(235)
@@ -150,9 +153,9 @@ class PerformanceHud(context: Context) {
         gravity = Gravity.CENTER
         setPadding(dp(4), dp(3), dp(4), dp(3))
         background = GradientDrawable().apply {
-            setColor(Color.argb(210, 12, 22, 34))
+            setColor(Color.argb(215, 9, 26, 21))
             cornerRadius = dp(7).toFloat()
-            setStroke(dp(1), Color.argb(140, 81, 136, 166))
+            setStroke(dp(1), Palette.LINE)
         }
         addView(compactRow)
         addView(fullPanel)

@@ -1,12 +1,11 @@
 package com.kytyps5.android.input
 
 import android.app.Activity
+import com.kytyps5.android.Palette
+import com.kytyps5.android.YasminUi
 import com.kytyps5.android.tr
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,26 +22,26 @@ class ControllerEditor(
     private val gamePath: String?,
     private val onClosed: () -> Unit,
 ) {
-    private val density = activity.resources.displayMetrics.density
-    private val Int.dp: Int get() = (this * density).toInt()
+    private val ui = YasminUi(activity)
+    private val Int.dp: Int get() = ui.dp(this)
     private var original: OverlayLayout = overlay.layout
     private val status = TextView(activity).apply {
-        setTextColor(Color.WHITE)
+        setTextColor(Palette.PRIMARY)
         textSize = 13f
         setPadding(8.dp, 0, 12.dp, 0)
     }
 
     val view: View = HorizontalScrollView(activity).apply {
         visibility = View.GONE
-        background = GradientDrawable().apply {
-            setColor(Color.argb(235, 17, 30, 49))
-            cornerRadius = 12f * density
-        }
+        background = ui.rounded(Palette.SURFACE, YasminUi.PANEL_RADIUS, 1, Palette.LINE)
+        isHorizontalScrollBarEnabled = false
         addView(
             LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(8.dp, 4.dp, 8.dp, 4.dp)
+                setPadding(8.dp, 6.dp, 8.dp, 6.dp)
+                showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+                dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(6.dp, 1) }
                 addView(status)
                 addView(button("−") { resize(-SCALE_STEP) })
                 addView(button("+") { resize(SCALE_STEP) })
@@ -50,9 +49,9 @@ class ControllerEditor(
                 addView(button(activity.tr("Opacity −")) { opacity(-OPACITY_STEP) })
                 addView(button(activity.tr("Opacity +")) { opacity(OPACITY_STEP) })
                 addView(button(activity.tr("Reset")) { reset() })
-                if (gamePath != null) addView(button(activity.tr("Save for game")) { save(gamePath) })
+                if (gamePath != null) addView(button(activity.tr("Save for game"), YasminUi.Kind.PRIMARY) { save(gamePath) })
                 addView(button(activity.tr("Save default")) { save(null) })
-                addView(button(activity.tr("Cancel")) { cancel() })
+                addView(button(activity.tr("Cancel"), YasminUi.Kind.TEXT) { cancel() })
             },
         )
     }
@@ -118,13 +117,11 @@ class ControllerEditor(
         status.text = message ?: activity.tr("%1\$s · opacity %2\$s%%", selection, (overlay.layout.opacity * 100).toInt())
     }
 
-    private fun button(label: String, onClick: () -> Unit) = Button(activity).apply {
-        text = label
-        isAllCaps = false
-        minWidth = 0
-        minimumWidth = 0
-        setOnClickListener { onClick() }
-    }
+    private fun button(label: String, kind: YasminUi.Kind = YasminUi.Kind.NORMAL, onClick: () -> Unit) =
+        ui.button(label, kind, onClick).apply {
+            minHeight = 42.dp
+            minimumHeight = 42.dp
+        }
 
     private companion object {
         const val SCALE_STEP = 0.1f

@@ -279,7 +279,7 @@ class TouchControllerView(
         val IDLE_FILL = Color.rgb(20, 20, 24)
         val PRESSED_FILL = Color.rgb(230, 230, 235)
         val KNOB_FILL = Color.rgb(60, 60, 68)
-        val SELECTION = Color.rgb(255, 196, 0)
+        val SELECTION = Color.rgb(255, 208, 74)
         val CROSS_COLOR = Color.rgb(124, 178, 232)
         val CIRCLE_COLOR = Color.rgb(255, 102, 102)
         val SQUARE_COLOR = Color.rgb(232, 149, 200)

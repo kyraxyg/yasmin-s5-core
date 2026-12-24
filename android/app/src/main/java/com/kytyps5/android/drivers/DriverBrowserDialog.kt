@@ -1,18 +1,17 @@
 package com.kytyps5.android.drivers
 
 import android.app.Activity
+import com.kytyps5.android.Palette
+import com.kytyps5.android.YasminUi
+import com.kytyps5.android.open
 import com.kytyps5.android.tr
 import com.kytyps5.android.trDetail
 import android.app.AlertDialog
-import android.graphics.Typeface
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import com.kytyps5.android.DriverImportResult
 import com.kytyps5.android.GpuDriver
@@ -38,8 +37,8 @@ class DriverBrowserDialog(
 ) {
     private val catalog = DriverCatalog(ReleaseCache(File(activity.cacheDir, CACHE_DIR)), GitHubReleaseSource())
     private val downloader = DriverDownloader(File(activity.cacheDir, DOWNLOAD_DIR))
-    private val density = activity.resources.displayMetrics.density
-    private val Int.dp: Int get() = (this * density).toInt()
+    private val ui = YasminUi(activity)
+    private val Int.dp: Int get() = ui.dp(this)
 
     private lateinit var status: TextView
     private lateinit var list: LinearLayout
@@ -54,34 +53,20 @@ class DriverBrowserDialog(
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
 
     fun show() {
-        val spinner = Spinner(activity).apply {
-            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, DriverRepo.CURATED.map { it.label })
+        val picker = ui.picker(DriverRepo.CURATED.map { it.label }, 0) {
+            repo = DriverRepo.CURATED[it]
+            load(forceRefresh = false)
         }
-        status = text("", 13f, secondary = true)
-        list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val header = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(spinner, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(activity).apply {
-                text = activity.tr("Refresh")
-                setOnClickListener { load(forceRefresh = true) }
-            })
-        }
-        val content = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20.dp, 8.dp, 20.dp, 0)
-            addView(header)
-            addView(status)
-            addView(list)
-        }
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                repo = DriverRepo.CURATED[position]
-                load(forceRefresh = false)
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
+        status = ui.dim("")
+        list = ui.column()
+        val content = ui.column(
+            LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(picker, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10.dp })
+                addView(ui.button(activity.tr("Refresh")) { load(forceRefresh = true) })
+            },
+            status, list,
+        ).apply { setPadding(18.dp, 8.dp, 18.dp, 8.dp) }
         AlertDialog.Builder(activity)
             .setTitle(activity.tr("Download GPU drivers"))
             .setView(ScrollView(activity).apply { addView(content) })
@@ -90,7 +75,8 @@ class DriverBrowserDialog(
                 cancelled.set(true)
                 worker.shutdown()
             }
-            .show()
+            .open()
+        load(forceRefresh = false)
     }
 
     private fun load(forceRefresh: Boolean) {
@@ -120,26 +106,25 @@ class DriverBrowserDialog(
 
     private fun addRelease(release: DriverRelease) {
         val pre = if (release.prerelease) activity.tr(" · pre-release") else ""
-        list.addView(text("${release.title}  ${release.publishedDate}$pre", 15f, bold = true).apply { setPadding(0, 12.dp, 0, 2.dp) })
+        list.addView(ui.heading("${release.title}  ${release.publishedDate}$pre", 17f).apply { setPadding(0, 8.dp, 0, 0) })
         release.assets
             .map { it to DriverAdvisor.advise(model, release.tag, it.name) }
             .sortedBy { it.second.verdict.rank }
-            .forEach { (asset, advice) -> list.addView(assetRow(asset, advice)) }
+            .forEach { (asset, advice) -> ui.add(list, assetRow(asset, advice)) }
     }
 
     private fun assetRow(asset: DriverAsset, advice: DriverAdvisor.Advice): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        val info = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text("${asset.name}  (${megabytes(asset.size)})", 14f))
-            val badge = activity.tr(advice.verdict.badge).let { if (it.isEmpty()) "" else "$it: " }
-            addView(text(badge + activity.trDetail(advice.reason), 12f, secondary = advice.verdict != DriverAdvisor.Verdict.RECOMMENDED))
-        }
-        addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(Button(activity).apply {
-            text = activity.tr("Get")
-            setOnClickListener { download(asset) }
-        })
+        gravity = Gravity.CENTER_VERTICAL
+        background = ui.rounded(Palette.RAISED, YasminUi.CONTROL_RADIUS)
+        setPadding(16.dp, 10.dp, 10.dp, 10.dp)
+        val badge = activity.tr(advice.verdict.badge).let { if (it.isEmpty()) "" else "$it: " }
+        val recommended = advice.verdict == DriverAdvisor.Verdict.RECOMMENDED
+        addView(ui.column(
+            ui.text("${asset.name}  (${megabytes(asset.size)})", bold = true),
+            ui.dim(badge + activity.trDetail(advice.reason), if (recommended) Palette.ACCENT else Palette.SECONDARY),
+            gapDp = 2,
+        ), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 10.dp })
+        addView(ui.button(activity.tr("Get"), if (recommended) YasminUi.Kind.PRIMARY else YasminUi.Kind.TEXT) { download(asset) })
     }
 
     private fun download(asset: DriverAsset) {
@@ -195,7 +180,7 @@ class DriverBrowserDialog(
                 done.file.delete()
                 busy = false
             }
-            .show()
+            .open()
     }
 
     private fun install(file: File, useNow: Boolean) {
@@ -240,14 +225,6 @@ class DriverBrowserDialog(
     }
 
     private fun megabytes(bytes: Long): String = String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0)
-
-    private fun text(value: String, sizeSp: Float, bold: Boolean = false, secondary: Boolean = false) =
-        TextView(activity).apply {
-            text = value
-            textSize = sizeSp
-            if (bold) setTypeface(typeface, Typeface.BOLD)
-            if (secondary) alpha = 0.7f
-        }
 
     private companion object {
         const val CACHE_DIR = "driver_catalog"

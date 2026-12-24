@@ -1,0 +1,6 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40F7F4E6">
+    <item><selector>
+        <item android:state_focused="true"><shape><solid android:color="@color/yasmin_accent"/><corners android:radius="12dp"/><stroke android:width="3dp" android:color="@color/yasmin_primary"/></shape></item>
+        <item><shape><solid android:color="@color/yasmin_accent"/><corners android:radius="12dp"/></shape></item>
+    </selector></item>
+</ripple>

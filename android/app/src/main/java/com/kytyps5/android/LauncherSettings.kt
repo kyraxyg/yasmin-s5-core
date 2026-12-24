@@ -14,6 +14,11 @@ class LauncherSettings(context: Context) {
         get() = prefs.getBoolean("storage_access_prompt_shown", false)
         set(value) { prefs.edit().putBoolean("storage_access_prompt_shown", value).apply() }
 
+    /** Path of the game selected last in the library. */
+    var lastGame: String?
+        get() = prefs.getString("last_game", null)
+        set(value) { prefs.edit().putString("last_game", value).apply() }
+
     var gamesRoot: String
         get() = prefs.getString(KEY_GAMES_ROOT, DEFAULT_GAMES_ROOT) ?: DEFAULT_GAMES_ROOT
         set(value) {

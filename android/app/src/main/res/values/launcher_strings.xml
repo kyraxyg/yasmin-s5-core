@@ -17,16 +17,16 @@
     <string name="ui_015" formatted="false">"Settings"</string>
     <string name="ui_016" formatted="false">"No games found. Choose a game folder."</string>
     <string name="ui_017" formatted="false">"My games"</string>
-    <string name="ui_018" formatted="false">"+ Folder"</string>
+    <string name="ui_018" formatted="false">"Add folder"</string>
     <string name="ui_019" formatted="false">"Install PKG"</string>
     <string name="ui_020" formatted="false">"Refresh"</string>
     <string name="ui_021" formatted="false">"Export logs"</string>
-    <string name="ui_022" formatted="false">"LIBRARY AND STORAGE"</string>
+    <string name="ui_022" formatted="false">"Library and storage"</string>
     <string name="ui_023" formatted="false">"Game folder and access permissions."</string>
     <string name="ui_024" formatted="false">"Current folder:"</string>
     <string name="ui_025" formatted="false">"Choose folder"</string>
     <string name="ui_026" formatted="false">"Export diagnostics"</string>
-    <string name="ui_027" formatted="false">"PERFORMANCE"</string>
+    <string name="ui_027" formatted="false">"Performance"</string>
     <string name="ui_028" formatted="false">"Quick system settings."</string>
     <string name="ui_029" formatted="false">"Maximum GPU clock (more heat)"</string>
     <string name="ui_030" formatted="false">"VIDEO"</string>
@@ -35,20 +35,20 @@
     <string name="ui_033" formatted="false">"Internal resolution (Vulkan)"</string>
     <string name="ui_034" formatted="false">"1080p reference. Other internal resolutions scale proportionally. Output resolution is unchanged."</string>
     <string name="ui_035" formatted="false">"Shadow scaling (experimental)"</string>
-    <string name="ui_036" formatted="false">"PRESENTATION"</string>
+    <string name="ui_036" formatted="false">"Presentation"</string>
     <string name="ui_037" formatted="false">"Image upscaling and final effects."</string>
-    <string name="ui_038" formatted="false">"POST-PROCESSING"</string>
+    <string name="ui_038" formatted="false">"Post-processing"</string>
     <string name="ui_039" formatted="false">"Global defaults; each game can override them."</string>
     <string name="ui_040" formatted="false">"TURNIP / VULKAN"</string>
     <string name="ui_041" formatted="false">"Choose the global driver or import a Turnip ZIP."</string>
     <string name="ui_042" formatted="false">"Mainline Turnip V32 is the default driver for Adreno 8xx."</string>
     <string name="ui_043" formatted="false">"Global rendering and presentation defaults."</string>
     <string name="ui_044" formatted="false">"PER GAME"</string>
-    <string name="ui_045" formatted="false">"Use a game’s gear button to override global settings."</string>
+    <string name="ui_045" formatted="false">"Each game can override these values in its own game settings."</string>
     <string name="ui_046" formatted="false">"Full · FPS, frame time, GPU, CPU, RAM, swap, battery"</string>
     <string name="ui_047" formatted="false">"Compact · FPS, GPU, temperature and RAM"</string>
     <string name="ui_048" formatted="false">"Minimal · FPS only"</string>
-    <string name="ui_049" formatted="false">"PERFORMANCE HUD"</string>
+    <string name="ui_049" formatted="false">"Performance HUD"</string>
     <string name="ui_050" formatted="false">"Compact overlay positioned away from touch controls."</string>
     <string name="ui_051" formatted="false">"Show in-game HUD"</string>
     <string name="ui_052" formatted="false">"CONTROLS"</string>
@@ -57,7 +57,7 @@
     <string name="ui_055" formatted="false">"Use the ⋯ menu in game to change the HUD or exit safely."</string>
     <string name="ui_056" formatted="false">"General"</string>
     <string name="ui_057" formatted="false">"Video"</string>
-    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_058" formatted="false">"Drivers"</string>
     <string name="ui_059" formatted="false">"Controls"</string>
     <string name="ui_060" formatted="false">"System Vulkan driver"</string>
     <string name="ui_061" formatted="false">"Native"</string>
@@ -93,7 +93,7 @@
     <string name="ui_091" formatted="false">"Scan depth limit reached"</string>
     <string name="ui_092" formatted="false">"Folder limit reached"</string>
     <string name="ui_093">"No games in %1$s. %2$s. Choose a folder containing games or their subfolders."</string>
-    <string name="ui_094">"%1$s game(s) found (%2$s). Tap to play; hold for settings."</string>
+    <string name="ui_094">"%1$s game(s) found (%2$s)."</string>
     <string name="ui_095">"Demon’s Souls patch could not be applied: %1$s"</string>
     <string name="ui_096" formatted="false">"Unknown error"</string>
     <string name="ui_097" formatted="false">"Could not restore fog"</string>
@@ -177,7 +177,7 @@
     <string name="ui_175" formatted="false">"Avoids redundant graphics state commands."</string>
     <string name="ui_176" formatted="false">"PS5 game"</string>
     <string name="ui_177" formatted="false">"EXTERNAL"</string>
-    <string name="ui_178" formatted="false">"▶ Play"</string>
+    <string name="ui_178" formatted="false">"Play"</string>
     <string name="ui_179" formatted="false">"Game settings"</string>
     <string name="ui_180" formatted="false">"Change"</string>
     <string name="ui_181" formatted="false">"Download"</string>
@@ -350,7 +350,7 @@
     <string name="ui_348" formatted="false">"Cancel the installation?"</string>
     <string name="ui_349" formatted="false">"Keep installing"</string>
     <string name="ui_350" formatted="false">"Choose a storage"</string>
-    <string name="ui_351" formatted="false">"DEBUG"</string>
+    <string name="ui_351" formatted="false">"Debug"</string>
     <string name="ui_352">"Records logs from the next game start. Files: %1$s"</string>
     <string name="ui_353" formatted="false">"Debug: off"</string>
     <string name="ui_354" formatted="false">"Debug: basic"</string>

@@ -1,26 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A jasmine ("yasmin") flower with five petals. -->
+<!-- The jasmine ("yasmin") flower of the Yasmin apps. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="30dp"
-    android:height="30dp"
-    android:viewportWidth="60"
-    android:viewportHeight="60">
-    <group android:translateX="-24" android:translateY="-23">
-        <group android:pivotX="54" android:pivotY="54" android:rotation="0">
-            <path android:fillColor="#FF8FDCFF" android:pathData="M54,51.5 C45,46 43.5,33 54,25.5 C64.5,33 63,46 54,51.5 Z" />
-        </group>
-        <group android:pivotX="54" android:pivotY="54" android:rotation="72">
-            <path android:fillColor="#FF8FDCFF" android:pathData="M54,51.5 C45,46 43.5,33 54,25.5 C64.5,33 63,46 54,51.5 Z" />
-        </group>
-        <group android:pivotX="54" android:pivotY="54" android:rotation="144">
-            <path android:fillColor="#FF8FDCFF" android:pathData="M54,51.5 C45,46 43.5,33 54,25.5 C64.5,33 63,46 54,51.5 Z" />
-        </group>
-        <group android:pivotX="54" android:pivotY="54" android:rotation="216">
-            <path android:fillColor="#FF8FDCFF" android:pathData="M54,51.5 C45,46 43.5,33 54,25.5 C64.5,33 63,46 54,51.5 Z" />
-        </group>
-        <group android:pivotX="54" android:pivotY="54" android:rotation="288">
-            <path android:fillColor="#FF8FDCFF" android:pathData="M54,51.5 C45,46 43.5,33 54,25.5 C64.5,33 63,46 54,51.5 Z" />
-        </group>
-        <path android:fillColor="#FFFFC94D" android:pathData="M54,49.4a4.6,4.6 0,1 0,0.01 0z" />
+    android:width="34dp"
+    android:height="34dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <group android:pivotX="20" android:pivotY="20" android:rotation="0">
+        <path android:fillColor="@color/yasmin_primary" android:pathData="M20,18 C11,12 13,1 20,1 C27,1 29,12 20,18 Z" />
     </group>
+    <group android:pivotX="20" android:pivotY="20" android:rotation="72">
+        <path android:fillColor="@color/yasmin_primary" android:pathData="M20,18 C11,12 13,1 20,1 C27,1 29,12 20,18 Z" />
+    </group>
+    <group android:pivotX="20" android:pivotY="20" android:rotation="144">
+        <path android:fillColor="@color/yasmin_primary" android:pathData="M20,18 C11,12 13,1 20,1 C27,1 29,12 20,18 Z" />
+    </group>
+    <group android:pivotX="20" android:pivotY="20" android:rotation="216">
+        <path android:fillColor="@color/yasmin_primary" android:pathData="M20,18 C11,12 13,1 20,1 C27,1 29,12 20,18 Z" />
+    </group>
+    <group android:pivotX="20" android:pivotY="20" android:rotation="288">
+        <path android:fillColor="@color/yasmin_primary" android:pathData="M20,18 C11,12 13,1 20,1 C27,1 29,12 20,18 Z" />
+    </group>
+    <path android:fillColor="@color/yasmin_accent" android:pathData="M20,16a4,4 0,1 0,0.01 0z" />
 </vector>

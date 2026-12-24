@@ -17,16 +17,16 @@
     <string name="ui_015" formatted="false">"Configurações"</string>
     <string name="ui_016" formatted="false">"Nenhum jogo encontrado. Escolha a pasta do jogo."</string>
     <string name="ui_017" formatted="false">"Meus jogos"</string>
-    <string name="ui_018" formatted="false">"+ Pasta"</string>
+    <string name="ui_018" formatted="false">"Adicionar pasta"</string>
     <string name="ui_019" formatted="false">"Instalar PKG"</string>
     <string name="ui_020" formatted="false">"Atualizar"</string>
     <string name="ui_021" formatted="false">"Exportar registros"</string>
-    <string name="ui_022" formatted="false">"BIBLIOTECA E ARMAZENAMENTO"</string>
+    <string name="ui_022" formatted="false">"Biblioteca e armazenamento"</string>
     <string name="ui_023" formatted="false">"Pasta dos jogos e permissões de acesso."</string>
     <string name="ui_024" formatted="false">"Pasta atual:"</string>
     <string name="ui_025" formatted="false">"Escolher pasta"</string>
     <string name="ui_026" formatted="false">"Exportar diagnósticos"</string>
-    <string name="ui_027" formatted="false">"DESEMPENHO"</string>
+    <string name="ui_027" formatted="false">"Desempenho"</string>
     <string name="ui_028" formatted="false">"Ajustes rápidos do sistema."</string>
     <string name="ui_029" formatted="false">"Clock máximo da GPU (mais calor)"</string>
     <string name="ui_030" formatted="false">"VÍDEO"</string>
@@ -35,20 +35,20 @@
     <string name="ui_033" formatted="false">"Resolução interna (Vulkan)"</string>
     <string name="ui_034" formatted="false">"Referência de 1080p. Outras resoluções internas são escaladas proporcionalmente, sem alterar a saída."</string>
     <string name="ui_035" formatted="false">"Escala das sombras (experimental)"</string>
-    <string name="ui_036" formatted="false">"APRESENTAÇÃO"</string>
+    <string name="ui_036" formatted="false">"Apresentação"</string>
     <string name="ui_037" formatted="false">"Ampliação e efeitos da imagem final."</string>
-    <string name="ui_038" formatted="false">"PÓS-PROCESSAMENTO"</string>
+    <string name="ui_038" formatted="false">"Pós-processamento"</string>
     <string name="ui_039" formatted="false">"Padrões globais; cada jogo pode substituí-los."</string>
     <string name="ui_040" formatted="false">"TURNIP / VULKAN"</string>
     <string name="ui_041" formatted="false">"Escolha o driver global ou importe um Turnip ZIP."</string>
     <string name="ui_042" formatted="false">"Mainline Turnip V32 é o driver padrão para Adreno 8xx."</string>
     <string name="ui_043" formatted="false">"Padrões globais de renderização e apresentação."</string>
     <string name="ui_044" formatted="false">"POR JOGO"</string>
-    <string name="ui_045" formatted="false">"Use a engrenagem da capa para substituir as opções globais."</string>
+    <string name="ui_045" formatted="false">"Cada jogo pode substituir estes valores nas próprias configurações."</string>
     <string name="ui_046" formatted="false">"Completa · FPS, tempo de quadro, GPU, CPU, RAM, swap, bateria"</string>
     <string name="ui_047" formatted="false">"Compacta · FPS, GPU, temperatura e RAM"</string>
     <string name="ui_048" formatted="false">"Mínima · apenas FPS"</string>
-    <string name="ui_049" formatted="false">"HUD DE DESEMPENHO"</string>
+    <string name="ui_049" formatted="false">"HUD de desempenho"</string>
     <string name="ui_050" formatted="false">"Faixa discreta, posicionada fora dos controles virtuais."</string>
     <string name="ui_051" formatted="false">"Exibir HUD no jogo"</string>
     <string name="ui_052" formatted="false">"CONTROLES"</string>
@@ -57,7 +57,7 @@
     <string name="ui_055" formatted="false">"Use o menu ⋯ durante o jogo para alterar o HUD ou sair com segurança."</string>
     <string name="ui_056" formatted="false">"Geral"</string>
     <string name="ui_057" formatted="false">"Vídeo"</string>
-    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_058" formatted="false">"Drivers"</string>
     <string name="ui_059" formatted="false">"Controles"</string>
     <string name="ui_060" formatted="false">"Driver Vulkan do sistema"</string>
     <string name="ui_061" formatted="false">"Nativa"</string>
@@ -93,7 +93,7 @@
     <string name="ui_091" formatted="false">"Limite de profundidade da busca atingido"</string>
     <string name="ui_092" formatted="false">"Limite de pastas atingido"</string>
     <string name="ui_093">"Nenhum jogo em %1$s. %2$s. Escolha uma pasta contendo jogos ou suas subpastas."</string>
-    <string name="ui_094">"%1$s jogo(s) encontrado(s) (%2$s). Toque para jogar; mantenha pressionado para configurar."</string>
+    <string name="ui_094">"%1$s jogo(s) encontrado(s) (%2$s)."</string>
     <string name="ui_095">"Não foi possível aplicar o patch de Demon’s Souls: %1$s"</string>
     <string name="ui_096" formatted="false">"Erro desconhecido"</string>
     <string name="ui_097" formatted="false">"Não foi possível restaurar a névoa"</string>
@@ -177,7 +177,7 @@
     <string name="ui_175" formatted="false">"Evita comandos gráficos redundantes."</string>
     <string name="ui_176" formatted="false">"Jogo de PS5"</string>
     <string name="ui_177" formatted="false">"EXTERNO"</string>
-    <string name="ui_178" formatted="false">"▶ Jogar"</string>
+    <string name="ui_178" formatted="false">"Jogar"</string>
     <string name="ui_179" formatted="false">"Configurações do jogo"</string>
     <string name="ui_180" formatted="false">"Alterar"</string>
     <string name="ui_181" formatted="false">"Baixar"</string>
@@ -350,7 +350,7 @@
     <string name="ui_348" formatted="false">"Cancelar a instalação?"</string>
     <string name="ui_349" formatted="false">"Continuar instalando"</string>
     <string name="ui_350" formatted="false">"Escolha um armazenamento"</string>
-    <string name="ui_351" formatted="false">"DEPURAÇÃO"</string>
+    <string name="ui_351" formatted="false">"Depuração"</string>
     <string name="ui_352">"Grava logs a partir do próximo início de jogo. Arquivos: %1$s"</string>
     <string name="ui_353" formatted="false">"Depuração: desligada"</string>
     <string name="ui_354" formatted="false">"Depuração: básica"</string>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The palette of Yasmin-S4, so that the two apps look like one family. -->
+<resources>
+    <color name="yasmin_canvas">#0D231C</color>
+    <color name="yasmin_rail">#091A15</color>
+    <color name="yasmin_surface">#16352A</color>
+    <color name="yasmin_raised">#1F4638</color>
+    <color name="yasmin_line">#2C5747</color>
+    <color name="yasmin_primary">#F7F4E6</color>
+    <color name="yasmin_secondary">#A9C4B6</color>
+    <color name="yasmin_accent">#FFD04A</color>
+    <color name="yasmin_on_accent">#1D1A05</color>
+    <color name="yasmin_danger">#FF9C88</color>
+</resources>
