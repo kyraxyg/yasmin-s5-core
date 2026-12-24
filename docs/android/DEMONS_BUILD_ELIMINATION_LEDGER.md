@@ -1263,3 +1263,7 @@ names, the launcher UI and its texts only. The active V4 contract and its next d
 application ID `com.yasmins5.app` (separate app data); logcat tags are now `YasminS5`, `YasminPerf`, `YasminGpu`
 and `YasminVVL`, and native log lines start with `[YasminDiagnostic]`, so scripts that read older captures must
 accept both spellings. Astro Bot gameplay and all device behaviour still await a run on a phone.
+
+Delivery: Actions run 51528816863, revision 33f9192ba70edb38c3d4986ab8278ad0be03409e, artifact 17745173123,
+versionCode 104, APK SHA-256 395f4bdc379e50c9c54c38b9ccaea3a06758b353078f6ba715bf5b6175e34c21. Signature (v2),
+embedded native revision and package audit verified. Not run on a device yet.
