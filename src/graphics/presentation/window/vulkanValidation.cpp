@@ -104,7 +104,7 @@ void Emit(const std::string& line) {
 #if defined(__ANDROID__)
 	// Logcat truncates long lines; the emulator log keeps the whole text.
 	for (size_t offset = 0; offset < line.size(); offset += kLogcatChunk) {
-		__android_log_write(ANDROID_LOG_WARN, "KytyVVL", line.substr(offset, kLogcatChunk).c_str());
+		__android_log_write(ANDROID_LOG_WARN, "YasminVVL", line.substr(offset, kLogcatChunk).c_str());
 	}
 #endif
 }
@@ -307,7 +307,7 @@ void LogSummary(const char* why) {
 		const auto end = summary.find('\n', begin);
 		const auto row = summary.substr(begin, end == std::string::npos ? std::string::npos
 		                                                                : end - begin);
-		__android_log_write(ANDROID_LOG_WARN, "KytyVVL", row.substr(0, kLogcatChunk).c_str());
+		__android_log_write(ANDROID_LOG_WARN, "YasminVVL", row.substr(0, kLogcatChunk).c_str());
 		begin = end == std::string::npos ? summary.size() : end + 1;
 	}
 #endif

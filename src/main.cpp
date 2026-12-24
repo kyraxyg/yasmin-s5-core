@@ -72,11 +72,11 @@ static std::string GetBuildString() {
 
 #if defined(KYTY_ANDROID)
 // Android discards a process's stdout/stderr, so all Kyty console output is routed through a pipe
-// that a detached thread drains into logcat under the "Kyty" tag, one line per record.
+// that a detached thread drains into logcat under the "YasminS5" tag, one line per record.
 constexpr size_t kLogcatMaxLineLength = 1000; // __android_log_write truncates longer lines
 
 static void WriteLogcatLine(std::string& line) {
-	__android_log_write(ANDROID_LOG_INFO, "Kyty", line.c_str());
+	__android_log_write(ANDROID_LOG_INFO, "YasminS5", line.c_str());
 	line.clear();
 }
 
@@ -128,7 +128,7 @@ static std::FILE* OpenAndroidSessionLog(int argc, char* argv[]) {
 		std::error_code ec;
 		std::filesystem::create_directories(dir, ec);
 		if (ec) {
-			__android_log_print(ANDROID_LOG_ERROR, "Kyty", "Log folder: %s", ec.message().c_str());
+			__android_log_print(ANDROID_LOG_ERROR, "YasminS5", "Log folder: %s", ec.message().c_str());
 			return nullptr;
 		}
 		const auto current  = dir / "session.log";
@@ -138,16 +138,16 @@ static std::FILE* OpenAndroidSessionLog(int argc, char* argv[]) {
 			std::filesystem::copy_file(current, previous,
 			                           std::filesystem::copy_options::overwrite_existing, ec);
 			if (ec) {
-				__android_log_print(ANDROID_LOG_WARN, "Kyty", "Previous log: %s", ec.message().c_str());
+				__android_log_print(ANDROID_LOG_WARN, "YasminS5", "Previous log: %s", ec.message().c_str());
 			}
 		}
 		auto* log = ::fopen(current.string().c_str(), "wb");
 		if (log == nullptr) {
-			__android_log_print(ANDROID_LOG_ERROR, "Kyty", "Cannot open %s", current.string().c_str());
+			__android_log_print(ANDROID_LOG_ERROR, "YasminS5", "Cannot open %s", current.string().c_str());
 		}
 		return log;
 	}
-	__android_log_write(ANDROID_LOG_WARN, "Kyty", "No --data-dir argument; cannot save native log");
+	__android_log_write(ANDROID_LOG_WARN, "YasminS5", "No --data-dir argument; cannot save native log");
 	return nullptr;
 }
 
@@ -167,8 +167,8 @@ static void RedirectStdioToLogcat(int argc, char* argv[]) {
 
 	std::thread([read_fd = fds[0], disk_log] { DrainPipeToLogcat(read_fd, disk_log); }).detach();
 	if (disk_log != nullptr) {
-		::printf("[KytyDiagnostic] Native logging enabled: logs/session.log\n");
-		::printf("[KytyDiagnostic] Core: %s\n", GetBuildString().c_str());
+		::printf("[YasminDiagnostic] Native logging enabled: logs/session.log\n");
+		::printf("[YasminDiagnostic] Core: %s\n", GetBuildString().c_str());
 		::fflush(stdout);
 	}
 }
@@ -186,7 +186,7 @@ static void PrintUsage() {
 	::printf("  --screen-width <num>                 Window width. Default: 1280.\n");
 	::printf("  --screen-height <num>                Window height. Default: 720.\n");
 	::printf(
-	    "  --user-name <name>                   Local user name (1-16 bytes). Default: Kyty.\n");
+	    "  --user-name <name>                   Local user name (1-16 bytes). Default: Yasmin.\n");
 	::printf("  --user-id <num>                      Local user ID. Default: %d.\n",
 	         Config::DEFAULT_USER_ID);
 	::printf("  --mic <name>                        Capture from this microphone; omit for silence.\n");
@@ -929,7 +929,7 @@ static int Main(int argc, char* argv[]) {
     if (target_signal_probe && probe_data_dir) {
         const auto logs = std::filesystem::path(probe_data_dir) / "logs";
         const bool active = SignalOrigin::Install((logs / "signal-origin.txt").c_str());
-        ::printf("[KytyDiagnostic] SIGKILL syscall provenance active=%d (TSYNC + safe self-test)\n", active);
+        ::printf("[YasminDiagnostic] SIGKILL syscall provenance active=%d (TSYNC + safe self-test)\n", active);
         if (active) {
             std::thread([maps = (logs / "signal-origin-maps.txt").string()] {
                 for (;;) {

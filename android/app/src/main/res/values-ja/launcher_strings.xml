@@ -5,7 +5,7 @@
     <string name="ui_003" formatted="false">"ランチャーの言語"</string>
     <string name="ui_004" formatted="false">"ランチャーとゲーム内メニューの言語を選択します。"</string>
     <string name="ui_005" formatted="false">"ファイルアクセス"</string>
-    <string name="ui_006" formatted="false">"ゲームを検索して起動するため、次の画面で KytyPS5 Plus に全ファイルへのアクセスを許可してください。"</string>
+    <string name="ui_006" formatted="false">"ゲームを検索して起動するため、次の画面で YasminS5 に全ファイルへのアクセスを許可してください。"</string>
     <string name="ui_007" formatted="false">"許可"</string>
     <string name="ui_008" formatted="false">"今はしない"</string>
     <string name="ui_009" formatted="false">"ゲームを検索するには全ファイルへのアクセスが必要です。"</string>
@@ -13,13 +13,13 @@
     <string name="ui_011">"コアがありません：%1$s"</string>
     <string name="ui_012" formatted="false">"ファイルアクセスを許可"</string>
     <string name="ui_013" formatted="false">"ゲームを確認中…"</string>
-    <string name="ui_014" formatted="false">"▦ ライブラリ"</string>
-    <string name="ui_015" formatted="false">"⚙ 設定"</string>
+    <string name="ui_014" formatted="false">"ライブラリ"</string>
+    <string name="ui_015" formatted="false">"設定"</string>
     <string name="ui_016" formatted="false">"ゲームが見つかりません。ゲームフォルダーを選択してください。"</string>
     <string name="ui_017" formatted="false">"マイゲーム"</string>
     <string name="ui_018" formatted="false">"+ フォルダー"</string>
     <string name="ui_019" formatted="false">"PKG をインストール"</string>
-    <string name="ui_020" formatted="false">"↻ 更新"</string>
+    <string name="ui_020" formatted="false">"更新"</string>
     <string name="ui_021" formatted="false">"ログを出力"</string>
     <string name="ui_022" formatted="false">"ライブラリとストレージ"</string>
     <string name="ui_023" formatted="false">"ゲームフォルダーとアクセス権限。"</string>
@@ -103,7 +103,7 @@
     <string name="ui_101" formatted="false">"Demon’s Souls のチュートリアル位置を復元しました。元データはバックアップ済みです。"</string>
     <string name="ui_102" formatted="false">"全ファイルアクセス：許可済み"</string>
     <string name="ui_103" formatted="false">"ゲームライブラリには全ファイルへのアクセスが必要です。"</string>
-    <string name="ui_104" formatted="false">"Android 設定で KytyPS5 Plus に全ファイルアクセスを許可してください。"</string>
+    <string name="ui_104" formatted="false">"Android 設定で YasminS5 に全ファイルアクセスを許可してください。"</string>
     <string name="ui_105">"全体設定（%1$s）"</string>
     <string name="ui_106" formatted="false">"ネイティブ（ゲーム側設定）"</string>
     <string name="ui_107" formatted="false">"パフォーマンス HUD"</string>
@@ -225,7 +225,7 @@
     <string name="ui_223">"%1$s を読み込めません：%2$s"</string>
     <string name="ui_224" formatted="false">"★ 推奨"</string>
     <string name="ui_225" formatted="false">"⚠ この GPU には非対応"</string>
-    <string name="ui_226" formatted="false">"KYTYPS5 PLUS / ゲーム中"</string>
+    <string name="ui_226" formatted="false">"YASMINS5 / ゲーム中"</string>
     <string name="ui_227" formatted="false">"ゲームメニュー"</string>
     <string name="ui_228" formatted="false">"オーバーレイの変更またはゲーム終了。"</string>
     <string name="ui_229" formatted="false">"ゲームに戻る"</string>

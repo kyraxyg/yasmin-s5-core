@@ -5,7 +5,7 @@
     <string name="ui_003" formatted="false">"启动器语言"</string>
     <string name="ui_004" formatted="false">"选择启动器和游戏内菜单的语言。"</string>
     <string name="ui_005" formatted="false">"文件访问"</string>
-    <string name="ui_006" formatted="false">"为了查找和打开游戏，请在下一屏幕允许 KytyPS5 Plus 访问所有文件。"</string>
+    <string name="ui_006" formatted="false">"为了查找和打开游戏，请在下一屏幕允许 YasminS5 访问所有文件。"</string>
     <string name="ui_007" formatted="false">"允许"</string>
     <string name="ui_008" formatted="false">"暂不"</string>
     <string name="ui_009" formatted="false">"请允许访问所有文件以扫描游戏。"</string>
@@ -13,13 +13,13 @@
     <string name="ui_011">"缺少核心：%1$s"</string>
     <string name="ui_012" formatted="false">"允许文件访问"</string>
     <string name="ui_013" formatted="false">"正在查找游戏…"</string>
-    <string name="ui_014" formatted="false">"▦ 游戏库"</string>
-    <string name="ui_015" formatted="false">"⚙ 设置"</string>
+    <string name="ui_014" formatted="false">"游戏库"</string>
+    <string name="ui_015" formatted="false">"设置"</string>
     <string name="ui_016" formatted="false">"未找到游戏。请选择游戏文件夹。"</string>
     <string name="ui_017" formatted="false">"我的游戏"</string>
     <string name="ui_018" formatted="false">"+ 文件夹"</string>
     <string name="ui_019" formatted="false">"安装 PKG"</string>
-    <string name="ui_020" formatted="false">"↻ 刷新"</string>
+    <string name="ui_020" formatted="false">"刷新"</string>
     <string name="ui_021" formatted="false">"导出日志"</string>
     <string name="ui_022" formatted="false">"游戏库和存储"</string>
     <string name="ui_023" formatted="false">"游戏文件夹和访问权限。"</string>
@@ -103,7 +103,7 @@
     <string name="ui_101" formatted="false">"Demon’s Souls 教程位置已恢复，原始数据已备份。"</string>
     <string name="ui_102" formatted="false">"所有文件访问：已允许"</string>
     <string name="ui_103" formatted="false">"游戏库需要访问所有文件的权限。"</string>
-    <string name="ui_104" formatted="false">"请在 Android 设置中允许 KytyPS5 Plus 访问所有文件。"</string>
+    <string name="ui_104" formatted="false">"请在 Android 设置中允许 YasminS5 访问所有文件。"</string>
     <string name="ui_105">"全局（%1$s）"</string>
     <string name="ui_106" formatted="false">"原生（由游戏管理）"</string>
     <string name="ui_107" formatted="false">"性能 HUD"</string>
@@ -225,7 +225,7 @@
     <string name="ui_223">"无法读取 %1$s：%2$s"</string>
     <string name="ui_224" formatted="false">"★ 推荐"</string>
     <string name="ui_225" formatted="false">"⚠ 不适用于此 GPU"</string>
-    <string name="ui_226" formatted="false">"KYTYPS5 PLUS / 游戏内"</string>
+    <string name="ui_226" formatted="false">"YASMINS5 / 游戏内"</string>
     <string name="ui_227" formatted="false">"游戏菜单"</string>
     <string name="ui_228" formatted="false">"调整叠加界面或退出游戏。"</string>
     <string name="ui_229" formatted="false">"继续游戏"</string>

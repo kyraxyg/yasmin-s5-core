@@ -5,7 +5,7 @@
     <string name="ui_003" formatted="false">"Launcher language"</string>
     <string name="ui_004" formatted="false">"Choose the language used in the launcher and game menus."</string>
     <string name="ui_005" formatted="false">"File access"</string>
-    <string name="ui_006" formatted="false">"Allow access to all files to find and open your games. Enable the permission for KytyPS5 Plus on the next screen."</string>
+    <string name="ui_006" formatted="false">"Allow access to all files to find and open your games. Enable the permission for YasminS5 on the next screen."</string>
     <string name="ui_007" formatted="false">"Allow"</string>
     <string name="ui_008" formatted="false">"Not now"</string>
     <string name="ui_009" formatted="false">"Allow all-files access to scan for games."</string>
@@ -13,13 +13,13 @@
     <string name="ui_011">"Core missing: %1$s"</string>
     <string name="ui_012" formatted="false">"Allow file access"</string>
     <string name="ui_013" formatted="false">"Checking games…"</string>
-    <string name="ui_014" formatted="false">"▦ Library"</string>
-    <string name="ui_015" formatted="false">"⚙ Settings"</string>
+    <string name="ui_014" formatted="false">"Library"</string>
+    <string name="ui_015" formatted="false">"Settings"</string>
     <string name="ui_016" formatted="false">"No games found. Choose a game folder."</string>
     <string name="ui_017" formatted="false">"My games"</string>
     <string name="ui_018" formatted="false">"+ Folder"</string>
     <string name="ui_019" formatted="false">"Install PKG"</string>
-    <string name="ui_020" formatted="false">"↻ Refresh"</string>
+    <string name="ui_020" formatted="false">"Refresh"</string>
     <string name="ui_021" formatted="false">"Export logs"</string>
     <string name="ui_022" formatted="false">"LIBRARY AND STORAGE"</string>
     <string name="ui_023" formatted="false">"Game folder and access permissions."</string>
@@ -103,7 +103,7 @@
     <string name="ui_101" formatted="false">"Demon’s Souls: recovered invalid tutorial position. Original backed up."</string>
     <string name="ui_102" formatted="false">"All-files access: granted"</string>
     <string name="ui_103" formatted="false">"All-files access is required for the game library."</string>
-    <string name="ui_104" formatted="false">"Enable all-files access for KytyPS5 Plus in Android settings."</string>
+    <string name="ui_104" formatted="false">"Enable all-files access for YasminS5 in Android settings."</string>
     <string name="ui_105">"Global (%1$s)"</string>
     <string name="ui_106" formatted="false">"Native (managed by game)"</string>
     <string name="ui_107" formatted="false">"Performance HUD"</string>
@@ -225,7 +225,7 @@
     <string name="ui_223">"Could not read %1$s: %2$s"</string>
     <string name="ui_224" formatted="false">"★ Recommended"</string>
     <string name="ui_225" formatted="false">"⚠ Not for this GPU"</string>
-    <string name="ui_226" formatted="false">"KYTYPS5 PLUS / IN-GAME"</string>
+    <string name="ui_226" formatted="false">"YASMINS5 / IN-GAME"</string>
     <string name="ui_227" formatted="false">"Game menu"</string>
     <string name="ui_228" formatted="false">"Change the overlay or exit the game."</string>
     <string name="ui_229" formatted="false">"Resume game"</string>

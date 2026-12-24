@@ -138,7 +138,7 @@ void EmitLine(const std::string& line) {
 		std::fflush(file);
 	}
 #if defined(__ANDROID__)
-	__android_log_write(ANDROID_LOG_INFO, "KytyPerf", line.c_str());
+	__android_log_write(ANDROID_LOG_INFO, "YasminPerf", line.c_str());
 #else
 	std::fprintf(stderr, "%s\n", line.c_str());
 #endif

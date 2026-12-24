@@ -66,7 +66,7 @@ class PkgInstallService : Service() {
 
     private fun run(job: PkgInstaller, uri: Uri, root: File) {
         val lock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KytyPS5:pkg-install")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "YasminS5:pkg-install")
         val state = try {
             lock.acquire(MAX_RUN_MS)
             val descriptor = contentResolver.openFileDescriptor(uri, "r")
@@ -130,7 +130,7 @@ class PkgInstallService : Service() {
     }
 
     companion object {
-        private const val TAG = "KytyPkg"
+        private const val TAG = "YasminPkg"
         private const val CHANNEL = "pkg_install"
         private const val NOTIFICATION_ID = 41
         private const val ACTION_CANCEL = "com.kytyps5.android.pkg.CANCEL"

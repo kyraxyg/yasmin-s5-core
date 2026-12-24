@@ -18,7 +18,7 @@ class LauncherLocalizationTest {
         val base = strings("values")
         assertTrue(base.size >= 250)
         val placeholder = Regex("%[1-9][0-9]*\\$[sdf]")
-        for (folder in listOf("values-pt","values-es","values-fr","values-de","values-it","values-ja","values-zh-rCN")) {
+        for (folder in listOf("values-pt","values-es","values-fr","values-de","values-it","values-tr","values-ja","values-zh-rCN")) {
             val local = strings(folder)
             assertEquals(folder, base.keys, local.keys)
             for ((key, value) in base) {
@@ -27,7 +27,7 @@ class LauncherLocalizationTest {
                     placeholder.findAll(local.getValue(key)).map { it.value }.sorted().toList())
             }
         }
-        assertEquals(listOf("", "en","pt-BR","es","fr","de","it","ja","zh-CN"), LauncherLocale.choices.map { it.tag })
+        assertEquals(listOf("", "en","pt-BR","es","fr","de","it","tr","ja","zh-CN"), LauncherLocale.choices.map { it.tag })
         assertEquals("", LauncherLocale.normalize(null))
         assertEquals("", LauncherLocale.normalize("unsupported"))
         for (choice in LauncherLocale.choices) assertEquals(choice.tag, LauncherLocale.normalize(choice.tag))

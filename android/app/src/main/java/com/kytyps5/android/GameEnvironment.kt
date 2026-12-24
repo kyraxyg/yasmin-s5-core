@@ -13,7 +13,7 @@ import com.kytyps5.android.library.EnvVars
  * variables set for a previous game are unset first.
  */
 object GameEnvironment {
-    private const val TAG = "KytyEnv"
+    private const val TAG = "YasminEnv"
     private var appliedKeys: Set<String> = emptySet()
     // Native --env presets are applied after this object and are not in appliedKeys.
     // Clear their scoped knobs as well when SDL reuses the process for another launch.

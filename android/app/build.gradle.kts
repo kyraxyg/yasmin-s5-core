@@ -158,7 +158,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kytyps5.plus"
+        applicationId = "com.yasmins5.app"
         minSdk = 31
         targetSdk = 35
         // CI passes -PkytyVersionCode=<run number> -PkytyVersionName=<release version> so every

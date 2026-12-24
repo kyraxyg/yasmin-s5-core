@@ -5,7 +5,7 @@
     <string name="ui_003" formatted="false">"Idioma do launcher"</string>
     <string name="ui_004" formatted="false">"Escolha o idioma do launcher e dos menus durante o jogo."</string>
     <string name="ui_005" formatted="false">"Acesso aos arquivos"</string>
-    <string name="ui_006" formatted="false">"Permita o acesso a todos os arquivos para localizar e abrir seus jogos. Na próxima tela, ative a permissão para KytyPS5 Plus."</string>
+    <string name="ui_006" formatted="false">"Permita o acesso a todos os arquivos para localizar e abrir seus jogos. Na próxima tela, ative a permissão para YasminS5."</string>
     <string name="ui_007" formatted="false">"Permitir"</string>
     <string name="ui_008" formatted="false">"Agora não"</string>
     <string name="ui_009" formatted="false">"Permita o acesso a todos os arquivos para buscar jogos."</string>
@@ -13,13 +13,13 @@
     <string name="ui_011">"Núcleo ausente: %1$s"</string>
     <string name="ui_012" formatted="false">"Permitir acesso aos arquivos"</string>
     <string name="ui_013" formatted="false">"Verificando jogos…"</string>
-    <string name="ui_014" formatted="false">"▦ Biblioteca"</string>
-    <string name="ui_015" formatted="false">"⚙ Configurações"</string>
+    <string name="ui_014" formatted="false">"Biblioteca"</string>
+    <string name="ui_015" formatted="false">"Configurações"</string>
     <string name="ui_016" formatted="false">"Nenhum jogo encontrado. Escolha a pasta do jogo."</string>
     <string name="ui_017" formatted="false">"Meus jogos"</string>
     <string name="ui_018" formatted="false">"+ Pasta"</string>
     <string name="ui_019" formatted="false">"Instalar PKG"</string>
-    <string name="ui_020" formatted="false">"↻ Atualizar"</string>
+    <string name="ui_020" formatted="false">"Atualizar"</string>
     <string name="ui_021" formatted="false">"Exportar registros"</string>
     <string name="ui_022" formatted="false">"BIBLIOTECA E ARMAZENAMENTO"</string>
     <string name="ui_023" formatted="false">"Pasta dos jogos e permissões de acesso."</string>
@@ -103,7 +103,7 @@
     <string name="ui_101" formatted="false">"Demon’s Souls: posição inválida do tutorial recuperada. Original salvo em backup."</string>
     <string name="ui_102" formatted="false">"Acesso a todos os arquivos: permitido"</string>
     <string name="ui_103" formatted="false">"O acesso a todos os arquivos é necessário para a biblioteca de jogos."</string>
-    <string name="ui_104" formatted="false">"Ative o acesso a todos os arquivos para KytyPS5 Plus nas configurações do Android."</string>
+    <string name="ui_104" formatted="false">"Ative o acesso a todos os arquivos para YasminS5 nas configurações do Android."</string>
     <string name="ui_105">"Global (%1$s)"</string>
     <string name="ui_106" formatted="false">"Nativa (gerenciada pelo jogo)"</string>
     <string name="ui_107" formatted="false">"HUD de desempenho"</string>
@@ -225,7 +225,7 @@
     <string name="ui_223">"Não foi possível ler %1$s: %2$s"</string>
     <string name="ui_224" formatted="false">"★ Recomendado"</string>
     <string name="ui_225" formatted="false">"⚠ Inadequado para esta GPU"</string>
-    <string name="ui_226" formatted="false">"KYTYPS5 PLUS / EM JOGO"</string>
+    <string name="ui_226" formatted="false">"YASMINS5 / EM JOGO"</string>
     <string name="ui_227" formatted="false">"Menu do jogo"</string>
     <string name="ui_228" formatted="false">"Altere a interface sobreposta ou saia do jogo."</string>
     <string name="ui_229" formatted="false">"Retomar jogo"</string>

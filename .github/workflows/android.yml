@@ -160,7 +160,7 @@ jobs:
         run: |
           fallback="$HOME/.android/debug.keystore"
           if [ ! -f "$fallback" ]; then
-            echo "::error::Stable KytyPS5 Plus signing keystore is unavailable. Refusing to create an incompatible APK."
+            echo "::error::Stable YasminS5 signing keystore is unavailable. Refusing to create an incompatible APK."
             exit 1
           fi
           keytool -list -keystore "$fallback" -storepass android -alias androiddebugkey
@@ -457,28 +457,28 @@ jobs:
             -PkytyVersionName=${{ steps.version.outputs.name }}
           out=app/build/outputs/apk/release
           apk=$(ls $out/*.apk | head -1)
-          mv "$apk" "$GITHUB_WORKSPACE/KytyPS5-Plus-${{ steps.version.outputs.name }}.apk"
+          mv "$apk" "$GITHUB_WORKSPACE/YasminS5-${{ steps.version.outputs.name }}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Audit packaged native dependencies
         run: |
-          python3 scripts/android/audit-apk.py KytyPS5-Plus-*.apk
+          python3 scripts/android/audit-apk.py YasminS5-*.apk
           if [ "$GITHUB_REF_NAME" = investigate/ds-htile-origin-apk-20261125 ]; then
-            unzip -l KytyPS5-Plus-*.apk | grep lib/arm64-v8a/libVkLayer_gfxreconstruct.so
+            unzip -l YasminS5-*.apk | grep lib/arm64-v8a/libVkLayer_gfxreconstruct.so
           fi
           set -euo pipefail
-          signer_report=$("$ANDROID_SDK_ROOT/build-tools/$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs KytyPS5-Plus-*.apk)
+          signer_report=$("$ANDROID_SDK_ROOT/build-tools/$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs YasminS5-*.apk)
           printf '%s\n' "$signer_report"
           expected="${KYTY_MIGRATION_SIGNER_SHA256:-$KYTY_DEFAULT_SIGNER_SHA256}"
           printf '%s\n' "$signer_report" | node android/ci/verify-apk-signer.cjs "$expected"
-          sha256sum KytyPS5-Plus-*.apk
-          python3 android/ci/check_guest_pointer_abi.py KytyPS5-Plus-*.apk
+          sha256sum YasminS5-*.apk
+          python3 android/ci/check_guest_pointer_abi.py YasminS5-*.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KytyPS5-Plus-${{ steps.version.outputs.name }}
-          path: KytyPS5-Plus-*.apk
+          name: YasminS5-${{ steps.version.outputs.name }}
+          path: YasminS5-*.apk
 
       # This is a recovery checkpoint, never the release artifact. Preserve only
       # a successfully packaged file if a later verification/upload step fails.
@@ -487,7 +487,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apk-candidate-UNVERIFIED-${{ github.run_id }}
-          path: KytyPS5-Plus-*.apk
+          path: YasminS5-*.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -560,7 +560,7 @@ jobs:
         run: |
           fallback="$HOME/.android/debug.keystore"
           if [ ! -f "$fallback" ]; then
-            echo "::error::Stable KytyPS5 Plus signing keystore is unavailable. Refusing to create an incompatible APK."
+            echo "::error::Stable YasminS5 signing keystore is unavailable. Refusing to create an incompatible APK."
             exit 1
           fi
           keytool -list -keystore "$fallback" -storepass android -alias androiddebugkey
@@ -629,7 +629,7 @@ jobs:
       - name: Test bounded Gradle transport retry
         run: |
           python3 android/ci/test_gradle_network_retry.py
-          python3 android/ci/test_kyty_adb.py
+          python3 android/ci/test_yasmin_adb.py
 
       - name: Test APK certificate parser and native checkpoint
         run: |

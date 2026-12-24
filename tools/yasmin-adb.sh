@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Control and debug the installed KytyPS5 Plus app over adb. No root and no debuggable build needed.
+# Control and debug the installed YasminS5 app over adb. No root and no debuggable build needed.
 set -euo pipefail
-PKG=${KYTY_PACKAGE:-com.kytyps5.plus}
+PKG=${YASMIN_PACKAGE:-com.yasmins5.app}
 NS=com.kytyps5.android.debug
 ADB=${ADB:-adb}
 
 usage() {
     cat <<'T'
-usage: tools/kyty-adb.sh <command>
+usage: tools/yasmin-adb.sh <command>
   status                 version, debug level, output folder
   games                  installed games: title ID, name, path
   level off|basic|perf|calls|full
@@ -20,7 +20,7 @@ usage: tools/kyty-adb.sh <command>
   report [folder]        make a diagnostics zip on the phone and copy it here
   pull [folder]          copy the whole debug folder (live.log, session.txt, zips, shaders)
   mem                    memory use of the app and the free memory of the phone
-  profile [seconds]      CPU profile with simpleperf (default 10) into ./kyty-perf.data
+  profile [seconds]      CPU profile with simpleperf (default 10) into ./yasmin-perf.data
 Set ANDROID_SERIAL to choose a device.
 T
 }
@@ -54,7 +54,7 @@ case "$command" in
         "$ADB" shell "am start -n $PKG/$NS.AdbLaunch --es game $(q "${1:?title ID or path missing}")"
         ;;
     stop) "$ADB" shell am force-stop "$PKG" ;;
-    log) "$ADB" logcat -v threadtime -s Kyty:V KytyDebug:V KytyPkg:V KytyEnv:V KytyPresets:V AndroidRuntime:E DEBUG:V libc:F ;;
+    log) "$ADB" logcat -v threadtime -s YasminS5:V YasminDebug:V YasminPkg:V YasminEnv:V YasminPresets:V YasminPerf:V YasminGpu:V AndroidRuntime:E DEBUG:V libc:F ;;
     crash)
         "$ADB" logcat -b crash -d -v threadtime | tail -n 200
         "$ADB" shell dumpsys activity exit-info "$PKG" | head -n 80
@@ -71,8 +71,8 @@ case "$command" in
     profile)
         p=$(pid)
         [ -n "$p" ] || { echo "the app is not running" >&2; exit 1; }
-        "$ADB" shell simpleperf record --app "$PKG" -g --duration "${1:-10}" -o /data/local/tmp/kyty-perf.data
-        "$ADB" pull /data/local/tmp/kyty-perf.data .
+        "$ADB" shell simpleperf record --app "$PKG" -g --duration "${1:-10}" -o /data/local/tmp/yasmin-perf.data
+        "$ADB" pull /data/local/tmp/yasmin-perf.data .
         ;;
     help | -h | --help) usage ;;
     *) usage >&2; exit 2 ;;

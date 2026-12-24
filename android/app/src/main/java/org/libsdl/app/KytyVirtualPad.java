@@ -12,8 +12,8 @@ public final class KytyVirtualPad {
     /** Far from the small positive ids Android assigns to real input devices. */
     public static final int DEVICE_ID = 0x4B595450;
 
-    private static final String NAME = "KytyPS5 Touch Controller";
-    private static final String DESCRIPTOR = "kytyps5-touch-controller";
+    private static final String NAME = "YasminS5 Touch Controller";
+    private static final String DESCRIPTOR = "yasmins5-touch-controller";
 
     /** SDL_GAMEPAD_BUTTON_* bits: face 0-3, back 4, start 6, sticks 7-8, shoulders 9-10, d-pad 11-14. */
     private static final int BUTTON_MASK = 0x7FDF;

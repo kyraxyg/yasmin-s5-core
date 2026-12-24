@@ -75,11 +75,11 @@ int SetKgslTurbo(bool turbo) noexcept {
 	return result;
 }
 
-// The policy runs before the emulator log exists, so it also goes to logcat (tag KytyGpu).
+// The policy runs before the emulator log exists, so it also goes to logcat (tag YasminGpu).
 void ReportClock(const char* what, int error) {
 	const auto line = error == 0 ? fmt::format("GPU clock: {}", what)
 	                             : fmt::format("GPU clock: {} FAILED: {}", what, std::strerror(error));
-	__android_log_write(error == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, "KytyGpu", line.c_str());
+	__android_log_write(error == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, "YasminGpu", line.c_str());
 	Report(line);
 }
 

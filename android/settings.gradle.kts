@@ -34,5 +34,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "KytyPS5Plus"
+rootProject.name = "YasminS5"
 include(":app")

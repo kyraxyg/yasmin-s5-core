@@ -183,7 +183,7 @@ void GpuFatal(const char* what, vk::Result result) {
 	std::printf("%s\n", line.c_str());
 	std::fflush(stdout);
 #if defined(__ANDROID__)
-	__android_log_write(ANDROID_LOG_ERROR, "KytyGpu", line.c_str());
+	__android_log_write(ANDROID_LOG_ERROR, "YasminGpu", line.c_str());
 #endif
 	RunHooks(result);
 	Common::DbgExitHandler(__FILE__, __LINE__, message);

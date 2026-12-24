@@ -127,6 +127,6 @@ class DefaultGpuDriverSetup(
     }
 
     private companion object {
-        const val TAG = "KytyDriver"
+        const val TAG = "YasminDriver"
     }
 }

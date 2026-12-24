@@ -12,16 +12,22 @@ class StorageVolumesTest {
     private val card = File("/storage/1A2B-3C4D")
 
     @Test fun installsIntoTheChosenFolderOnItsOwnVolumeOnly() {
-        assertEquals(File("/sdcard/KytyPS5Plus/games"), StorageVolumes.gamesFolderOn(internal, "/sdcard/KytyPS5Plus/games"))
-        assertEquals(File(card, "KytyPS5Plus/games"), StorageVolumes.gamesFolderOn(card, "/sdcard/KytyPS5Plus/games"))
+        assertEquals(File("/sdcard/YasminS5/games"), StorageVolumes.gamesFolderOn(internal, "/sdcard/YasminS5/games"))
+        assertEquals(File(card, "YasminS5/games"), StorageVolumes.gamesFolderOn(card, "/sdcard/YasminS5/games"))
         assertEquals(File(card, "PS5"), StorageVolumes.gamesFolderOn(card, "/storage/1A2B-3C4D/PS5"))
     }
 
     @Test fun scansEachVolumeOnce() {
         val all = listOf(internal, card)
-        assertEquals(listOf(File(card, "KytyPS5Plus/games")), StorageVolumes.extraRoots(all, "/sdcard/KytyPS5Plus/games") { true })
-        assertEquals(listOf(File(internal, "KytyPS5Plus/games")), StorageVolumes.extraRoots(all, card.path) { true })
+        val current = { folder: File -> folder.path.contains("YasminS5/") }
+        assertEquals(listOf(File(card, "YasminS5/games")), StorageVolumes.extraRoots(all, "/sdcard/YasminS5/games", current))
+        assertEquals(listOf(File(internal, "YasminS5/games")), StorageVolumes.extraRoots(all, card.path, current))
         assertEquals(emptyList<File>(), StorageVolumes.extraRoots(all, "/sdcard/x") { false })
+    }
+
+    @Test fun stillFindsGamesInTheFolderOfTheOldName() {
+        val legacy = File(internal, "KytyPS5Plus/games")
+        assertEquals(listOf(legacy), StorageVolumes.extraRoots(listOf(internal), "/sdcard/YasminS5/games") { it == legacy })
     }
 
     @Test fun mergesTheCardIntoTheLibrary() {

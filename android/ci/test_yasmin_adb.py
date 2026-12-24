@@ -1,23 +1,23 @@
-"""tools/kyty-adb.sh against a fake adb that records its arguments."""
+"""tools/yasmin-adb.sh against a fake adb that records its arguments."""
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / "tools/kyty-adb.sh"
+SCRIPT = Path(__file__).resolve().parents[2] / "tools/yasmin-adb.sh"
 FAKE = r'''#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
-  *"--es cmd 'status'"*) printf 'Broadcasting\nBroadcast completed: result=0, data="level=perf\nfolder=/sdcard/KytyPS5Plus/debug"\n' ;;
-  *"--es cmd 'export'"*) printf 'Broadcast completed: result=0, data="zip=/sdcard/KytyPS5Plus/debug/a.zip"\n' ;;
+  *"--es cmd 'status'"*) printf 'Broadcasting\nBroadcast completed: result=0, data="level=perf\nfolder=/sdcard/YasminS5/debug"\n' ;;
+  *"--es cmd 'export'"*) printf 'Broadcast completed: result=0, data="zip=/sdcard/YasminS5/debug/a.zip"\n' ;;
   *"--es cmd 'level'"*"loud"*) printf 'Broadcast completed: result=2, data="error: bad level"\n' ;;
   *"--es cmd"*) printf 'Broadcast completed: result=0, data="ok"\n' ;;
 esac
 '''
 
 
-class KytyAdbTest(unittest.TestCase):
+class YasminAdbTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -31,7 +31,7 @@ class KytyAdbTest(unittest.TestCase):
         return subprocess.run([str(SCRIPT), *args], env=env, capture_output=True, text=True)
 
     def test_prints_multi_line_status(self):
-        self.assertEqual(self.run_script("status").stdout, "level=perf\nfolder=/sdcard/KytyPS5Plus/debug\n")
+        self.assertEqual(self.run_script("status").stdout, "level=perf\nfolder=/sdcard/YasminS5/debug\n")
 
     def test_errors_set_the_exit_code(self):
         result = self.run_script("level", "loud")
@@ -46,8 +46,8 @@ class KytyAdbTest(unittest.TestCase):
         self.run_script("report", "out")
         self.run_script("pull")
         text = self.log.read_text()
-        self.assertIn("pull /sdcard/KytyPS5Plus/debug/a.zip out", text)
-        self.assertIn("pull /sdcard/KytyPS5Plus/debug .", text)
+        self.assertIn("pull /sdcard/YasminS5/debug/a.zip out", text)
+        self.assertIn("pull /sdcard/YasminS5/debug .", text)
 
     def test_run_stops_the_old_game_first(self):
         self.run_script("run", "PPSA21567")

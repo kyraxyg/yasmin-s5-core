@@ -203,7 +203,7 @@ class PerformanceHud(context: Context) {
 
     fun start() {
         if (thread != null) return
-        val t = HandlerThread("KytyHud").apply { start() }
+        val t = HandlerThread("YasminHud").apply { start() }
         thread = t
         background = Handler(t.looper).also { handler ->
             handler.post {
@@ -280,7 +280,7 @@ class PerformanceHud(context: Context) {
     }
 
     private companion object {
-        const val TAG = "KytyHud"
+        const val TAG = "YasminHud"
         const val INTERVAL_MS = 1000L
         const val STALE_FPS_MS = 3000L
         val PROC_STATUS = File("/proc/self/status").path

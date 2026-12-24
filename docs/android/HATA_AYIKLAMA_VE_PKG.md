@@ -12,11 +12,11 @@ Uygulamada: Ayarlar → Genel → **DEBUG**. Seviye bir sonraki oyun açılış�
 | Sistem çağrıları | `calls` | Temel + her sistem fonksiyonunun ilk çağrıları. Açılmayan oyunlar için. |
 | Her şey | `full` | Performans + sistem çağrıları. En yavaşı. |
 
-Çıktı klasörü `/sdcard/KytyPS5Plus/debug` (dosya erişim izni yoksa `Android/data/com.kytyps5.plus/files/debug`):
+Çıktı klasörü `/sdcard/YasminS5/debug` (dosya erişim izni yoksa `Android/data/com.yasmins5.app/files/debug`):
 
 - `live.log`: çalışan oyunun canlı günlüğü; `previous-live.log`: bir önceki.
 - `session.txt`: seviye, değişkenler ve emülatörün gerçek argümanları.
-- `KytyPS5-Plus-diagnostics-*.zip`: tam rapor. Debug açık bir oyundan sonra uygulamaya dönünce kendiliğinden
+- `YasminS5-diagnostics-*.zip`: tam rapor. Debug açık bir oyundan sonra uygulamaya dönünce kendiliğinden
   oluşur; son 5 tanesi saklanır.
 - `shaders/`: yalnızca "shader kaydet" açıksa.
 
@@ -25,21 +25,21 @@ Vulkan doğrulama katmanı bu APK'da yoktur (`-PkytyValidationLayer` ile ayrı d
 ## adb ile
 
 ```bash
-tools/kyty-adb.sh help
+tools/yasmin-adb.sh help
 ```
 
 Tipik bir tur:
 
 ```bash
-tools/kyty-adb.sh level perf
+tools/yasmin-adb.sh level perf
 ```
 
 ```bash
-tools/kyty-adb.sh run PPSA21567
+tools/yasmin-adb.sh run PPSA21567
 ```
 
 ```bash
-tools/kyty-adb.sh report .
+tools/yasmin-adb.sh report .
 ```
 
 `live "anahtar=değer"` çalışan oyunun ayarını yeniden başlatmadan değiştirir (debug seviyesi açıkken).
@@ -52,7 +52,8 @@ lldb gibi araçlar için debuggable APK gerekir: Actions → Android APK → Run
 - Yalnızca PS5 debug/fake paketleri (`\x7FFIH`) kurulur. Şifresi çözülmemiş mağaza paketleri ve PS4 paketleri (`\x7FCNT`)
   kurulmaz; uygulama nedenini söyler.
 - Paket kurulurken klasöre çıkarılır: `<oyun klasörü>/<TITLE_ID>`. Hedef olarak dahili bellek, SD kart veya USB seçilebilir;
-  diğer birimlerde `KytyPS5Plus/games` kullanılır ve kütüphane burayı da tarar.
+  diğer birimlerde `YasminS5/games` kullanılır ve kütüphane burayı da tarar. Eski addan kalan
+  `KytyPS5Plus/games` klasörleri de taranır.
 - Kurulum bildirimde sürer, iptal edilebilir. Yarım kalan kurulum silinir.
 - SD kart exFAT olmalıdır; FAT32 4 GB üzeri dosya kabul etmez.
 - Neden doğrudan bağlama değil: paketi okuyan kod GPL-3.0-or-later, emülatör çekirdeği GPL-2.0-only. İkisi aynı ikilide

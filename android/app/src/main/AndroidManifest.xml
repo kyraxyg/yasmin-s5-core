@@ -28,7 +28,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.KytyPS5">
+        android:theme="@style/Theme.YasminS5">
 
         <activity
             android:name="com.kytyps5.android.MainActivity"
@@ -47,7 +47,7 @@
             android:name="com.kytyps5.android.GameActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode|layoutDirection|fontScale"
             android:exported="false"
-            android:theme="@style/Theme.KytyPS5.Game"
+            android:theme="@style/Theme.YasminS5.Game"
             android:screenOrientation="landscape"
             android:launchMode="singleTop"
             android:resizeableActivity="true" />

@@ -12,7 +12,10 @@ data class StorageLocation(val label: String, val root: File, val removable: Boo
 
 object StorageVolumes {
     /** Games folder used on a volume that does not hold the chosen one; always scanned if present. */
-    const val GAMES_SUBFOLDER = "KytyPS5Plus/games"
+    const val GAMES_SUBFOLDER = "YasminS5/games"
+
+    /** Folder of the KytyPS5 Plus app: games already copied there are still found. */
+    private const val LEGACY_SUBFOLDER = "KytyPS5Plus/games"
 
     fun list(context: Context): List<StorageLocation> =
         context.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { volume ->
@@ -28,7 +31,7 @@ object StorageVolumes {
     /** Extra folders to scan besides [gamesRoot]: the default folder of every volume that has one. */
     fun extraRoots(volumes: List<File>, gamesRoot: String, exists: (File) -> Boolean = File::isDirectory): List<File> {
         val main = canonical(gamesRoot)
-        return volumes.map { File(it, GAMES_SUBFOLDER) }
+        return volumes.flatMap { listOf(File(it, GAMES_SUBFOLDER), File(it, LEGACY_SUBFOLDER)) }
             .filter { exists(it) && !isInside(canonical(it.path), main) }
             .distinctBy { it.path }
     }

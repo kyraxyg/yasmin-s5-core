@@ -6,7 +6,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,8 +21,10 @@ import android.view.WindowInsets
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.GridView
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -89,9 +90,8 @@ class MainActivity : Activity() {
     private lateinit var covers: CoverLoader
     private lateinit var grid: GameGridAdapter
     private lateinit var gameSettings: GameSettingsDialog
-    private var activeGpuLabel: TextView? = null
     private var pkgButton: Button? = null
-    /** Title ID or path that `tools/kyty-adb.sh run` asked for; started once the scan finds it. */
+    /** Title ID or path that `tools/yasmin-adb.sh run` asked for; started once the scan finds it. */
     private var adbGame: String? = null
 
     private val Int.dp: Int get() = (this * resources.displayMetrics.density).toInt()
@@ -133,7 +133,7 @@ class MainActivity : Activity() {
         if (Environment.isExternalStorageManager()) return
         storageDialog = AlertDialog.Builder(this)
             .setTitle(this@MainActivity.tr("Acesso aos arquivos"))
-            .setMessage(this@MainActivity.tr("Permita o acesso a todos os arquivos para localizar e abrir seus jogos. Na próxima tela, ative a permissão para KytyPS5 Plus."))
+            .setMessage(this@MainActivity.tr("Permita o acesso a todos os arquivos para localizar e abrir seus jogos. Na próxima tela, ative a permissão para YasminS5."))
             .setPositiveButton(this@MainActivity.tr("Permitir")) { _, _ -> openAllFilesAccessSettings() }
             .setNegativeButton(this@MainActivity.tr("Agora não"), null)
             .create().also { it.show() }
@@ -146,7 +146,6 @@ class MainActivity : Activity() {
             val changed = setup.apply()
             mainHandler.post {
                 drivers.refresh()
-                activeGpuLabel?.text = selectedDriverLabel()
                 if (changed != null) showMessage(changed)
             }
         }
@@ -185,7 +184,9 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(10, 21, 37)
         window.navigationBarColor = Color.rgb(10, 21, 37)
         nativeStatus = label(if (NativeLibrary.isInstalled(this)) this@MainActivity.tr("● Core ativo") else
-            this@MainActivity.tr("Core ausente: %1\$s", NativeLibrary.FILE_NAME), sizeSp = 12f)
+            this@MainActivity.tr("Core ausente: %1\$s", NativeLibrary.FILE_NAME), sizeSp = 12f).apply {
+            setTextColor(if (NativeLibrary.isInstalled(this@MainActivity)) Color.rgb(126, 226, 168) else Color.rgb(255, 165, 170))
+        }
         storageStatus = label("", sizeSp = 12f)
         grantButton = dashboardButton(this@MainActivity.tr("Permitir acesso aos arquivos"), true) { openAllFilesAccessSettings() }
         folderPath = label(settings.gamesRoot, sizeSp = 11f, secondary = true).apply {
@@ -195,21 +196,22 @@ class MainActivity : Activity() {
         resolutionGroup = buildResolutionGroup()
         renderScaleGroup = buildRenderScaleGroup()
         shadowScaleGroup = buildShadowScaleGroup()
-        message = label("", sizeSp = 11f, secondary = true)
-        scanStatus = label(this@MainActivity.tr("Verificando jogos..."), sizeSp = 11f, secondary = true)
+        message = label("", sizeSp = 12f).apply {
+            setTextColor(Color.rgb(120, 219, 255))
+            visibility = View.GONE
+        }
+        scanStatus = label(this@MainActivity.tr("Verificando jogos..."), sizeSp = 12f, secondary = true)
 
-        val libraryNav = dashboardButton(this@MainActivity.tr("▦ Biblioteca")) {}
-        val settingsNav = dashboardButton(this@MainActivity.tr("⚙ Configurações")) {}
+        val libraryNav = dashboardButton(this@MainActivity.tr("▦ Biblioteca"), icon = R.drawable.ic_library) {}
+        val settingsNav = dashboardButton(this@MainActivity.tr("⚙ Configurações"), icon = R.drawable.ic_settings) {}
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(14.dp, 5.dp, 14.dp, 5.dp)
             setBackgroundColor(Color.rgb(12, 25, 44))
-            addView(label("✦", sizeSp = 25f, bold = true).apply {
-                setTextColor(Color.rgb(64, 188, 255))
-            })
-            addView(label("KytyPS5 Plus · " + packageManager.getPackageInfo(packageName, 0).versionName, sizeSp = 18f, bold = true).apply {
-                setPadding(6.dp, 0, 0, 0)
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_logo) }, LinearLayout.LayoutParams(30.dp, 30.dp))
+            addView(label("YasminS5 · " + packageManager.getPackageInfo(packageName, 0).versionName, sizeSp = 18f, bold = true).apply {
+                setPadding(8.dp, 0, 0, 0)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(libraryNav, LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
             addView(settingsNav, LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 8.dp })
@@ -227,16 +229,16 @@ class MainActivity : Activity() {
                 if (bottom - top != oldBottom - oldTop) grid.setAvailableHeight(bottom - top)
             }
             clipToPadding = true
+            slimScrollBar()
             selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
         val emptyState = label(this@MainActivity.tr("Nenhum jogo encontrado. Escolha a pasta do jogo."),
             secondary = true).apply {
             gravity = Gravity.CENTER
         }
-        activeGpuLabel = label(selectedDriverLabel(), sizeSp = 12f, bold = true)
         val libraryPage = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(8.dp, 4.dp, 8.dp, 3.dp)
+            setPadding(12.dp, 6.dp, 6.dp, 0)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -246,25 +248,27 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
                 addView(dashboardButton(this@MainActivity.tr("Instalar PKG")) { pickPs5Pkg() }.also { pkgButton = it },
                     LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
-                addView(dashboardButton(this@MainActivity.tr("↻ Atualizar")) { onScanRequested() },
+                addView(dashboardButton(this@MainActivity.tr("↻ Atualizar"), icon = R.drawable.ic_refresh) { onScanRequested() },
                     LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
                 addView(dashboardButton(this@MainActivity.tr("Exportar logs")) { openLogExport() },
-                    LinearLayout.LayoutParams(-2, 40.dp))
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 5.dp })
+                    LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8.dp })
             addView(FrameLayout(context).apply {
                 addView(gameGrid, FrameLayout.LayoutParams(-1, -1))
                 addView(emptyState, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
                 gameGrid.emptyView = emptyState
             }, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                scanStatus.maxLines = 1
-                scanStatus.ellipsize = android.text.TextUtils.TruncateAt.END
-                message.maxLines = 1
-                message.ellipsize = android.text.TextUtils.TruncateAt.END
-                addView(scanStatus, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(message, LinearLayout.LayoutParams(0, -2, 1f))
-            })
+        }
+        // Below both pages: actions in Settings report here too.
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(12.dp, 0, 12.dp, 2.dp)
+            scanStatus.maxLines = 1
+            scanStatus.ellipsize = android.text.TextUtils.TruncateAt.END
+            message.maxLines = 2
+            message.ellipsize = android.text.TextUtils.TruncateAt.END
+            addView(scanStatus, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(message, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
         val generalPage = LinearLayout(this).apply {
@@ -275,8 +279,12 @@ class MainActivity : Activity() {
             addView(dashboardPanel(this@MainActivity.tr("BIBLIOTECA E ARMAZENAMENTO"), this@MainActivity.tr("Pasta dos jogos e permissões de acesso."),
                 label(this@MainActivity.tr("Pasta atual:"), bold = true),
                 folderPath, storageStatus, grantButton,
-                dashboardButton(this@MainActivity.tr("Escolher pasta")) { openFolderPicker() },
-                dashboardButton(this@MainActivity.tr("Exportar diagnósticos")) { openLogExport() },
+                LinearLayout(context).apply {
+                    addView(dashboardButton(this@MainActivity.tr("Escolher pasta")) { openFolderPicker() },
+                        LinearLayout.LayoutParams(0, 42.dp, 1f).apply { marginEnd = 8.dp })
+                    addView(dashboardButton(this@MainActivity.tr("Exportar diagnósticos")) { openLogExport() },
+                        LinearLayout.LayoutParams(0, 42.dp, 1f))
+                },
             ))
             addView(dashboardPanel(this@MainActivity.tr("DESEMPENHO"), this@MainActivity.tr("Ajustes rápidos do sistema."),
                 toggle(this@MainActivity.tr(GameSettingsDialog.GPU_TURBO_LABEL), settings.gpuTurbo) { settings.gpuTurbo = it },
@@ -296,7 +304,7 @@ class MainActivity : Activity() {
             addView(dashboardPanel(this@MainActivity.tr("VÍDEO"), this@MainActivity.tr("Resolução de saída e escala de renderização."),
                 label(this@MainActivity.tr("Resolução de saída"), bold = true), resolutionGroup,
                 label(this@MainActivity.tr("Resolução interna (Vulkan)"), bold = true), renderScaleGroup,
-                label(this@MainActivity.tr("Referência: 1080p nativo. Em jogos com outra resolução interna, os valores são proporcionais. A saída não muda."), sizeSp = 11f, secondary = true),
+                label(this@MainActivity.tr("Referência: 1080p nativo. Em jogos com outra resolução interna, os valores são proporcionais. A saída não muda."), sizeSp = 12f, secondary = true),
                 label(this@MainActivity.tr("Sombras: acompanhar escala interna (experimental)"), bold = true), shadowScaleGroup,
             ))
             addView(dashboardPanel(this@MainActivity.tr("APRESENTAÇÃO"), this@MainActivity.tr("Ampliação e efeitos da imagem final."),
@@ -307,11 +315,10 @@ class MainActivity : Activity() {
             ))
         }
 
-        val gpuPanel = drivers.build(onChanged = { activeGpuLabel?.text = selectedDriverLabel() })
+        val gpuPanel = drivers.build(onChanged = {})
         val gpuPage = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(dashboardPanel(this@MainActivity.tr("TURNIP / VULKAN"), this@MainActivity.tr("Escolha o driver global ou importe um Turnip ZIP."),
-                activeGpuLabel!!,
                 label(this@MainActivity.tr("Mainline Turnip V32 é o driver padrão para Adreno 8xx."),
                     sizeSp = 12f, secondary = true),
                 gpuPanel,
@@ -333,8 +340,6 @@ class MainActivity : Activity() {
                         HudMode.MINIMAL -> this@MainActivity.tr("Mínima  ·  apenas FPS")
                     }
                     tag = hudMode
-                    textSize = 12f
-                    setTextColor(Color.WHITE)
                     isChecked = hudMode == settings.hudMode
                 })
             }
@@ -359,15 +364,16 @@ class MainActivity : Activity() {
         val settingsTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val settingsPage = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12.dp, 7.dp, 12.dp, 7.dp)
-             addView(settingsTabs)
+            setPadding(12.dp, 8.dp, 6.dp, 0)
+            addView(settingsTabs, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = 6.dp })
             addView(ScrollView(context).apply {
+                slimScrollBar()
                 addView(FrameLayout(context).apply {
                     settingsSections.forEach { section ->
                         addView(section, FrameLayout.LayoutParams(-1, -2))
                     }
                 })
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp })
             visibility = View.GONE
         }
         val tabNames = listOf(this@MainActivity.tr("Geral"), this@MainActivity.tr("Vídeo"), this@MainActivity.tr("GPU / Turnip"), this@MainActivity.tr("Controles"))
@@ -384,7 +390,9 @@ class MainActivity : Activity() {
             }
         }
         tabButtons.forEachIndexed { idx, button ->
-            settingsTabs.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5.dp })
+            settingsTabs.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (idx < tabButtons.lastIndex) marginEnd = 6.dp
+            })
             button.setOnClickListener { selectSettings(idx) }
         }
         selectSettings(settingsTab)
@@ -397,6 +405,7 @@ class MainActivity : Activity() {
             librarySelected = library
             libraryPage.visibility = if (library) View.VISIBLE else View.GONE
             settingsPage.visibility = if (library) View.GONE else View.VISIBLE
+            scanStatus.visibility = if (library) View.VISIBLE else View.GONE
             decorateButton(libraryNav, library)
             decorateButton(settingsNav, !library)
         }
@@ -415,19 +424,19 @@ class MainActivity : Activity() {
             }
             addView(topBar, LinearLayout.LayoutParams(-1, -2))
             addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(footer, LinearLayout.LayoutParams(-1, -2))
         }
     }
 
     private fun debugLevelViews(): Array<View> {
         val current = DebugSession.config(this).level
-        val description = label(tr(current.description), sizeSp = 11f, secondary = true)
+        val description = label(tr(current.description), sizeSp = 12f, secondary = true)
         val group = RadioGroup(this).apply {
             DebugLevel.entries.forEach { level ->
                 addView(RadioButton(context).apply {
                     id = View.generateViewId()
                     text = this@MainActivity.tr(level.label)
                     tag = level
-                    setTextColor(Color.WHITE)
                     isChecked = level == current
                 })
             }
@@ -447,7 +456,7 @@ class MainActivity : Activity() {
             val text = try {
                 tr("Debug report saved: %1\$s", DebugSession.export(this).path)
             } catch (e: Exception) {
-                Log.e("KytyDebug", "Debug report failed", e)
+                Log.e("YasminDebug", "Debug report failed", e)
                 tr("Log export failed: %1\$s", e.message ?: e.javaClass.simpleName)
             }
             mainHandler.post { if (!isFinishing && !isDestroyed) showMessage(text) }
@@ -479,37 +488,33 @@ class MainActivity : Activity() {
             value?.let { settings.setPresentationOption(entry.key,it) }
         }
 
-    private fun selectedDriverLabel(): String =
-        drivers.store.find(settings.gpuDriverId)?.label ?: this@MainActivity.tr("Vulkan do sistema")
-
     private fun dashboardPanel(title: String, subtitle: String, vararg items: View): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(13.dp, 10.dp, 13.dp, 12.dp)
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(20, 34, 55))
-                cornerRadius = 14.dp.toFloat()
-                setStroke(1.dp, Color.rgb(41, 67, 95))
-            }
-            addView(label(title, 14f, bold = true).apply {
+            background = Surfaces.rounded(Color.rgb(20, 34, 55), 14.dp.toFloat(), 1.dp, Color.rgb(41, 67, 95))
+            addView(label(title.uppercase(resources.configuration.locales[0]), 14f, bold = true).apply {
                 setTextColor(Color.rgb(115, 210, 250))
             })
-            addView(label(subtitle, 11f, secondary = true))
-            items.forEach { addView(it) }
+            addView(label(subtitle, 12f, secondary = true))
+            items.forEach { item ->
+                if (item is Button && item !is CompoundButton || item is LinearLayout && item.layoutParams == null)
+                    addView(item, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8.dp })
+                else addView(item)
+            }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10.dp }
         }
 
     private fun decorateButton(button: Button, selected: Boolean) {
         button.isAllCaps = false
         button.setTextColor(if (selected) Color.rgb(120, 219, 255) else Color.rgb(194, 211, 232))
-        button.background = GradientDrawable().apply {
-            cornerRadius = 12.dp.toFloat()
-            setColor(if (selected) Color.rgb(24, 67, 106) else Color.rgb(20, 38, 60))
-            setStroke(1.dp, if (selected) Color.rgb(53, 133, 188) else Color.rgb(38, 66, 92))
-        }
+        button.compoundDrawableTintList = button.textColors
+        button.background = Surfaces.pressable(Surfaces.rounded(
+            if (selected) Color.rgb(24, 67, 106) else Color.rgb(20, 38, 60), 12.dp.toFloat(), 1.dp,
+            if (selected) Color.rgb(53, 133, 188) else Color.rgb(38, 66, 92)))
     }
 
-    private fun dashboardButton(title: String, highlight: Boolean = false, action: () -> Unit): Button =
+    private fun dashboardButton(title: String, highlight: Boolean = false, icon: Int = 0, action: () -> Unit): Button =
         Button(this).apply {
             text = title
             textSize = 13f
@@ -517,10 +522,21 @@ class MainActivity : Activity() {
             minimumWidth = 0
             minHeight = 40.dp
             minimumHeight = 40.dp
-            setPadding(8.dp, 0, 8.dp, 0)
+            setPadding(12.dp, 0, 12.dp, 0)
+            if (icon != 0) {
+                val drawable = getDrawable(icon)?.mutate()?.apply { setBounds(0, 0, 16.dp, 16.dp) }
+                setCompoundDrawablesRelative(drawable, null, null, null)
+                compoundDrawablePadding = 6.dp
+            }
             decorateButton(this, highlight)
             setOnClickListener { action() }
         }
+
+    private fun View.slimScrollBar() {
+        scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
+        scrollBarSize = 3.dp
+        setPadding(0, 0, 6.dp, 0)
+    }
 
     private fun buildResolutionGroup(): RadioGroup {
         val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
@@ -531,6 +547,7 @@ class MainActivity : Activity() {
                     text = this@MainActivity.tr(resolution.label)
                     tag = resolution
                     isChecked = resolution == settings.resolution
+                    setPadding(paddingLeft, 0, 24.dp, 0)
                 },
             )
         }
@@ -566,6 +583,7 @@ class MainActivity : Activity() {
                 text = this@MainActivity.tr(scale.label)
                 tag = scale
                 isChecked = scale == settings.shadowScale
+                setPadding(paddingLeft, 0, 24.dp, 0)
             })
         }
         group.setOnCheckedChangeListener { _, checkedId ->
@@ -745,7 +763,7 @@ class MainActivity : Activity() {
                         val outcome = try {
                             Diagnostics.export(this, destination)
                         } catch (e: Exception) {
-                            Log.e("KytyDiagnostics", "Log export failed", e)
+                            Log.e("YasminDiagnostics", "Log export failed", e)
                             this@MainActivity.tr("Log export failed: %1\$s", e.message ?: e.javaClass.simpleName)
                         }
                         mainHandler.post { if (!isFinishing) showMessage(outcome) }
@@ -777,7 +795,7 @@ class MainActivity : Activity() {
             val result = try {
                 GameLibrary.scan(File(root), StorageVolumes.extraRoots(StorageVolumes.list(this).map { it.root }, root))
             } catch (e: Exception) {
-                Log.e("KytyGameScan", "Scan failed for $root", e)
+                Log.e("YasminGameScan", "Scan failed for $root", e)
                 ScanResult.Failure(this@MainActivity.tr("Scan error in %1\$s: %2\$s", root, e.message ?: e.javaClass.simpleName))
             }
             mainHandler.post {
@@ -791,7 +809,7 @@ class MainActivity : Activity() {
         adbGame?.let { wanted ->
             adbGame = null
             val game = grid.games.firstOrNull { it.path == wanted || wanted.equals(it.titleId, ignoreCase = true) }
-            Log.i("KytyDebug", if (game == null) "adb run: no game $wanted" else "adb run: ${game.path}")
+            Log.i("YasminDebug", if (game == null) "adb run: no game $wanted" else "adb run: ${game.path}")
             if (game != null) launch(game)
         }
         when (result) {
@@ -837,11 +855,11 @@ class MainActivity : Activity() {
                 dsPatchFile = prepared.path
                 if (dsPatchFile == null) {
                     val reason = this@MainActivity.tr("Demon's Souls memory patch not applied: %1\$s", prepared.error ?: this@MainActivity.tr("unknown error"))
-                    Log.w("KytyDSBoot", reason)
+                    Log.w("YasminDSBoot", reason)
                     showMessage(reason)
                     if (perGame.demonsSouls720p || effects) return
                 } else {
-                    Log.i("KytyDSBoot", "Verified memory patch: " + prepared.verifiedMapping)
+                    Log.i("YasminDSBoot", "Verified memory patch: " + prepared.verifiedMapping)
                 }
             }
             // The exact PC workaround for fog freeze is to decline the
@@ -851,7 +869,7 @@ class MainActivity : Activity() {
                 File(game.path), perGame.demonsSoulsDemoFlow && !perGame.demonsSoulsNexusRoute
             )
             if (!flow.ok) {
-                Log.w("KytyDSConfig", flow.message)
+                Log.w("YasminDSConfig", flow.message)
                 showMessage(this@MainActivity.tr("Configuration could not be prepared. See the diagnostic logs."))
                 return
             }
@@ -859,7 +877,7 @@ class MainActivity : Activity() {
                 File(game.path), perGame.demonsSoulsNexusRoute
             )
             if (!nexus.ok) {
-                Log.w("KytyDSConfig", nexus.message)
+                Log.w("YasminDSConfig", nexus.message)
                 showMessage(this@MainActivity.tr("Configuration could not be prepared. See the diagnostic logs."))
                 return
             }
@@ -869,7 +887,7 @@ class MainActivity : Activity() {
             val matrix = perGame.demonsSoulsMatrix.coerceIn(0, 8)
             val geometry = DemonsSoulsGeometryFlow.configure(File(game.path), game.titleId, matrix == 1 || matrix == 2, matrix)
             if (!geometry.ok) {
-                Log.w("KytyDSConfig", geometry.message)
+                Log.w("YasminDSConfig", geometry.message)
                 showMessage(this@MainActivity.tr("Configuration could not be prepared. See the diagnostic logs."))
                 return
             }
@@ -878,7 +896,7 @@ class MainActivity : Activity() {
             // Keep this one-time cleanup so upgrades restore original game behavior.
             val fog = DemonsSoulsFogFlow.configure(File(game.path), false)
             if (!fog.ok) {
-                Log.w("KytyDSFogRollback", fog.message)
+                Log.w("YasminDSFogRollback", fog.message)
                 showMessage(fog.message)
                 AlertDialog.Builder(this)
                     .setTitle(this@MainActivity.tr("Não foi possível restaurar a névoa"))
@@ -895,7 +913,7 @@ class MainActivity : Activity() {
             if (!display.ok) {
                 // Never boot with an old managed fog cut when restoration
                 // cannot be verified; preserve unknown user edits and explain why.
-                Log.w("KytyDSDisplay", display.message)
+                Log.w("YasminDSDisplay", display.message)
                 showMessage(display.message)
                 AlertDialog.Builder(this)
                     .setTitle(this@MainActivity.tr("Configuração gráfica não aplicada"))
@@ -904,11 +922,11 @@ class MainActivity : Activity() {
                     .show()
                 return
             } else {
-                Log.i("KytyDSDisplay", display.message)
+                Log.i("YasminDSDisplay", display.message)
             }
-            Log.i("KytyDSMatrix", "mode=$matrix, managed geometry switch=" + (matrix == 1 || matrix == 2))
+            Log.i("YasminDSMatrix", "mode=$matrix, managed geometry switch=" + (matrix == 1 || matrix == 2))
             if (flow.changed || nexus.changed) {
-                Log.i("KytyDSBoot", if (perGame.demonsSoulsNexusRoute)
+                Log.i("YasminDSBoot", if (perGame.demonsSoulsNexusRoute)
                     "PC Nexus route active: FullGame + force skip-tutorial option"
                     else if (perGame.demonsSoulsDemoFlow)
                     "DemoLoopA tutorial enabled" else "Managed tutorial/Nexus blocks removed")
@@ -932,10 +950,10 @@ class MainActivity : Activity() {
             // Before starting the guest; only the checksum-valid, exact bad saved
             // position established by #774 can be recovered. All other saves stay intact.
             val result = DemonsSoulsSpawnRecovery.recover(File(game.path), filesDir)
-            result.warnings.forEach { Log.w("KytyDSSpawn", it) }
+            result.warnings.forEach { Log.w("YasminDSSpawn", it) }
             if (result.recovered > 0) {
                 val note = this@MainActivity.tr("Demon's Souls: invalid tutorial spawn recovered; original backed up in spawn-recovery.")
-                Log.i("KytyDSSpawn", note)
+                Log.i("YasminDSSpawn", note)
                 android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_LONG).show()
             } else if (result.warnings.isNotEmpty()) {
                 android.widget.Toast.makeText(this, result.warnings.first(), android.widget.Toast.LENGTH_LONG).show()
@@ -980,13 +998,14 @@ class MainActivity : Activity() {
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             } catch (missing: ActivityNotFoundException) {
-                showMessage(this@MainActivity.tr("Ative o acesso a todos os arquivos nas configurações do Android para KytyPS5 Plus."))
+                showMessage(this@MainActivity.tr("Ative o acesso a todos os arquivos nas configurações do Android para YasminS5."))
             }
         }
     }
 
     private fun showMessage(text: String) {
         message.text = text
+        message.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private companion object {
@@ -1007,8 +1026,7 @@ class MainActivity : Activity() {
         this.text = text
         textSize = sizeSp
         if (bold) setTypeface(typeface, Typeface.BOLD)
-        if (secondary) alpha = 0.7f
-        setTextColor(if (secondary) Color.rgb(151, 171, 198) else Color.rgb(237, 245, 255))
+        setTextColor(if (secondary) Surfaces.SECONDARY_TEXT else Color.rgb(237, 245, 255))
         setPadding(0, 4.dp, 0, 4.dp)
     }
 }

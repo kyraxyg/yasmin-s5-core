@@ -10,11 +10,11 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Debug settings and the folder their output goes to: /sdcard/KytyPS5Plus/debug when the launcher has
+ * Debug settings and the folder their output goes to: /sdcard/YasminS5/debug when the launcher has
  * all-files access (visible in a file manager and to adb), else the app's folder under Android/data.
  */
 object DebugSession {
-    private const val TAG = "KytyDebug"
+    private const val TAG = "YasminDebug"
     private const val PREFS = "kytyps5_launcher"
     private const val KEY_LEVEL = "debug_level"
     private const val KEY_SHADERS = "debug_dump_shaders"
@@ -41,7 +41,7 @@ object DebugSession {
     }
 
     fun folder(context: Context): File {
-        val shared = File(Environment.getExternalStorageDirectory(), "KytyPS5Plus/debug")
+        val shared = File(Environment.getExternalStorageDirectory(), "YasminS5/debug")
         if (Environment.isExternalStorageManager() && (shared.isDirectory || shared.mkdirs())) return shared
         return File(context.getExternalFilesDir(null) ?: context.filesDir, "debug").apply { mkdirs() }
     }
@@ -92,7 +92,7 @@ object DebugSession {
         val dir = folder(context)
         val zip = File(dir, Diagnostics.suggestedFileName())
         Diagnostics.export(context, Uri.fromFile(zip))
-        dir.listFiles { file -> file.name.startsWith("KytyPS5-Plus-diagnostics-") && file.extension == "zip" }
+        dir.listFiles { file -> file.name.startsWith("YasminS5-diagnostics-") && file.extension == "zip" }
             .orEmpty().sortedByDescending { it.name }.drop(KEEP_ZIPS).forEach { it.delete() }
         return zip
     }

@@ -39,25 +39,17 @@ class GpuDriverPanel(
         return LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             addView(current)
-            addView(
-                LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(button(activity.tr("Change")) { chooseGlobal() },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(button(activity.tr("Download")) { openBrowser() },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                },
-            )
-            addView(
-                LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(button(activity.tr("Import Turnip ZIP")) { openPicker() },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    addView(button(activity.tr("Remove")) { chooseToRemove() },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                },
-            )
+            addView(actions(activity.tr("Change") to ::chooseGlobal, activity.tr("Download") to ::openBrowser))
+            addView(actions(activity.tr("Import Turnip ZIP") to ::openPicker, activity.tr("Remove") to ::chooseToRemove))
         }
+    }
+
+    private fun actions(first: Pair<String, () -> Unit>, second: Pair<String, () -> Unit>) = LinearLayout(activity).apply {
+        val gap = (activity.resources.displayMetrics.density * 8).toInt()
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, gap, 0, 0)
+        addView(button(first.first, first.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = gap })
+        addView(button(second.first, second.second), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
     /** Driver directory for [gamePath] (per-game override, else global), or null for the system driver. */
@@ -202,13 +194,11 @@ class GpuDriverPanel(
     private fun button(text: String, onClick: () -> Unit) = Button(activity).apply {
         this.text = text
         isAllCaps = false
-        textSize = 12f
-        setTextColor(android.graphics.Color.WHITE)
-        background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = activity.resources.displayMetrics.density * 11f
-            setColor(android.graphics.Color.rgb(33, 93, 149))
-            setStroke(1, android.graphics.Color.rgb(57, 132, 189))
-        }
+        textSize = 13f
+        val density = activity.resources.displayMetrics.density
+        setTextColor(android.graphics.Color.rgb(194, 211, 232))
+        background = Surfaces.pressable(Surfaces.rounded(android.graphics.Color.rgb(20, 38, 60), density * 12f,
+            density.toInt(), android.graphics.Color.rgb(38, 66, 92)))
         setOnClickListener { onClick() }
     }
 

@@ -77,7 +77,7 @@ class PresetCatalog(private val source: PresetSource, private val log: (String) 
     }
 
     companion object {
-        private const val TAG = "KytyPresets"
+        private const val TAG = "YasminPresets"
         const val ASSET_ROOT = "presets"
     }
 }

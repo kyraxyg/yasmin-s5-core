@@ -55,7 +55,7 @@ constexpr uint32_t RENDER_SCALE_FLAG_LOG            = 1u << 3u; // log every bac
 struct ConfigOptions {
 	uint32_t               screen_width                = 1280;
 	uint32_t               screen_height               = 720;
-	std::string            user_name                   = "Kyty";
+	std::string            user_name                   = "Yasmin";
 	int32_t                user_id                     = DEFAULT_USER_ID;
 	std::string            audio_input_device;
 	std::optional<ControllerColor> controller_color;

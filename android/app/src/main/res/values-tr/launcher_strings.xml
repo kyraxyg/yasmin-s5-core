@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_001" formatted="false">"Dil"</string>
+    <string name="ui_002" formatted="false">"Otomatik (sistem)"</string>
+    <string name="ui_003" formatted="false">"Arayüz dili"</string>
+    <string name="ui_004" formatted="false">"Uygulamada ve oyun menülerinde kullanılacak dili seçin."</string>
+    <string name="ui_005" formatted="false">"Dosya erişimi"</string>
+    <string name="ui_006" formatted="false">"Oyunlarınızı bulup açabilmek için tüm dosyalara erişim izni gerekir. Sonraki ekranda YasminS5 için izni açın."</string>
+    <string name="ui_007" formatted="false">"İzin ver"</string>
+    <string name="ui_008" formatted="false">"Şimdi değil"</string>
+    <string name="ui_009" formatted="false">"Oyunları taramak için tüm dosyalara erişim izni verin."</string>
+    <string name="ui_010" formatted="false">"● Çekirdek hazır"</string>
+    <string name="ui_011">"Çekirdek eksik: %1$s"</string>
+    <string name="ui_012" formatted="false">"Dosya erişimine izin ver"</string>
+    <string name="ui_013" formatted="false">"Oyunlar denetleniyor…"</string>
+    <string name="ui_014" formatted="false">"Kitaplık"</string>
+    <string name="ui_015" formatted="false">"Ayarlar"</string>
+    <string name="ui_016" formatted="false">"Oyun bulunamadı. Bir oyun klasörü seçin."</string>
+    <string name="ui_017" formatted="false">"Oyunlarım"</string>
+    <string name="ui_018" formatted="false">"+ Klasör"</string>
+    <string name="ui_019" formatted="false">"PKG yükle"</string>
+    <string name="ui_020" formatted="false">"Yenile"</string>
+    <string name="ui_021" formatted="false">"Günlükleri aktar"</string>
+    <string name="ui_022" formatted="false">"KİTAPLIK VE DEPOLAMA"</string>
+    <string name="ui_023" formatted="false">"Oyun klasörü ve erişim izinleri."</string>
+    <string name="ui_024" formatted="false">"Geçerli klasör:"</string>
+    <string name="ui_025" formatted="false">"Klasör seç"</string>
+    <string name="ui_026" formatted="false">"Tanılama verilerini aktar"</string>
+    <string name="ui_027" formatted="false">"PERFORMANS"</string>
+    <string name="ui_028" formatted="false">"Hızlı sistem ayarları."</string>
+    <string name="ui_029" formatted="false">"En yüksek GPU hızı (daha çok ısınır)"</string>
+    <string name="ui_030" formatted="false">"GÖRÜNTÜ"</string>
+    <string name="ui_031" formatted="false">"Çıkış çözünürlüğü ve işleme ölçeği."</string>
+    <string name="ui_032" formatted="false">"Çıkış çözünürlüğü"</string>
+    <string name="ui_033" formatted="false">"İç çözünürlük (Vulkan)"</string>
+    <string name="ui_034" formatted="false">"Referans 1080p'dir. Diğer iç çözünürlükler orantılı ölçeklenir. Çıkış çözünürlüğü değişmez."</string>
+    <string name="ui_035" formatted="false">"Gölge ölçekleme (deneysel)"</string>
+    <string name="ui_036" formatted="false">"SUNUM"</string>
+    <string name="ui_037" formatted="false">"Görüntü büyütme ve son efektler."</string>
+    <string name="ui_038" formatted="false">"SON İŞLEME"</string>
+    <string name="ui_039" formatted="false">"Genel varsayılanlar; her oyun bunları değiştirebilir."</string>
+    <string name="ui_040" formatted="false">"TURNIP / VULKAN"</string>
+    <string name="ui_041" formatted="false">"Genel sürücüyü seçin veya bir Turnip ZIP dosyası içe aktarın."</string>
+    <string name="ui_042" formatted="false">"Adreno 8xx için varsayılan sürücü Mainline Turnip V32'dir."</string>
+    <string name="ui_043" formatted="false">"Genel işleme ve sunum varsayılanları."</string>
+    <string name="ui_044" formatted="false">"OYUNA ÖZEL"</string>
+    <string name="ui_045" formatted="false">"Genel ayarları tek bir oyun için değiştirmek üzere o oyunun dişli düğmesini kullanın."</string>
+    <string name="ui_046" formatted="false">"Tam · FPS, kare süresi, GPU, CPU, RAM, takas, pil"</string>
+    <string name="ui_047" formatted="false">"Kompakt · FPS, GPU, sıcaklık ve RAM"</string>
+    <string name="ui_048" formatted="false">"Minimal · yalnızca FPS"</string>
+    <string name="ui_049" formatted="false">"PERFORMANS GÖSTERGESİ"</string>
+    <string name="ui_050" formatted="false">"Dokunmatik kontrollerden uzağa yerleşen küçük gösterge."</string>
+    <string name="ui_051" formatted="false">"Oyunda performans göstergesini göster"</string>
+    <string name="ui_052" formatted="false">"KONTROLLER"</string>
+    <string name="ui_053" formatted="false">"Dokunmatik kontroller ve oyun içi ayarlar."</string>
+    <string name="ui_054" formatted="false">"Dokunmatik kontroller"</string>
+    <string name="ui_055" formatted="false">"Göstergeyi değiştirmek veya güvenle çıkmak için oyundaki ⋯ menüsünü kullanın."</string>
+    <string name="ui_056" formatted="false">"Genel"</string>
+    <string name="ui_057" formatted="false">"Görüntü"</string>
+    <string name="ui_058" formatted="false">"GPU / Turnip"</string>
+    <string name="ui_059" formatted="false">"Kontroller"</string>
+    <string name="ui_060" formatted="false">"Sistem Vulkan sürücüsü"</string>
+    <string name="ui_061" formatted="false">"Doğal"</string>
+    <string name="ui_062" formatted="false">"Doğal (1080p)"</string>
+    <string name="ui_063" formatted="false">"İç ölçekle aynı"</string>
+    <string name="ui_064" formatted="false">"Tam"</string>
+    <string name="ui_065" formatted="false">"Kompakt"</string>
+    <string name="ui_066" formatted="false">"Minimal"</string>
+    <string name="ui_067" formatted="false">"↑ Üst klasör"</string>
+    <string name="ui_068" formatted="false">"Android dosyaları"</string>
+    <string name="ui_069" formatted="false">"İptal"</string>
+    <string name="ui_070" formatted="false">"Dosya seçici kullanılamıyor."</string>
+    <string name="ui_071" formatted="false">"PKG oyun klasörüne çıkarılıyor…"</string>
+    <string name="ui_072" formatted="false">"Oyun klasörü kullanılamıyor"</string>
+    <string name="ui_073" formatted="false">"PS5 paketi çıkarılamadı"</string>
+    <string name="ui_074" formatted="false">"Pakette eboot.bin eksik"</string>
+    <string name="ui_075" formatted="false">"Geçersiz oyun kimliği"</string>
+    <string name="ui_076" formatted="false">"Dosya açılamadı"</string>
+    <string name="ui_077">"%1$s oluşturulamadı. Bir oyun klasörü seçin."</string>
+    <string name="ui_078">"Oyun zaten yüklü: %1$s"</string>
+    <string name="ui_079">"PKG yüklendi: %1$s"</string>
+    <string name="ui_080">"PKG yüklenemedi: %1$s"</string>
+    <string name="ui_081" formatted="false">"Günlükleri aktarmak için belge seçici bulunamadı."</string>
+    <string name="ui_082" formatted="false">"Günlükler aktarılıyor…"</string>
+    <string name="ui_083">"%1$s tanılama dosyası aktarıldı"</string>
+    <string name="ui_084">"Günlükler aktarılamadı: %1$s"</string>
+    <string name="ui_085" formatted="false">"Cihaz depolamasında veya SD kartta bir klasör seçin. Bulut klasörleri desteklenmez."</string>
+    <string name="ui_086">"%1$s klasöründe oyun aranıyor…"</string>
+    <string name="ui_087">"%1$s taranırken hata: %2$s"</string>
+    <string name="ui_088">"Tarama başarısız: %1$s"</string>
+    <string name="ui_089">"%1$s klasör denetlendi"</string>
+    <string name="ui_090">"%1$s klasör okunamadı (ilki: %2$s)"</string>
+    <string name="ui_091" formatted="false">"Tarama derinliği sınırına ulaşıldı"</string>
+    <string name="ui_092" formatted="false">"Klasör sınırına ulaşıldı"</string>
+    <string name="ui_093">"%1$s içinde oyun yok. %2$s. Oyunların veya alt klasörlerinin bulunduğu bir klasör seçin."</string>
+    <string name="ui_094">"%1$s oyun bulundu (%2$s). Oynamak için dokunun, ayarlar için basılı tutun."</string>
+    <string name="ui_095">"Demon’s Souls yaması uygulanamadı: %1$s"</string>
+    <string name="ui_096" formatted="false">"Bilinmeyen hata"</string>
+    <string name="ui_097" formatted="false">"Sis geri yüklenemedi"</string>
+    <string name="ui_098" formatted="false">"Dosyaların üzerine yazılmayacak. Oyun, bilinmeyen bir sis yapılandırmasıyla başlatılmayacak."</string>
+    <string name="ui_099" formatted="false">"Grafik ayarları uygulanmadı"</string>
+    <string name="ui_100" formatted="false">"Özgün dosyalar korundu. Başlatmadan önce oyun dosyalarını denetleyin."</string>
+    <string name="ui_101" formatted="false">"Demon’s Souls: geçersiz eğitim konumu düzeltildi. Özgün kayıt yedeklendi."</string>
+    <string name="ui_102" formatted="false">"Tüm dosyalara erişim: verildi"</string>
+    <string name="ui_103" formatted="false">"Oyun kitaplığı için tüm dosyalara erişim izni gerekir."</string>
+    <string name="ui_104" formatted="false">"Android ayarlarında YasminS5 için tüm dosyalara erişimi açın."</string>
+    <string name="ui_105">"Genel (%1$s)"</string>
+    <string name="ui_106" formatted="false">"Doğal (oyun yönetir)"</string>
+    <string name="ui_107" formatted="false">"Performans göstergesi"</string>
+    <string name="ui_108" formatted="false">"Oyunun varsayılanı"</string>
+    <string name="ui_109" formatted="false">"Performans — 900p iç / 1080p çıkış"</string>
+    <string name="ui_110" formatted="false">"720p iç çözünürlük (deneysel)"</string>
+    <string name="ui_111" formatted="false">"Gölgeleri kapat"</string>
+    <string name="ui_112" formatted="false">"Yansımaları ve suyu kapat"</string>
+    <string name="ui_113" formatted="false">"Ayrıntıları ve parçacıkları azalt"</string>
+    <string name="ui_114" formatted="false">"İyileştirilmiş kamera"</string>
+    <string name="ui_115" formatted="false">"Grafikler"</string>
+    <string name="ui_116" formatted="false">"Son işleme"</string>
+    <string name="ui_117" formatted="false">"Performans"</string>
+    <string name="ui_118" formatted="false">"Oyun yamaları ve değişkenler"</string>
+    <string name="ui_119" formatted="false">"Oyunun iç çözünürlüğü"</string>
+    <string name="ui_120" formatted="false">"İç çözünürlüğü oyun yönetir."</string>
+    <string name="ui_121" formatted="false">"Gölge ölçeği"</string>
+    <string name="ui_122" formatted="false">"Vulkan sürücüsü"</string>
+    <string name="ui_123" formatted="false">"Gösterge stili"</string>
+    <string name="ui_124" formatted="false">"Bu oyunun kontrollerini sıfırla"</string>
+    <string name="ui_125" formatted="false">"Kullanılabilir yamalar"</string>
+    <string name="ui_126" formatted="false">"Grafik yükünü azaltmak için ağır gölge efektlerini kapatır. Işık ve gölge ayrıntısı değişebilir."</string>
+    <string name="ui_127" formatted="false">"Ekran alanı yansımalarını, su yüzeyini ve su simülasyonunu kapatır. Su ve yansımalar kaybolabilir."</string>
+    <string name="ui_128" formatted="false">"İşleme yükünü azaltmak için efektleri, parçacıkları ve uzaktaki nesneleri sadeleştirir."</string>
+    <string name="ui_129" formatted="false">"Daha az sahne gösterip işleme yükünü azaltmak için daha yakın ve dik bir kamera kullanır."</string>
+    <string name="ui_130" formatted="false">"Sürücü değişkenleri (KEY=VALUE)"</string>
+    <string name="ui_131" formatted="false">"Gelişmiş özel sürücü değişkenleri. Yerleşik iyileştirmeler otomatik yönetilir."</string>
+    <string name="ui_132">"Değişiklikler yalnızca bu oyun için geçerlidir · %1$s"</string>
+    <string name="ui_133" formatted="false">"Uygula"</string>
+    <string name="ui_134" formatted="false">"Varsayılanlara dön"</string>
+    <string name="ui_135" formatted="false">"Açık"</string>
+    <string name="ui_136" formatted="false">"Kapalı"</string>
+    <string name="ui_137" formatted="false">"Değişken ekle…"</string>
+    <string name="ui_138" formatted="false">"Yaygın Turnip / Mesa değişkenleri"</string>
+    <string name="ui_139" formatted="false">"Sistem belleğinde işlemeyi zorla; doku bozulmalarını düzeltebilir."</string>
+    <string name="ui_140" formatted="false">"GMEM (döşeme) işlemeyi zorla"</string>
+    <string name="ui_141" formatted="false">"UBWC sıkıştırmasını kapat"</string>
+    <string name="ui_142" formatted="false">"Düşük çözünürlüklü derinliği (LRZ) kapat"</string>
+    <string name="ui_143" formatted="false">"Turnip başlangıç bilgilerini günlüğe yaz"</string>
+    <string name="ui_144" formatted="false">"Dikey eşitlemeyi beklemeden göster"</string>
+    <string name="ui_145" formatted="false">"Mesa’nın disk gölgelendirici önbelleğini kapat"</string>
+    <string name="ui_146" formatted="false">"Görüntü büyütme"</string>
+    <string name="ui_147" formatted="false">"Görüntü büyütme filtresi. İç çözünürlüğü değiştirmez."</string>
+    <string name="ui_148" formatted="false">"Çift doğrusal"</string>
+    <string name="ui_149" formatted="false">"En yakın komşu"</string>
+    <string name="ui_150" formatted="false">"RCAS keskinliği"</string>
+    <string name="ui_151" formatted="false">"Büyütmeden sonra görüntü ayrıntısını artırır."</string>
+    <string name="ui_152" formatted="false">"Kenar yumuşatma"</string>
+    <string name="ui_153" formatted="false">"Kenarları yumuşatır; GPU yükünü artırabilir."</string>
+    <string name="ui_154" formatted="false">"Görsel efekt"</string>
+    <string name="ui_155" formatted="false">"Son görüntüye isteğe bağlı işleme."</string>
+    <string name="ui_156" formatted="false">"Işıma (bloom)"</string>
+    <string name="ui_157" formatted="false">"Gürültü azaltma"</string>
+    <string name="ui_158" formatted="false">"Sinematik"</string>
+    <string name="ui_159" formatted="false">"Keskinleştirme"</string>
+    <string name="ui_160" formatted="false">"Kenar karartma"</string>
+    <string name="ui_161" formatted="false">"Bant giderme"</string>
+    <string name="ui_162" formatted="false">"Kare üretme"</string>
+    <string name="ui_163" formatted="false">"Gösterimdeki en yüksek çarpan; oyunun gerçek FPS değerini artırmaz."</string>
+    <string name="ui_164" formatted="false">"En çok 2×"</string>
+    <string name="ui_165" formatted="false">"En çok 3×"</string>
+    <string name="ui_166" formatted="false">"En çok 4×"</string>
+    <string name="ui_167" formatted="false">"Mesh gölgelendiriciler"</string>
+    <string name="ui_168" formatted="false">"Otomatik, sürücüyle uyumlu yolu seçer."</string>
+    <string name="ui_169" formatted="false">"Otomatik"</string>
+    <string name="ui_170" formatted="false">"Öykünmeli"</string>
+    <string name="ui_171" formatted="false">"Doğal"</string>
+    <string name="ui_172" formatted="false">"Mesh birleştirme"</string>
+    <string name="ui_173" formatted="false">"Güvenli olduğunda öykünülen işleri gruplar."</string>
+    <string name="ui_174" formatted="false">"Vulkan durum önbelleği"</string>
+    <string name="ui_175" formatted="false">"Gereksiz grafik durumu komutlarını önler."</string>
+    <string name="ui_176" formatted="false">"PS5 oyunu"</string>
+    <string name="ui_177" formatted="false">"HARİCİ"</string>
+    <string name="ui_178" formatted="false">"▶ Oyna"</string>
+    <string name="ui_179" formatted="false">"Oyun ayarları"</string>
+    <string name="ui_180" formatted="false">"Değiştir"</string>
+    <string name="ui_181" formatted="false">"İndir"</string>
+    <string name="ui_182" formatted="false">"Turnip ZIP içe aktar"</string>
+    <string name="ui_183" formatted="false">"Kaldır"</string>
+    <string name="ui_184" formatted="false">"Sürücü: genel"</string>
+    <string name="ui_185">"Sürücü: %1$s"</string>
+    <string name="ui_186">"Geneli kullan (%1$s)"</string>
+    <string name="ui_187">"%1$s için GPU sürücüsü"</string>
+    <string name="ui_188" formatted="false">"Sürücü içe aktarılıyor…"</string>
+    <string name="ui_189" formatted="false">"Seçilen dosya açılamadı."</string>
+    <string name="ui_190">"Seçilen dosya açılamadı: %1$s"</string>
+    <string name="ui_191" formatted="false">"Seçilen dosyayı okuma izni yok."</string>
+    <string name="ui_192">"%1$s içe aktarıldı ve genel GPU sürücüsü olarak seçildi."</string>
+    <string name="ui_193">"%1$s yüklendi ve genel GPU sürücüsü olarak seçildi."</string>
+    <string name="ui_194">"%1$s yüklendi."</string>
+    <string name="ui_195" formatted="false">"GPU sürücüsü"</string>
+    <string name="ui_196" formatted="false">"İçe aktarılmış GPU sürücüsü yok."</string>
+    <string name="ui_197" formatted="false">"GPU sürücüsünü kaldır"</string>
+    <string name="ui_198">"%1$s kaldırıldı."</string>
+    <string name="ui_199">"%1$s kaldırılamadı."</string>
+    <string name="ui_200">"GPU sürücüsü: %1$s"</string>
+    <string name="ui_201">"Sistem sürücüsü (eksik: %1$s)"</string>
+    <string name="ui_202">"Adreno %1$s algılandı: varsayılan olarak %2$s kullanılıyor."</string>
+    <string name="ui_203" formatted="false">"Yenile"</string>
+    <string name="ui_204" formatted="false">"GPU sürücülerini indir"</string>
+    <string name="ui_205" formatted="false">"Kapat"</string>
+    <string name="ui_206">"%1$s yükleniyor…"</string>
+    <string name="ui_207" formatted="false">"GPU algılanamadı"</string>
+    <string name="ui_208" formatted="false">"önbellekten"</string>
+    <string name="ui_209" formatted="false">"güncel"</string>
+    <string name="ui_210">"%1$s · %2$s sürüm (%3$s)"</string>
+    <string name="ui_211" formatted="false">" · ön sürüm"</string>
+    <string name="ui_212" formatted="false">"Al"</string>
+    <string name="ui_213" formatted="false">"Geçerli indirmenin veya yüklemenin bitmesini bekleyin."</string>
+    <string name="ui_214">"%1$s indiriliyor…"</string>
+    <string name="ui_215">"%1$s indirildi."</string>
+    <string name="ui_216" formatted="false">"✓ SHA-256, GitHub ile eşleşiyor"</string>
+    <string name="ui_217" formatted="false">"GitHub bu dosya için sağlama toplamı yayımlamamış"</string>
+    <string name="ui_218" formatted="false">"✗ Sağlama toplamı eşleşmiyor"</string>
+    <string name="ui_219">"%1$s yüklensin mi?"</string>
+    <string name="ui_220" formatted="false">"Yükle ve kullan"</string>
+    <string name="ui_221" formatted="false">"Yalnızca yükle"</string>
+    <string name="ui_222" formatted="false">"Yükleniyor…"</string>
+    <string name="ui_223">"%1$s okunamadı: %2$s"</string>
+    <string name="ui_224" formatted="false">"★ Önerilen"</string>
+    <string name="ui_225" formatted="false">"⚠ Bu GPU için değil"</string>
+    <string name="ui_226" formatted="false">"YASMINS5 / OYUN İÇİ"</string>
+    <string name="ui_227" formatted="false">"Oyun menüsü"</string>
+    <string name="ui_228" formatted="false">"Göstergeyi değiştirin veya oyundan çıkın."</string>
+    <string name="ui_229" formatted="false">"Oyuna dön"</string>
+    <string name="ui_230" formatted="false">"Dokunmatik kontrolleri gizle"</string>
+    <string name="ui_231" formatted="false">"Dokunmatik kontrolleri göster"</string>
+    <string name="ui_232" formatted="false">"Dokunmatik kontrolleri düzenle"</string>
+    <string name="ui_233" formatted="false">"Performans göstergesini gizle"</string>
+    <string name="ui_234" formatted="false">"Performans göstergesini göster"</string>
+    <string name="ui_235" formatted="false">"Gösterge konumunu sıfırla"</string>
+    <string name="ui_236">"Gösterge stili: %1$s"</string>
+    <string name="ui_237" formatted="false">"Oyundan çık"</string>
+    <string name="ui_238" formatted="false">"Oyundan çıkılsın mı?"</string>
+    <string name="ui_239" formatted="false">"Oyun kapatılıp kitaplığa dönülsün mü? Kaydedilmemiş ilerleme kaybolabilir."</string>
+    <string name="ui_240" formatted="false">"Gizle/Göster"</string>
+    <string name="ui_241" formatted="false">"Opaklık −"</string>
+    <string name="ui_242" formatted="false">"Opaklık +"</string>
+    <string name="ui_243" formatted="false">"Sıfırla"</string>
+    <string name="ui_244" formatted="false">"Oyun için kaydet"</string>
+    <string name="ui_245" formatted="false">"Varsayılan olarak kaydet"</string>
+    <string name="ui_246" formatted="false">"Önce bir kontrole dokunun."</string>
+    <string name="ui_247" formatted="false">"Varsayılan düzen geri yüklendi (henüz kaydedilmedi)."</string>
+    <string name="ui_248" formatted="false">"Kontrol düzeni kaydedilemedi."</string>
+    <string name="ui_249" formatted="false">" (gizli)"</string>
+    <string name="ui_250" formatted="false">"Bir kontrolü sürükleyin"</string>
+    <string name="ui_251">"%1$s · opaklık %2$s%%"</string>
+    <string name="ui_252" formatted="false">"Performans göstergesi. Taşımak için sürükleyin."</string>
+    <string name="ui_253" formatted="false">"KARE MS"</string>
+    <string name="ui_254" formatted="false">"CPU UYG"</string>
+    <string name="ui_255" formatted="false">"PİL ISISI"</string>
+    <string name="ui_256" formatted="false">"UYG MB"</string>
+    <string name="ui_257" formatted="false">"TAKAS GB"</string>
+    <string name="ui_258" formatted="false">"PİL"</string>
+    <string name="ui_259" formatted="false">"Çekirdek kitaplığı eksik. Eksiksiz bir APK yükleyin."</string>
+    <string name="ui_260" formatted="false">"Küresel aydınlatmayı (GI) kapat"</string>
+    <string name="ui_261" formatted="false">"Sahnedeki dolaylı ışığı kapatır. Renkler değişebilir, zemin sararabilir. Özgün görünüm için kapalı bırakın. Döşemeli aydınlatmadan bağımsızdır."</string>
+    <string name="ui_262" formatted="false">"Döşemeli aydınlatmayı kapat"</string>
+    <string name="ui_263" formatted="false">"GI ayarını değiştirmeden oyunun diğer aydınlatma yolunu kullanır. Performansı etkileyebilir. Görüntü sorunu olursa kapatın."</string>
+    <string name="ui_264" formatted="false">"Seyircileri kapat"</string>
+    <string name="ui_265" formatted="false">"Seyircileri kaldırır ve hazırlık yükünü azaltır. Dövüşçüler ve maç kuralları değişmez."</string>
+    <string name="ui_266" formatted="false">"Hakemi ve ring kenarındaki karakterleri kapat"</string>
+    <string name="ui_267" formatted="false">"Bu karakterleri gizler ve ilgili animasyon ayarlarını düşürür. Performans kazancı değişebilir; dövüş kuralları değişmez."</string>
+    <string name="ui_268" formatted="false">"Gölge kalitesini düşür"</string>
+    <string name="ui_269" formatted="false">"Aydınlatmayı kapatmadan yerel ışıklar için daha düşük çözünürlüklü gölgeler kullanır. Gölgeler daha az ayrıntılı görünebilir."</string>
+    <string name="ui_270" formatted="false">"Model ayrıntı mesafesini (LOD) azalt"</string>
+    <string name="ui_271" formatted="false">"Daha kısa mesafede daha basit modellere geçer. Uzaktaki nesneler daha az ayrıntılı görünebilir."</string>
+    <string name="ui_272" formatted="false">"Alan derinliğini kapat"</string>
+    <string name="ui_273" formatted="false">"Alan derinliği bulanıklığını kapatır. Performansı artırabilir, sinematik bulanıklığı azaltabilir. Desteklenen bir oyun sürümü gerekir."</string>
+    <string name="ui_274" formatted="false">"Gölge çözünürlüğü: 768×768 (%25)"</string>
+    <string name="ui_275" formatted="false">"Gölge çözünürlüğü: 1536×1536 (%50)"</string>
+    <string name="ui_276" formatted="false">"Ekran çözünürlüğünü değiştirmeden kademeli gölge haritası çözünürlüğünü düşürür. Gölgeler daha az ayrıntılı görünebilir. Deneyseldir; yalnızca bir gölge seçeneği seçin."</string>
+    <string name="ui_277" formatted="false">"Ortam kapatmayı (AO) kapat"</string>
+    <string name="ui_278" formatted="false">"Köşelerdeki ve nesne çevresindeki temas gölgelerini kaldırır. GPU yükünü azaltabilir."</string>
+    <string name="ui_279" formatted="false">"Işımayı (bloom) kapat"</string>
+    <string name="ui_280" formatted="false">"Parlak alanların çevresindeki ışımayı kaldırır. Son işleme yükünü azaltabilir."</string>
+    <string name="ui_281" formatted="false">"Hacimsel sisi kapat"</string>
+    <string name="ui_282" formatted="false">"Hacimsel sisi kaldırır. Sahnenin atmosferi ve görüş mesafesi değişebilir."</string>
+    <string name="ui_283" formatted="false">"Hareket bulanıklığını kapat"</string>
+    <string name="ui_284" formatted="false">"Kamera ve nesne hareketindeki bulanıklığı kaldırır."</string>
+    <string name="ui_285" formatted="false">"Işın izlemeyi zorla kapat"</string>
+    <string name="ui_286" formatted="false">"Ana ışın izleme ayarını kapalı tutar. Zaten varsayılan olarak kapalıdır; hız kazancı kanıtlanmış değildir."</string>
+    <string name="ui_287" formatted="false">"Dinamik gölgeleri kapat"</string>
+    <string name="ui_288" formatted="false">"Dinamik gölgeleri kaldırır. Önceden hesaplanmış aydınlatma kalabilir."</string>
+    <string name="ui_289" formatted="false">"Ekran alanı yansımalarını kapat"</string>
+    <string name="ui_290" formatted="false">"Ekran alanı yansımalarını kaldırır. Yansıtıcı yüzeyler daha az ayrıntılı görünebilir."</string>
+    <string name="ui_291" formatted="false">"Işın izlemeli aydınlatma yükünü azalt"</string>
+    <string name="ui_292" formatted="false">"Işın izlemeli aydınlatmayı yarı hızda günceller. Kenarlar yumuşayabilir; çözünürlük ayrı ayarlanır."</string>
+    <string name="ui_293" formatted="false">"Derinlik arabelleği belleğini azalt (deneysel)"</string>
+    <string name="ui_294" formatted="false">"Desteklendiğinde büyük kare derinlik arabelleklerinin boyutlarını yarıya indirir. Bellek kullanımını azaltabilir ama gölge kalitesini etkileyebilir."</string>
+    <string name="ui_295" formatted="false">"HDR efekt arabelleği belleğini azalt (deneysel)"</string>
+    <string name="ui_296" formatted="false">"Bellek tasarrufu için uygun yüksek hassasiyetli efekt arabelleklerinin boyutlarını yarıya indirir. Işık ve son işleme ayrıntısı değişebilir."</string>
+    <string name="ui_297" formatted="false">"Turnip grafik uyumluluğu (deneysel)"</string>
+    <string name="ui_298" formatted="false">"Desteklenen Turnip sürücülerinde eksik geometriyi geri getirmeyi dener. Eksik görüntüye veya çökmeye yol açabilir. Sorun olursa kapatın."</string>
+    <string name="ui_299">"Adreno %1$s için öneri yok."</string>
+    <string name="ui_300">"Turnip Gen8 V%1$s, Adreno 8xx destekler."</string>
+    <string name="ui_301">"V%1$s öncesi Turnip Gen8 sürümlerinde bilinen Adreno 830 sorunları var."</string>
+    <string name="ui_302">"Mainline Turnip v%1$s (gen8), Adreno 8xx destekler."</string>
+    <string name="ui_303">"Birlikte gelen Mainline Turnip v%1$s sürümünden eski."</string>
+    <string name="ui_304" formatted="false">"Adreno 7xx için derlenmiş."</string>
+    <string name="ui_305">"Adreno 840 için Qualcomm sürücüsü; %1$s için değil."</string>
+    <string name="ui_306" formatted="false">"Eski v25 sürümleri Adreno 8xx üzerinde siyah ekran verebilir."</string>
+    <string name="ui_307" formatted="false">"Adreno 8xx (gen8) için derlenmiş."</string>
+    <string name="ui_308" formatted="false">"Turnip v26.2+ Adreno 8xx destekler."</string>
+    <string name="ui_309" formatted="false">"Adreno 8xx üzerinde denenmedi."</string>
+    <string name="ui_310" formatted="false">"Turnip v25+ Adreno 7xx destekler."</string>
+    <string name="ui_311" formatted="false">"Adreno 7xx üzerinde denenmedi."</string>
+    <string name="ui_312">"Klasör bulunamadı: %1$s"</string>
+    <string name="ui_313">"Klasör değil: %1$s"</string>
+    <string name="ui_314">"%1$s okunamıyor. Tüm dosyalara erişim iznini ve seçili oyun klasörünü denetleyin."</string>
+    <string name="ui_315">"%1$s oluşturulamıyor"</string>
+    <string name="ui_316">"Sürücü paketi okunamadı: %1$s"</string>
+    <string name="ui_317">"Geçersiz sürücü paketi: %1$s eksik."</string>
+    <string name="ui_318">"%1$s içinde geçerli libraryName yok."</string>
+    <string name="ui_319">"ZIP dosyasında %1$s yok."</string>
+    <string name="ui_320">"Sürücü %1$s konumuna taşınamadı"</string>
+    <string name="ui_321" formatted="false">"İçe aktarılan sürücü yeniden okunamadı."</string>
+    <string name="ui_322">"Paket %1$s MiB sınırını aşıyor"</string>
+    <string name="ui_323">"Güvenilmeyen indirme adresi: %1$s"</string>
+    <string name="ui_324">"İndirme yarım kaldı: %1$s / %2$s bayt"</string>
+    <string name="ui_325">"Sağlama toplamı eşleşmiyor: %1$s, beklenen %2$s"</string>
+    <string name="ui_326">"%1$s kaydedilemedi"</string>
+    <string name="ui_327">"İndirme başarısız: %1$s"</string>
+    <string name="ui_328" formatted="false">"GitHub beklenmeyen bir yanıt verdi. Bağlantınızı denetleyin."</string>
+    <string name="ui_329" formatted="false">"GitHub 304 döndürdü ama önbellekte liste yok."</string>
+    <string name="ui_330" formatted="false">"GitHub istek sınırına ulaşıldı (saatte 60 istek)"</string>
+    <string name="ui_331">"GitHub isteği reddetti (HTTP %1$s)"</string>
+    <string name="ui_332">"GitHub HTTP %1$s döndürdü"</string>
+    <string name="ui_333">"GitHub'a ulaşılamıyor: %1$s"</string>
+    <string name="ui_334">"%1$s önce önbelleğe alınan liste gösteriliyor."</string>
+    <string name="ui_335" formatted="false">"Yapılandırma hazırlanamadı. Tanılama günlüklerine bakın."</string>
+    <string name="ui_336" formatted="false">"Geçersiz sürücü değişkenleri. Her satıra bir KEY=VALUE yazın."</string>
+    <string name="ui_337" formatted="false">"Paket okunuyor…"</string>
+    <string name="ui_338">"Çıkarılıyor: %1$s / %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"Bu bir PS4 paketi. Yalnızca PS5 paketleri yüklenebilir."</string>
+    <string name="ui_340" formatted="false">"Bu dosya bir PS5 paketi değil veya bölünmüş bir paketin parçası. Önce parçaları birleştirin."</string>
+    <string name="ui_341">"Bu depolamada yeterli boş alan yok. %1$s"</string>
+    <string name="ui_342">"Bu klasöre yazılamadı: %1$s"</string>
+    <string name="ui_343" formatted="false">"Yükleme iptal edildi."</string>
+    <string name="ui_344" formatted="false">"Bu depolama 4 GB'tan büyük dosyaları kabul etmiyor (FAT32). SD kartı exFAT olarak biçimlendirin."</string>
+    <string name="ui_345">"Paket çıkarılamadı: %1$s"</string>
+    <string name="ui_346" formatted="false">"Nereye yükleneceğini seçin"</string>
+    <string name="ui_347">"%1$s (%2$s boş)"</string>
+    <string name="ui_348" formatted="false">"Yükleme iptal edilsin mi?"</string>
+    <string name="ui_349" formatted="false">"Yüklemeye devam et"</string>
+    <string name="ui_350" formatted="false">"Bir depolama seçin"</string>
+    <string name="ui_351" formatted="false">"HATA AYIKLAMA"</string>
+    <string name="ui_352">"Bir sonraki oyun başlangıcından itibaren günlük tutar. Dosyalar: %1$s"</string>
+    <string name="ui_353" formatted="false">"Hata ayıklama: kapalı"</string>
+    <string name="ui_354" formatted="false">"Hata ayıklama: temel"</string>
+    <string name="ui_355" formatted="false">"Hata ayıklama: performans"</string>
+    <string name="ui_356" formatted="false">"Hata ayıklama: sistem çağrıları"</string>
+    <string name="ui_357" formatted="false">"Hata ayıklama: her şey"</string>
+    <string name="ui_358" formatted="false">"Ek günlük tutulmaz. Oynamak ve performans ölçmek için bunu kullanın."</string>
+    <string name="ui_359" formatted="false">"Emülatör günlüğünü, bellek raporunu ve GPU çökme işaretlerini kaydeder. Maliyeti düşüktür."</string>
+    <string name="ui_360" formatted="false">"Temel düzeye CPU ve GPU sürelerini ekler. Bir sahneyi neyin yavaşlattığını bulur; FPS'i biraz düşürür."</string>
+    <string name="ui_361" formatted="false">"Temel düzeye her sistem işlevinin ilk çağrılarını ekler. Açılmayan veya donan oyunlar içindir; yavaştır."</string>
+    <string name="ui_362" formatted="false">"Performans ve sistem çağrıları birlikte. En yavaş düzeydir, en büyük günlükleri üretir."</string>
+    <string name="ui_363" formatted="false">"Oyunun gölgelendiricilerini de kaydet (büyük)"</string>
+    <string name="ui_364" formatted="false">"Hata ayıklama raporunu şimdi kaydet"</string>
+    <string name="ui_365">"Hata ayıklama raporu kaydedildi: %1$s"</string>
+</resources>

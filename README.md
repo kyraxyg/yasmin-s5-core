@@ -1,33 +1,41 @@
-# Bachata S5 Core
+# YasminS5
 
 [![License](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 [![Upstream](https://img.shields.io/badge/fork%20of-KytyPS5%20Plus-38AAEB.svg)](https://github.com/erickmendes22/KytyPS5Plus-Android)
 
-**The PlayStation 5 core of [Bachata S4](https://github.com/JICA98/Bachata-S4) for Android ARM64.**
+**A PlayStation 5 emulator for Android ARM64.**
 
-This is a fork of [KytyPS5 Plus](https://github.com/erickmendes22/KytyPS5Plus-Android) by
+YasminS5 is a fork of [Bachata S5 Core](https://github.com/JICA98/bachata-s5-core), which is a fork of
+[KytyPS5 Plus](https://github.com/erickmendes22/KytyPS5Plus-Android) by
 [erickmendes22](https://github.com/erickmendes22) /
 [Daedalus Emulator](https://www.youtube.com/@daedalusemulator). It runs the x86-64 code of PS5 games
-through FEXCore and translates their GPU commands to Vulkan. Nearly all of the code here is the work of
-KytyPS5 Plus and the projects it is based on; see [Credits](#credits).
+through FEXCore and translates their GPU commands to Vulkan. Nearly all of the emulator code is the work of
+those projects and the ones they are based on; see [Credits](#credits).
 
-The repository holds only that emulator, with the changes Bachata needs. The Bachata app, its PS4 core and
-its downloads are not here: for releases and compatibility reports go to
-[Bachata-S4](https://github.com/JICA98/Bachata-S4).
+What this fork adds to the Android app:
+
+- installs PS5 `.pkg` files to internal storage, an SD card or a USB drive (no keys are included; encrypted
+  retail packages are refused);
+- debug levels in Settings and control over adb with [`tools/yasmin-adb.sh`](tools/yasmin-adb.sh); see the
+  [guide in Turkish](docs/android/HATA_AYIKLAMA_VE_PKG.md);
+- extra options for *Astro Bot*, not yet measured on a device;
+- a reworked launcher, also in Turkish.
+
+The app is `com.yasmins5.app` and installs next to KytyPS5 Plus. Internal names (the `KYTY_*` variables, the
+Kotlin package, the native targets) keep the upstream spelling, so that upstream changes can still be merged.
 
 ## Status
 
-Experimental. One game has been played with the changes in this fork: *Demon's Souls* (PPSA01341) starts,
-shows its menus and cutscenes and can be played in the first area on a Snapdragon 8 Gen 3 tablet with 12 GB
-of RAM, at about 2 FPS in the game and 6 to 8 FPS in cutscenes. Expect crashes, wrong pictures and low frame
-rates. The upstream project lists the games and profiles that it works on in
-[its README](docs/UPSTREAM_README.md).
+Experimental. Expect crashes, wrong pictures and low frame rates. Bachata S5 Core reports *Demon's Souls*
+(PPSA01341) playable in the first area at about 2 FPS on a Snapdragon 8 Gen 3 tablet with 12 GB of RAM. The
+upstream project lists the games and profiles that it works on in [its README](docs/UPSTREAM_README.md).
 
 ## Changes compared with upstream
 
 The branch `main` starts at upstream revision
 [`5ba19c200`](https://github.com/erickmendes22/KytyPS5Plus-Android/commit/5ba19c20010efcce0773e43796f4dd9af8406729)
-(KytyPS5 Plus 0.2.0, from its development branch). Every change is a commit on top of it:
+(KytyPS5 Plus 0.2.0, from its development branch). Bachata S5 Core made
+these changes on top of it:
 
 - **Use inside another app.** With the CMake option `KYTY_BACHATA_HOST_DIR` the emulator becomes part of a
   host's library instead of an SDL application. The host supplies the window, controller input, game files,
@@ -48,11 +56,11 @@ upstream. The other changes apply to every build.
 Get the sources with their submodules:
 
 ```bash
-git clone --recurse-submodules https://github.com/JICA98/bachata-s5-core.git
+git clone --recurse-submodules https://github.com/kyraxyg/yasmin-s5-core.git
 ```
 
 **As its own Android app.** Follow the upstream [Android build guide](docs/android/CONTRIBUTING.md). The
-result is the KytyPS5 Plus launcher, not Bachata.
+result is the YasminS5 launcher.
 
 **As a part of a host app.** Configure this project with the Android NDK and these options:
 
@@ -66,12 +74,11 @@ inside `#if defined(KYTY_BACHATA)`.
 
 FEX is built separately. Its Android patches are in [`src/cpu/patches`](src/cpu/patches).
 
-## Branches and updates
+## Updates from upstream
 
-`main` is the only branch. Changes from upstream come in by merging its development branch, so the history
-and authorship of all upstream commits stay intact. A problem that also occurs in KytyPS5 Plus is best
-reported [there](https://github.com/erickmendes22/KytyPS5Plus-Android/issues); problems in the Bachata app
-belong in [Bachata-S4](https://github.com/JICA98/Bachata-S4/issues).
+Changes from upstream come in by merging, so the history and authorship of all upstream commits stay intact.
+A problem that also occurs in KytyPS5 Plus is best reported
+[there](https://github.com/erickmendes22/KytyPS5Plus-Android/issues).
 
 ## Game files
 
@@ -84,8 +91,9 @@ Use only games that you own and have dumped yourself.
 - [KytyPS5](https://github.com/KytyPS5/KytyPS5) and its
   [contributors](https://github.com/KytyPS5/KytyPS5/graphs/contributors): the PS5 core.
 - [tarek369 / KytyPS5-Android](https://github.com/tarek369/KytyPS5-Android): the Android port.
+- [JICA98 / Bachata S5 Core](https://github.com/JICA98/bachata-s5-core): the fork that this one continues.
 - [erickmendes22 / KytyPS5 Plus](https://github.com/erickmendes22/KytyPS5Plus-Android): the fork that this one
-  follows, with its game-specific work, diagnostics and launcher.
+  S5 Core follows, with its game-specific work, diagnostics and launcher.
 - [FEX-Emu](https://github.com/FEX-Emu/FEX): x86-64 to ARM64 translation.
 
 Many more projects and people contributed code, fixes and ideas. The

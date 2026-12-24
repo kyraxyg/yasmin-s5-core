@@ -53,7 +53,7 @@ bool BootRingWanted() {
         if (value && std::strcmp(value, "0") == 0) {
             // Never export the preceding session's ring as a new gameplay trace.
             ::unlink("logs/recent-hle.log");
-            std::fprintf(stderr, "[KytyDiagnostic] Recent HLE ring disabled by launch policy\n");
+            std::fprintf(stderr, "[YasminDiagnostic] Recent HLE ring disabled by launch policy\n");
             return false;
         }
         return true;
@@ -65,7 +65,7 @@ void InitializeBootRing() {
     std::call_once(g_boot_ring_once, [] {
         const int fd = ::open("logs/recent-hle.log", O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
         if (fd < 0) {
-            std::fprintf(stderr, "[KytyDiagnostic] Cannot open HLE ring\n");
+            std::fprintf(stderr, "[YasminDiagnostic] Cannot open HLE ring\n");
             return;
         }
         constexpr size_t length = kBootRingSlots * kBootRingRecordBytes;
@@ -74,7 +74,7 @@ void InitializeBootRing() {
             if (ptr != MAP_FAILED) {
                 g_boot_ring = static_cast<char*>(ptr);
                 g_boot_ring_enabled.store(true, std::memory_order_release);
-                std::fprintf(stderr, "[KytyDiagnostic] Recent HLE ring enabled (no signal handler)\n");
+                std::fprintf(stderr, "[YasminDiagnostic] Recent HLE ring enabled (no signal handler)\n");
             }
         }
         ::close(fd);

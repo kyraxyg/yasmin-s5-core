@@ -210,7 +210,7 @@ private:
 void SetGpuThread();
 [[nodiscard]] bool IsGpuThread();
 
-// Writes one report line to the perf log (logcat tag KytyPerf on Android, stderr elsewhere) and
+// Writes one report line to the perf log (logcat tag YasminPerf on Android, stderr elsewhere) and
 // to _perf_log.txt.
 void EmitLine(const std::string& line);
 

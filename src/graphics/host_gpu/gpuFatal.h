@@ -12,7 +12,7 @@ namespace Libs::Graphics {
 inline constexpr int kExitGpuDeviceLost = 66;
 inline constexpr int kExitGpuOutOfMemory = 67;
 
-// An unrecoverable Vulkan error: logs what failed and why in plain words (logcat tag KytyGpu,
+// An unrecoverable Vulkan error: logs what failed and why in plain words (logcat tag YasminGpu,
 // the emulator log), shows it in a message box for up to 30 s with --gpu-fatal-dialog, then exits
 // with kExitGpuDeviceLost, kExitGpuOutOfMemory or 65. Safe from any thread; when several threads
 // hit it (device loss fails every wait at once) the first one reports and the rest block.

@@ -9,7 +9,7 @@
 // KYTY_VK_VALIDATION: diagnostic runs with the Khronos validation layer (packaged into the APK's
 // native libs with -PkytyValidationLayer=<.so>, or installed on desktop). Unlike
 // --vulkan-validation, messages are never fatal: they are deduplicated, counted and logged
-// ("[vvl]" lines; logcat tag KytyVVL), with a summary every 30 s and at a GPU fatal error.
+// ("[vvl]" lines; logcat tag YasminVVL), with a summary every 30 s and at a GPU fatal error.
 //
 //   KYTY_VK_VALIDATION=1             core + synchronization validation (GPU-AV is opt-in: it
 //                                    hangs Astro Bot's boot on Turnip v32)

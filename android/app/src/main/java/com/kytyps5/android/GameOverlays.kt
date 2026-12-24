@@ -277,7 +277,7 @@ class GameOverlays(
             setPadding(0, 0, 0, 12.dp)
             if (size >= 15f) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        sheet.addView(heading(activity.tr("KYTYPS5 PLUS  /  IN-GAME"), 11f, Color.rgb(107, 207, 255)))
+        sheet.addView(heading(activity.tr("YASMINS5  /  IN-GAME"), 11f, Color.rgb(107, 207, 255)))
         sheet.addView(heading(activity.tr("Game menu"), 21f))
         sheet.addView(heading(activity.tr("Change the overlay or exit the game."), 12f, Color.rgb(164, 187, 210)))
         lateinit var dialog: AlertDialog
@@ -288,11 +288,10 @@ class GameOverlays(
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(if (danger) Color.rgb(255, 165, 170) else Color.WHITE)
                 setPadding(14.dp, 0, 12.dp, 0)
-                background = GradientDrawable().apply {
-                    cornerRadius = 12.dp.toFloat()
-                    setColor(if (danger) Color.rgb(70, 30, 41) else Color.rgb(26, 47, 73))
-                    setStroke(1.dp, if (danger) Color.rgb(132, 59, 69) else Color.rgb(47, 79, 112))
-                }
+                background = Surfaces.pressable(Surfaces.rounded(
+                    if (danger) Color.rgb(70, 30, 41) else Color.rgb(26, 47, 73), 12.dp.toFloat(), 1.dp,
+                    if (danger) Color.rgb(132, 59, 69) else Color.rgb(47, 79, 112)))
+                isFocusable = true
                 setOnClickListener { onClick() }
             }
             sheet.addView(button, LinearLayout.LayoutParams(-1, 44.dp).apply { bottomMargin = 10.dp })

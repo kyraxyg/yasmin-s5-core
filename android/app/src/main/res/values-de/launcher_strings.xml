@@ -5,7 +5,7 @@
     <string name="ui_003" formatted="false">"Sprache der Oberfläche"</string>
     <string name="ui_004" formatted="false">"Sprache für Oberfläche und Spielmenüs auswählen."</string>
     <string name="ui_005" formatted="false">"Dateizugriff"</string>
-    <string name="ui_006" formatted="false">"Erlauben Sie den Zugriff auf alle Dateien, um Spiele zu finden. Aktivieren Sie die Berechtigung für KytyPS5 Plus im nächsten Bildschirm."</string>
+    <string name="ui_006" formatted="false">"Erlauben Sie den Zugriff auf alle Dateien, um Spiele zu finden. Aktivieren Sie die Berechtigung für YasminS5 im nächsten Bildschirm."</string>
     <string name="ui_007" formatted="false">"Erlauben"</string>
     <string name="ui_008" formatted="false">"Nicht jetzt"</string>
     <string name="ui_009" formatted="false">"Dateizugriff erlauben, um Spiele zu suchen."</string>
@@ -13,13 +13,13 @@
     <string name="ui_011">"Kern fehlt: %1$s"</string>
     <string name="ui_012" formatted="false">"Dateizugriff erlauben"</string>
     <string name="ui_013" formatted="false">"Spiele werden gesucht…"</string>
-    <string name="ui_014" formatted="false">"▦ Bibliothek"</string>
-    <string name="ui_015" formatted="false">"⚙ Einstellungen"</string>
+    <string name="ui_014" formatted="false">"Bibliothek"</string>
+    <string name="ui_015" formatted="false">"Einstellungen"</string>
     <string name="ui_016" formatted="false">"Keine Spiele gefunden. Wählen Sie einen Spieleordner."</string>
     <string name="ui_017" formatted="false">"Meine Spiele"</string>
     <string name="ui_018" formatted="false">"+ Ordner"</string>
     <string name="ui_019" formatted="false">"PKG installieren"</string>
-    <string name="ui_020" formatted="false">"↻ Aktualisieren"</string>
+    <string name="ui_020" formatted="false">"Aktualisieren"</string>
     <string name="ui_021" formatted="false">"Protokolle exportieren"</string>
     <string name="ui_022" formatted="false">"BIBLIOTHEK UND SPEICHER"</string>
     <string name="ui_023" formatted="false">"Spieleordner und Zugriffsrechte."</string>
@@ -103,7 +103,7 @@
     <string name="ui_101" formatted="false">"Demon’s Souls: Tutorial-Position repariert. Original gesichert."</string>
     <string name="ui_102" formatted="false">"Zugriff auf alle Dateien: erlaubt"</string>
     <string name="ui_103" formatted="false">"Die Bibliothek benötigt Zugriff auf alle Dateien."</string>
-    <string name="ui_104" formatted="false">"Dateizugriff für KytyPS5 Plus in den Android-Einstellungen erlauben."</string>
+    <string name="ui_104" formatted="false">"Dateizugriff für YasminS5 in den Android-Einstellungen erlauben."</string>
     <string name="ui_105">"Global (%1$s)"</string>
     <string name="ui_106" formatted="false">"Nativ (vom Spiel verwaltet)"</string>
     <string name="ui_107" formatted="false">"Leistungs-HUD"</string>
@@ -225,7 +225,7 @@
     <string name="ui_223">"%1$s konnte nicht gelesen werden: %2$s"</string>
     <string name="ui_224" formatted="false">"★ Empfohlen"</string>
     <string name="ui_225" formatted="false">"⚠ Nicht für diese GPU"</string>
-    <string name="ui_226" formatted="false">"KYTYPS5 PLUS / IM SPIEL"</string>
+    <string name="ui_226" formatted="false">"YASMINS5 / IM SPIEL"</string>
     <string name="ui_227" formatted="false">"Spielmenü"</string>
     <string name="ui_228" formatted="false">"Overlay ändern oder Spiel beenden."</string>
     <string name="ui_229" formatted="false">"Spiel fortsetzen"</string>

@@ -16,6 +16,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.kytyps5.android.GameEntry
 import com.kytyps5.android.GameLibrary
+import com.kytyps5.android.R
+import com.kytyps5.android.Surfaces
 
 /** Cover-first game cards: a responsive first row with larger artwork and actions. */
 class GameGridAdapter(
@@ -40,7 +42,7 @@ class GameGridAdapter(
 
     private class Holder(
         val image: FrameLayout, val cover: ImageView, val placeholder: TextView, val title: TextView,
-        val subtitle: TextView, val badge: TextView, val play: TextView, val gear: TextView,
+        val subtitle: TextView, val badge: TextView, val play: TextView, val gear: ImageView,
     )
 
     override fun getCount() = games.size
@@ -96,7 +98,8 @@ class GameGridAdapter(
         }
         val placeholder = text("", 30f, Color.rgb(154, 213, 250), true).apply {
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(24, 53, 107), 12)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(35, 88, 150), Color.rgb(17, 36, 74))).apply { cornerRadius = 12.dp.toFloat() }
         }
         val badge = text("PS5", 10f, Color.rgb(202, 226, 245), true).apply {
             setSingleLine(true)
@@ -120,30 +123,34 @@ class GameGridAdapter(
         // Keep the identifier on the artwork badge and in accessibility.
         val sub = text("", 11f, Color.rgb(159, 178, 203)).apply { visibility = View.GONE }
         val play = text(context.tr("▶ Jogar"), 14f, Color.WHITE, true).apply {
-            background = rounded(Color.rgb(39, 124, 206), 11)
+            background = Surfaces.pressable(rounded(Color.rgb(39, 124, 206), 11))
             gravity = Gravity.CENTER
-            minHeight = 46.dp
+            minHeight = 42.dp
         }
-        val gear = text("⚙", 26f, Color.rgb(174, 210, 238)).apply {
-            background = rounded(Color.rgb(25, 45, 69), 11, Color.rgb(51, 78, 108))
-            gravity = Gravity.CENTER
+        val gear = ImageView(context).apply {
+            setImageResource(R.drawable.ic_settings)
+            setColorFilter(Color.rgb(174, 210, 238))
+            background = Surfaces.pressable(rounded(Color.rgb(25, 45, 69), 11, Color.rgb(51, 78, 108)))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(12.dp, 10.dp, 12.dp, 10.dp)
             contentDescription = context.tr("Configurações do jogo")
         }
         val info = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(8.dp, 3.dp, 8.dp, 5.dp)
+            setPadding(8.dp, 5.dp, 8.dp, 8.dp)
             addView(name)
             addView(sub)
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(play, LinearLayout.LayoutParams(0, 46.dp, 1f))
-                addView(gear, LinearLayout.LayoutParams(48.dp, 46.dp).apply { marginStart = 8.dp })
-            })
+                isBaselineAligned = false
+                addView(play, LinearLayout.LayoutParams(0, 42.dp, 1f))
+                addView(gear, LinearLayout.LayoutParams(48.dp, 42.dp).apply { marginStart = 8.dp })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp })
         }
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(4.dp, 4.dp, 4.dp, 0)
-            background = rounded(Color.rgb(17, 31, 53), 15, Color.rgb(39, 64, 94))
+            background = Surfaces.pressable(rounded(Color.rgb(17, 31, 53), 15, Color.rgb(39, 64, 94)))
             addView(image, LinearLayout.LayoutParams(-1, artHeight))
             addView(info, LinearLayout.LayoutParams(-1, -2))
             tag = Holder(image, cover, placeholder, name, sub, badge, play, gear)

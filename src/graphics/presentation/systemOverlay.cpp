@@ -909,7 +909,7 @@ struct SystemOverlay::Impl {
 		// At a low frame rate a short press of the D-pad must not count twice.
 		io.KeyRepeatDelay = 0.8f;
 		io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
-		io.BackendPlatformName = "Kyty system overlay input";
+		io.BackendPlatformName = "YasminS5 system overlay input";
 		AddSystemFontFallbacks(io);
 		ImGui::StyleColorsDark();
 		auto& style          = ImGui::GetStyle();

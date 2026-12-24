@@ -1255,3 +1255,11 @@ Android revision 52032510608b017f165b75155e1ccd0d32e33d58; Actions run 478734560
 ## Astro stable cap consolidation and launcher 0.2.0
 
 No new Demon’s Souls evidence or V4 causal cut; active DS contract remains unchanged. Astro #1033 HD output option and all three writes retired by user request; exact stable 29-write cap required at launch, hidden from launcher; GI and tiled independent. Launcher localization, fixed landscape orientation and app/core version 0.2.0. See ASTRO_1028_RESOLUTION_CONTRACT.md. CI and APK verification pending.
+
+## YasminS5: new name and launcher review (2026-12-24)
+
+No Demon's Souls branch was cut, because no Demon's Souls capture or operation was examined: this build changes
+names, the launcher UI and its texts only. The active V4 contract and its next decision are unchanged. New
+application ID `com.yasmins5.app` (separate app data); logcat tags are now `YasminS5`, `YasminPerf`, `YasminGpu`
+and `YasminVVL`, and native log lines start with `[YasminDiagnostic]`, so scripts that read older captures must
+accept both spellings. Astro Bot gameplay and all device behaviour still await a run on a phone.

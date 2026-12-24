@@ -10,7 +10,7 @@ import com.kytyps5.android.StorageVolumes
 import java.io.File
 
 /**
- * Debug control for `adb shell am broadcast` (see tools/kyty-adb.sh). The manifest requires
+ * Debug control for `adb shell am broadcast` (see tools/yasmin-adb.sh). The manifest requires
  * android.permission.DUMP from the sender: adb's shell has it, other installed apps cannot get it.
  */
 class DebugReceiver : BroadcastReceiver() {
@@ -27,7 +27,7 @@ class DebugReceiver : BroadcastReceiver() {
             } finally {
                 pending.finish()
             }
-        }, "KytyDebugCommand").start()
+        }, "YasminDebugCommand").start()
     }
 
     private fun run(context: Context, command: DebugCommand): String = when (command) {

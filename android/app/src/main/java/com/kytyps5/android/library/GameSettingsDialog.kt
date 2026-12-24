@@ -31,6 +31,7 @@ import com.kytyps5.android.hud.HudMode
 import com.kytyps5.android.RenderScale
 import com.kytyps5.android.ShadowScale
 import com.kytyps5.android.Resolution
+import com.kytyps5.android.Surfaces
 import com.kytyps5.android.input.OverlayProfileStore
 import com.kytyps5.android.presets.GamePreset
 import com.kytyps5.android.presets.GamePresets
@@ -90,6 +91,9 @@ class GameSettingsDialog(
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             minLines = 2
             typeface = Typeface.MONOSPACE
+            textSize = 14f
+            background = Surfaces.rounded(Color.rgb(16, 27, 42), 12.dp.toFloat(), 1.dp, Color.rgb(37, 58, 83))
+            setPadding(12.dp, 8.dp, 12.dp, 8.dp)
         }
         val errors = label("", secondary = true)
         val presetSwitches = titleId?.let { presets.available(it) }.orEmpty().map { it to presetSwitch(it) }
@@ -201,6 +205,8 @@ class GameSettingsDialog(
         val tabScroll=HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled=false
             isFillViewport=true
+            clipToPadding=false
+            setPadding(20.dp,0,20.dp,0)
             addView(tabs,ViewGroup.LayoutParams(-1,-2))
         }
         val frame=FrameLayout(activity)
@@ -223,12 +229,11 @@ class GameSettingsDialog(
             scrolls.forEachIndexed { i,scroll -> scroll.visibility=if(i==index)View.VISIBLE else View.GONE }
             buttons.forEachIndexed { i,button ->
                 button.setTextColor(if(i==index) Color.rgb(112,219,255) else Color.rgb(185,202,221))
-                button.background=GradientDrawable().apply {
-                    cornerRadius=12.dp.toFloat()
-                    setColor(if(i==index)Color.rgb(24,67,106) else Color.rgb(19,32,49))
-                }
+                button.background=Surfaces.pressable(Surfaces.rounded(
+                    if(i==index)Color.rgb(24,67,106) else Color.rgb(19,32,49),12.dp.toFloat()))
+                button.setPadding(16.dp,4.dp,16.dp,4.dp)
             }
-            tabScroll.post { tabScroll.smoothScrollTo(buttons[index].left,0) }
+            tabScroll.post { tabScroll.smoothScrollTo((buttons[index].left-20.dp).coerceAtLeast(0),0) }
         }
         buttons.forEachIndexed { index,button -> button.setOnClickListener { select(index) } }
         select(0)
@@ -301,6 +306,8 @@ class GameSettingsDialog(
             orientation = LinearLayout.HORIZONTAL
             addView(label(title, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(spinner)
+            setPadding(0, 8.dp, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
         }
         return row to { when (spinner.selectedItemPosition) { 1 -> true; 2 -> false; else -> null } }
     }
@@ -334,9 +341,8 @@ class GameSettingsDialog(
     private fun label(text: String, bold: Boolean = false, secondary: Boolean = false) = TextView(activity).apply {
         this.text = text
         textSize = if (bold) 15f else 13f
-        setTextColor(if(secondary)Color.rgb(156,177,199) else Color.rgb(233,242,253))
+        setTextColor(if(secondary)Surfaces.SECONDARY_TEXT else Color.rgb(233,242,253))
         if (bold) setTypeface(typeface, Typeface.BOLD)
-        if (secondary) alpha = 0.7f
         setPadding(0, 8.dp, 0, 2.dp)
     }
 

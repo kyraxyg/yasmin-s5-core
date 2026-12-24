@@ -30,7 +30,7 @@ class GamePresets(context: Context, private val settings: LauncherSettings) {
         activePerformancePresets(titleId, catalog.forTitle(titleId))
 
     companion object {
-        private const val TAG = "KytyPresets"
+        private const val TAG = "YasminPresets"
         // PPSA01341's two former launch-only presets are now mandatory in
         // LaunchArgs, not user-selected game patches. Retain manifests only
         // as historical evidence; never expose or reconcile them as enabled.

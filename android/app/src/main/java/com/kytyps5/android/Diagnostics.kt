@@ -21,7 +21,7 @@ import java.util.zip.ZipOutputStream
  * No root, READ_LOGS or broad logcat access is needed.
  */
 object Diagnostics {
-    private const val TAG = "KytyDiagnostics"
+    private const val TAG = "YasminDiagnostics"
     private const val MAX_LOG_BYTES = 16L * 1024L * 1024L
     private const val MAX_TOMBSTONE_BYTES = 3L * 1024L * 1024L
     private const val MAX_EXITS = 8
@@ -34,7 +34,7 @@ object Diagnostics {
             val dir = File(context.filesDir, "logs")
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create ${dir.path}")
             File(dir, "last-launch.txt").writeText(buildString {
-                appendLine("KytyPS5 Plus launch diagnostics")
+                appendLine("YasminS5 launch diagnostics")
                 appendLine("Package: ${context.packageName}")
                 appendLine("Version: ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}")
                 appendLine("Date: ${Date(started)}")
@@ -52,7 +52,7 @@ object Diagnostics {
     }
 
     fun suggestedFileName(): String =
-        "KytyPS5-Plus-diagnostics-" +
+        "YasminS5-diagnostics-" +
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"
 
     /** May run on a worker thread. Writes directly to a user-selected SAF destination. */
