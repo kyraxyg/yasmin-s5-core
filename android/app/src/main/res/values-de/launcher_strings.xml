@@ -336,4 +336,33 @@
     <string name="ui_334">"Liste aus dem Cache von vor %1$s."</string>
     <string name="ui_335" formatted="false">"Konfiguration konnte nicht vorbereitet werden. Diagnoseprotokolle prüfen."</string>
     <string name="ui_336" formatted="false">"Ungültige Treibervariablen. Ein KEY=VALUE pro Zeile verwenden."</string>
+    <string name="ui_337" formatted="false">"Paket wird gelesen…"</string>
+    <string name="ui_338">"Entpacken: %1$s von %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"Dies ist ein PS4-Paket. Nur PS5-Pakete können installiert werden."</string>
+    <string name="ui_340" formatted="false">"Diese Datei ist kein PS5-Paket oder nur ein Teil eines geteilten Pakets. Zuerst die Teile zusammenfügen."</string>
+    <string name="ui_341">"Nicht genug freier Speicher. %1$s"</string>
+    <string name="ui_342">"In diesen Ordner kann nicht geschrieben werden: %1$s"</string>
+    <string name="ui_343" formatted="false">"Installation abgebrochen."</string>
+    <string name="ui_344" formatted="false">"Dieser Speicher nimmt keine Dateien über 4 GB an (FAT32). SD-Karte als exFAT formatieren."</string>
+    <string name="ui_345">"Das Paket konnte nicht entpackt werden: %1$s"</string>
+    <string name="ui_346" formatted="false">"Installationsort wählen"</string>
+    <string name="ui_347">"%1$s (%2$s frei)"</string>
+    <string name="ui_348" formatted="false">"Installation abbrechen?"</string>
+    <string name="ui_349" formatted="false">"Weiter installieren"</string>
+    <string name="ui_350" formatted="false">"Speicher wählen"</string>
+    <string name="ui_351" formatted="false">"DEBUG"</string>
+    <string name="ui_352">"Zeichnet ab dem nächsten Spielstart auf. Dateien: %1$s"</string>
+    <string name="ui_353" formatted="false">"Debug: aus"</string>
+    <string name="ui_354" formatted="false">"Debug: einfach"</string>
+    <string name="ui_355" formatted="false">"Debug: Leistung"</string>
+    <string name="ui_356" formatted="false">"Debug: Systemaufrufe"</string>
+    <string name="ui_357" formatted="false">"Debug: alles"</string>
+    <string name="ui_358" formatted="false">"Keine zusätzlichen Logs. Zum Spielen und Messen der Leistung."</string>
+    <string name="ui_359" formatted="false">"Speichert Emulator-Log, Speicherbericht und GPU-Absturzmarken. Geringe Kosten."</string>
+    <string name="ui_360" formatted="false">"Einfach, plus CPU- und GPU-Zeiten. Zeigt, was eine Szene bremst; senkt FPS etwas."</string>
+    <string name="ui_361" formatted="false">"Einfach, plus die ersten Aufrufe jeder Systemfunktion. Für Spiele, die nicht starten oder hängen; langsam."</string>
+    <string name="ui_362" formatted="false">"Leistung und Systemaufrufe zusammen. Am langsamsten, mit den größten Logs."</string>
+    <string name="ui_363" formatted="false">"Auch die Shader des Spiels speichern (groß)"</string>
+    <string name="ui_364" formatted="false">"Bericht jetzt speichern"</string>
+    <string name="ui_365">"Bericht gespeichert: %1$s"</string>
 </resources>

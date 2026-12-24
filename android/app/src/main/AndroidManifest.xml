@@ -10,6 +10,11 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Package installation keeps running with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- PS5 pthread handles are consumed by x86 Bink locks that reserve bit 63
          for contention. Android heap pointer tags must not occupy guest ABI bits. -->
@@ -46,6 +51,25 @@
             android:screenOrientation="landscape"
             android:launchMode="singleTop"
             android:resizeableActivity="true" />
+
+        <service
+            android:name="com.kytyps5.android.pkg.PkgInstallService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- adb only: DUMP is held by the shell and cannot be granted to ordinary apps. -->
+        <receiver
+            android:name="com.kytyps5.android.debug.DebugReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+        <activity-alias
+            android:name="com.kytyps5.android.debug.AdbLaunch"
+            android:targetActivity="com.kytyps5.android.MainActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- simpleperf and Perfetto from adb without a debuggable build. -->
+        <profileable android:shell="true" />
 
     </application>
 

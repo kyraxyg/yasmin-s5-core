@@ -40,6 +40,7 @@ val p8Layer: File? = providers.gradleProperty("kytyP8CaptureLayer").orNull?.let 
 val buildPs5Extractor = tasks.register<Exec>("buildPs5Extractor") {
     val script = rootProject.file("../scripts/android/build-ps5-extractor.sh")
     inputs.file(script)
+    inputs.file(rootProject.file("../scripts/android/patch_ps5_progress.py"))
     outputs.file(kytyJniLibsDir.resolve("libps5extract.so"))
     workingDir(rootProject.file(".."))
     val ndk = System.getenv("ANDROID_NDK") ?: System.getenv("ANDROID_NDK_HOME")
@@ -187,6 +188,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // -PkytyDebuggable=true: lldb and run-as on the signed APK.
+            isDebuggable = providers.gradleProperty("kytyDebuggable").getOrElse("false").toBoolean()
             // A fresh fork does not inherit the upstream GitHub Actions signing secrets.
             // Fall back to an installable debug-signed APK rather than publishing an unsigned APK.
             // Configure KYTY_* signing secrets for stable upgrade-compatible releases.

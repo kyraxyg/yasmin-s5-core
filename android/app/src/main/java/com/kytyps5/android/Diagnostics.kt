@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import com.kytyps5.android.debug.DebugSession
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -104,6 +105,16 @@ object Diagnostics {
             }.sortedBy { it.name }) {
                 zip.putNextEntry(ZipEntry("gpu-timings/"+file.name))
                 file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                count++
+            }
+            // Performance log and debug-session record of the current launch (debug levels only).
+            val debugFolder = DebugSession.folder(context)
+            for (file in listOf(File(context.filesDir, "_perf_log.txt"),
+                File(debugFolder, "session.txt"), File(debugFolder, "live.log"))) {
+                if (!file.isFile || file.length() == 0L || launchTime <= 0 || file.lastModified() < launchTime) continue
+                zip.putNextEntry(ZipEntry("debug/${file.name}"))
+                file.inputStream().use { copyAtMost(it, zip, MAX_LOG_BYTES) }
                 zip.closeEntry()
                 count++
             }

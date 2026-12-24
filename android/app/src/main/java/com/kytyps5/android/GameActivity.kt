@@ -6,6 +6,8 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import com.kytyps5.android.debug.DebugConfig
+import com.kytyps5.android.debug.DebugSession
 import com.kytyps5.android.presets.GamePresets
 import com.kytyps5.android.hud.HudMode
 import com.kytyps5.android.presets.PresetLaunchArgs
@@ -47,6 +49,9 @@ class GameActivity : SDLActivity() {
     /** Launch options of the title's presets that are on (set in onCreate, before SDL asks for the arguments). */
     private var presetLaunch = PresetLaunchArgs.Plan(emptyList(), emptyList())
 
+    /** Debug level of this run (set with presetLaunch). OFF changes nothing. */
+    private var debug = DebugConfig()
+
     /** SDL loads these in order in onCreate: shared SDL3 first, then the emulator. */
     override fun getLibraries(): Array<String> = arrayOf("SDL3", "main")
 
@@ -83,8 +88,10 @@ class GameActivity : SDLActivity() {
             "--env", "KYTY_PERF_GPU_TOP="+(envValue("KYTY_PERF_GPU_TOP") ?: "30"),
             "--env", "KYTY_GPU_PROBE_MS="+(envValue("KYTY_GPU_PROBE_MS") ?: "0")
         ) else emptyArray()
+        val baseArgs = launchArgs + diagnosticArgs + profileArgs
         val merged=PresetLaunchArgs.apply(
-            arrayOf(LaunchArgs.FLAG_DATA_DIR, filesDir.absolutePath) + launchArgs + diagnosticArgs + profileArgs,
+            arrayOf(LaunchArgs.FLAG_DATA_DIR, filesDir.absolutePath) + baseArgs +
+                debug.args(baseArgs, DebugSession.shaderFolder(this).path),
             presetLaunch,
         )
         return PresentationOptions.applyToArgs(merged,intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV))
@@ -103,7 +110,8 @@ class GameActivity : SDLActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate: SDL loads the emulator (and Mesa reads TU_DEBUG etc.) from there on.
-        GameEnvironment.apply(intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV))
+        debug = DebugSession.config(this)
+        GameEnvironment.apply(debug.mergeEnv(intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV)))
         // Also before super.onCreate: the game's config presets must be in place when it boots.
         // The path comes from the launch args too, so adb launches (tools/kyrun.sh) get them as well.
         presetLaunch = GamePresets(this, LauncherSettings(this)).prepareLaunch(
@@ -118,6 +126,7 @@ class GameActivity : SDLActivity() {
             intent?.getStringExtra(LaunchArgs.EXTRA_GAME_PATH) ?: "(unknown)",
             getArguments(),
         )
+        DebugSession.onGameStart(this, debug, getArguments())
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         enterImmersiveMode()

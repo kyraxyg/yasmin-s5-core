@@ -43,17 +43,24 @@ class GamePresets(context: Context, private val settings: LauncherSettings) {
         ): Set<String> =
             if (AstroPresetPolicy.applies(titleId)) AstroPresetPolicy.selected(selected) else selected
 
-        /** One CSM size at a time; prefer the newly selected choice. */
+        /** Presets of which one can be on at a time, the fallback choice first. */
+        private val exclusivePresets = mapOf(
+            "PPSA02721" to listOf("shadow50", "shadow25"),
+            // Each one patches the same resolution code of the game.
+            "PPSA21567" to listOf("stability", "astrohybrid", "astro720"),
+        )
+
+        /** One alternative at a time; prefer the newly selected choice. */
         internal fun normalizedShadowChoice(
             titleId: String,
             selected: Set<String>,
             previous: Set<String> = emptySet(),
         ): Set<String> {
-            if (!titleId.equals("PPSA02721", ignoreCase = true)) return selected
-            val variants = selected.intersect(setOf("shadow50", "shadow25"))
+            val choices = exclusivePresets[titleId.uppercase()] ?: return selected
+            val variants = selected.intersect(choices.toSet())
             if (variants.size <= 1) return selected
             val newlyEnabled = variants - previous
-            val keep = newlyEnabled.singleOrNull() ?: "shadow50"
+            val keep = newlyEnabled.singleOrNull() ?: choices.first { it in variants }
             return selected - (variants - keep)
         }
 

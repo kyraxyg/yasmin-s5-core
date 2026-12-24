@@ -97,6 +97,25 @@ object GameLibrary {
         return ScanResult.Found(games, state.diagnostics())
     }
 
+    /** [scan] of the chosen folder plus extra ones (an SD card's games folder), as one library. */
+    fun scan(root: File, extra: List<File>): ScanResult {
+        val main = scan(root)
+        if (extra.isEmpty()) return main
+        val others = extra.map(::scan).filterIsInstance<ScanResult.Found>()
+        val found = listOfNotNull(main as? ScanResult.Found) + others
+        // A missing main folder only matters when nothing else holds games.
+        if (main is ScanResult.Failure && others.all { it.games.isEmpty() }) return main
+        return ScanResult.Found(
+            found.flatMap { it.games }.distinctBy { it.path }.sortedBy { it.title.lowercase() },
+            ScanDiagnostics(
+                visitedDirectories = found.sumOf { it.diagnostics.visitedDirectories },
+                unreadableDirectories = found.flatMap { it.diagnostics.unreadableDirectories },
+                depthLimitedDirectories = found.sumOf { it.diagnostics.depthLimitedDirectories },
+                hitDirectoryLimit = found.any { it.diagnostics.hitDirectoryLimit },
+            ),
+        )
+    }
+
     /** Do not follow symlink cycles. A bad nested folder must not make the whole library empty. */
     private fun collect(folder: File, depth: Int, state: ScanState) {
         if (state.visited.size >= MAX_SCANNED_DIRECTORIES) {

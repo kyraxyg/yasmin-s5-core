@@ -336,4 +336,33 @@
     <string name="ui_334">"显示 %1$s 前的缓存列表。"</string>
     <string name="ui_335" formatted="false">"无法准备配置，请查看诊断日志。"</string>
     <string name="ui_336" formatted="false">"驱动变量无效，每行使用一个 KEY=VALUE。"</string>
+    <string name="ui_337" formatted="false">"正在读取安装包…"</string>
+    <string name="ui_338">"正在解压：%1$s / %2$s（%3$s）"</string>
+    <string name="ui_339" formatted="false">"这是 PS4 安装包。只能安装 PS5 安装包。"</string>
+    <string name="ui_340" formatted="false">"此文件不是 PS5 安装包，或只是分卷的一部分。请先合并分卷。"</string>
+    <string name="ui_341">"此存储空间不足。%1$s"</string>
+    <string name="ui_342">"无法写入此文件夹：%1$s"</string>
+    <string name="ui_343" formatted="false">"安装已取消。"</string>
+    <string name="ui_344" formatted="false">"此存储不支持超过 4 GB 的文件（FAT32）。请将 SD 卡格式化为 exFAT。"</string>
+    <string name="ui_345">"无法解压安装包：%1$s"</string>
+    <string name="ui_346" formatted="false">"选择安装位置"</string>
+    <string name="ui_347">"%1$s（可用 %2$s）"</string>
+    <string name="ui_348" formatted="false">"取消安装？"</string>
+    <string name="ui_349" formatted="false">"继续安装"</string>
+    <string name="ui_350" formatted="false">"选择存储"</string>
+    <string name="ui_351" formatted="false">"调试"</string>
+    <string name="ui_352">"从下次启动游戏开始记录日志。文件：%1$s"</string>
+    <string name="ui_353" formatted="false">"调试：关闭"</string>
+    <string name="ui_354" formatted="false">"调试：基本"</string>
+    <string name="ui_355" formatted="false">"调试：性能"</string>
+    <string name="ui_356" formatted="false">"调试：系统调用"</string>
+    <string name="ui_357" formatted="false">"调试：全部"</string>
+    <string name="ui_358" formatted="false">"无额外日志。用于游玩和测量性能。"</string>
+    <string name="ui_359" formatted="false">"保存模拟器日志、内存报告和 GPU 崩溃标记。开销较小。"</string>
+    <string name="ui_360" formatted="false">"基本日志加 CPU 和 GPU 耗时。用于查找卡顿原因；FPS 略有下降。"</string>
+    <string name="ui_361" formatted="false">"基本日志加每个系统函数的前几次调用。用于无法启动或卡死的游戏；较慢。"</string>
+    <string name="ui_362" formatted="false">"性能与系统调用同时记录。最慢，日志最大。"</string>
+    <string name="ui_363" formatted="false">"同时保存游戏着色器（体积大）"</string>
+    <string name="ui_364" formatted="false">"立即保存调试报告"</string>
+    <string name="ui_365">"调试报告已保存：%1$s"</string>
 </resources>

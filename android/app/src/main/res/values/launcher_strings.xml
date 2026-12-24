@@ -336,4 +336,33 @@
     <string name="ui_334">"Showing the list cached %1$s ago."</string>
     <string name="ui_335" formatted="false">"Configuration could not be prepared. See the diagnostic logs."</string>
     <string name="ui_336" formatted="false">"Invalid driver variables. Use one KEY=VALUE per line."</string>
+    <string name="ui_337" formatted="false">"Reading the package…"</string>
+    <string name="ui_338">"Extracting: %1$s of %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"This is a PS4 package. Only PS5 packages can be installed."</string>
+    <string name="ui_340" formatted="false">"This file is not a PS5 package, or it is one part of a split package. Join the parts first."</string>
+    <string name="ui_341">"Not enough free space on this storage. %1$s"</string>
+    <string name="ui_342">"Could not write to this folder: %1$s"</string>
+    <string name="ui_343" formatted="false">"Installation cancelled."</string>
+    <string name="ui_344" formatted="false">"This storage does not accept files over 4 GB (FAT32). Format the SD card as exFAT."</string>
+    <string name="ui_345">"The package could not be extracted: %1$s"</string>
+    <string name="ui_346" formatted="false">"Choose where to install"</string>
+    <string name="ui_347">"%1$s (%2$s free)"</string>
+    <string name="ui_348" formatted="false">"Cancel the installation?"</string>
+    <string name="ui_349" formatted="false">"Keep installing"</string>
+    <string name="ui_350" formatted="false">"Choose a storage"</string>
+    <string name="ui_351" formatted="false">"DEBUG"</string>
+    <string name="ui_352">"Records logs from the next game start. Files: %1$s"</string>
+    <string name="ui_353" formatted="false">"Debug: off"</string>
+    <string name="ui_354" formatted="false">"Debug: basic"</string>
+    <string name="ui_355" formatted="false">"Debug: performance"</string>
+    <string name="ui_356" formatted="false">"Debug: system calls"</string>
+    <string name="ui_357" formatted="false">"Debug: everything"</string>
+    <string name="ui_358" formatted="false">"No extra logging. Use this to play and to measure performance."</string>
+    <string name="ui_359" formatted="false">"Saves the emulator log, memory report and GPU crash markers. Small cost."</string>
+    <string name="ui_360" formatted="false">"Basic, plus CPU and GPU timings. Finds what makes a scene slow; lowers FPS a little."</string>
+    <string name="ui_361" formatted="false">"Basic, plus the first calls of every system function. For games that do not boot or hang; slow."</string>
+    <string name="ui_362" formatted="false">"Performance and system calls together. Slowest, with the largest logs."</string>
+    <string name="ui_363" formatted="false">"Also save the game's shaders (large)"</string>
+    <string name="ui_364" formatted="false">"Save a debug report now"</string>
+    <string name="ui_365">"Debug report saved: %1$s"</string>
 </resources>

@@ -336,4 +336,33 @@
     <string name="ui_334">"%1$s 前のキャッシュ一覧を表示しています。"</string>
     <string name="ui_335" formatted="false">"設定を準備できませんでした。診断ログを確認してください。"</string>
     <string name="ui_336" formatted="false">"ドライバー変数が無効です。1 行に KEY=VALUE を 1 つ指定してください。"</string>
+    <string name="ui_337" formatted="false">"パッケージを読み込み中…"</string>
+    <string name="ui_338">"展開中: %1$s / %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"これはPS4パッケージです。インストールできるのはPS5パッケージのみです。"</string>
+    <string name="ui_340" formatted="false">"このファイルはPS5パッケージではないか、分割パッケージの一部です。先に結合してください。"</string>
+    <string name="ui_341">"このストレージの空き容量が不足しています。%1$s"</string>
+    <string name="ui_342">"このフォルダーに書き込めません: %1$s"</string>
+    <string name="ui_343" formatted="false">"インストールをキャンセルしました。"</string>
+    <string name="ui_344" formatted="false">"このストレージは4GBを超えるファイルに対応していません (FAT32)。SDカードをexFATでフォーマットしてください。"</string>
+    <string name="ui_345">"パッケージを展開できませんでした: %1$s"</string>
+    <string name="ui_346" formatted="false">"インストール先を選択"</string>
+    <string name="ui_347">"%1$s (空き %2$s)"</string>
+    <string name="ui_348" formatted="false">"インストールをキャンセルしますか？"</string>
+    <string name="ui_349" formatted="false">"インストールを続ける"</string>
+    <string name="ui_350" formatted="false">"ストレージを選択"</string>
+    <string name="ui_351" formatted="false">"デバッグ"</string>
+    <string name="ui_352">"次回のゲーム起動からログを記録します。保存先: %1$s"</string>
+    <string name="ui_353" formatted="false">"デバッグ: オフ"</string>
+    <string name="ui_354" formatted="false">"デバッグ: 基本"</string>
+    <string name="ui_355" formatted="false">"デバッグ: パフォーマンス"</string>
+    <string name="ui_356" formatted="false">"デバッグ: システムコール"</string>
+    <string name="ui_357" formatted="false">"デバッグ: すべて"</string>
+    <string name="ui_358" formatted="false">"追加ログなし。プレイと性能測定に使用します。"</string>
+    <string name="ui_359" formatted="false">"エミュレーターのログ、メモリ情報、GPUクラッシュマーカーを保存します。負荷は小さめです。"</string>
+    <string name="ui_360" formatted="false">"基本に加えてCPUとGPUの時間を記録します。重い原因を調べます。FPSが少し下がります。"</string>
+    <string name="ui_361" formatted="false">"基本に加えて各システム関数の最初の呼び出しを記録します。起動しない、または停止するゲーム用。低速です。"</string>
+    <string name="ui_362" formatted="false">"パフォーマンスとシステムコールの両方。最も遅く、ログも最大です。"</string>
+    <string name="ui_363" formatted="false">"ゲームのシェーダーも保存 (大容量)"</string>
+    <string name="ui_364" formatted="false">"今すぐレポートを保存"</string>
+    <string name="ui_365">"レポートを保存しました: %1$s"</string>
 </resources>

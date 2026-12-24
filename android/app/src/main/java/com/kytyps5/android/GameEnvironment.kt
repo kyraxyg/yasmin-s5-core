@@ -3,6 +3,7 @@ package com.kytyps5.android
 import android.system.ErrnoException
 import android.system.Os
 import android.util.Log
+import com.kytyps5.android.debug.DebugConfig
 import com.kytyps5.android.library.EnvVars
 
 /**
@@ -39,6 +40,12 @@ object GameEnvironment {
         "KYTY_UFC_HIDE_REFEREE", "KYTY_UFC_HIDE_SLC", "KYTY_UFC_PLANAR_LOD", "KYTY_UFC_REDUCE_SHADOWS",
     )
 
+    // Astro Bot --env presets (GamePresets) and the debug levels: same reason.
+    internal val astroPresetKeys = setOf(
+        "KYTY_GAME_SPEED", "KYTY_FRAMEGEN", "KYTY_FRAMEGEN_MAX", "KYTY_MESH_MERGE",
+        "KYTY_GPU_FAN_WORKERS", "KYTY_RT_HALF",
+    )
+
     internal val demonsSoulsPresetKeys = setOf(
         "KYTY_PACKED_INTERP", "KYTY_DS_SKIP_HOT_VOLUME", "KYTY_DS_HOT_SAMPLER_WITNESS",
         "KYTY_DS_START_INSTANCE_SGPR", "KYTY_DS_PC_RENDER_PARITY", "KYTY_DS_INLINE_WAIT_SUBMIT",
@@ -56,7 +63,7 @@ object GameEnvironment {
     fun apply(lines: Array<String>?) {
         val vars = EnvVars.parse(lines?.joinToString("\n").orEmpty()).vars
         val (unset, set) = EnvVars.plan(appliedKeys, vars)
-        (unset + silentHillPresetKeys + granTurismoPresetKeys + ufc6PlacementKeys + demonsSoulsPresetKeys + LaunchArgs.post1010PatchKeys).distinct().forEach { key ->
+        (unset + silentHillPresetKeys + granTurismoPresetKeys + ufc6PlacementKeys + astroPresetKeys + DebugConfig.envKeys + demonsSoulsPresetKeys + LaunchArgs.post1010PatchKeys).distinct().forEach { key ->
             try {
                 Os.unsetenv(key)
             } catch (e: ErrnoException) {

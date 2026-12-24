@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -40,6 +41,14 @@ import com.kytyps5.android.library.DemonsSoulsDisplayMode
 import com.kytyps5.android.library.DemonsSoulsFogFlow
 import com.kytyps5.android.library.DemonsSoulsFirstBootPatch
 import com.kytyps5.android.library.DemonsSoulsSpawnRecovery
+import com.kytyps5.android.debug.DebugLevel
+import com.kytyps5.android.debug.DebugSession
+import com.kytyps5.android.pkg.PkgError
+import com.kytyps5.android.pkg.PkgInstallException
+import com.kytyps5.android.pkg.PkgInstallService
+import com.kytyps5.android.pkg.PkgInstaller
+import com.kytyps5.android.pkg.PkgKind
+import com.kytyps5.android.pkg.PkgState
 import com.kytyps5.android.presets.GamePresets
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -81,6 +90,9 @@ class MainActivity : Activity() {
     private lateinit var grid: GameGridAdapter
     private lateinit var gameSettings: GameSettingsDialog
     private var activeGpuLabel: TextView? = null
+    private var pkgButton: Button? = null
+    /** Title ID or path that `tools/kyty-adb.sh run` asked for; started once the scan finds it. */
+    private var adbGame: String? = null
 
     private val Int.dp: Int get() = (this * resources.displayMetrics.density).toInt()
 
@@ -107,6 +119,8 @@ class MainActivity : Activity() {
             driverLabel = { drivers.gameButtonText(it.path) },
             chooseDriver = { game, done -> drivers.chooseForGame(game, done) },
         )
+        adbGame = intent?.takeIf { savedInstanceState == null && it.component?.className == ADB_LAUNCH }
+            ?.getStringExtra("game")
         setContentView(buildUi())
         applyDefaultGpuDriver()
         window.decorView.post { requestInitialStorageAccess() }
@@ -141,12 +155,20 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshStorageState()
+        PkgInstallService.listener = ::renderPkgState
+        renderPkgState(PkgInstallService.state)
+        if (DebugSession.takePendingExport(this)) saveDebugReport()
         if (Environment.isExternalStorageManager()) {
             ensureDefaultGamesFolder()
             scanGames(settings.gamesRoot)
         } else {
             showMessage(this@MainActivity.tr("Grant all-files access to scan for games."))
         }
+    }
+
+    override fun onPause() {
+        PkgInstallService.listener = null
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -222,7 +244,8 @@ class MainActivity : Activity() {
                     LinearLayout.LayoutParams(0, -2, 1f))
                 addView(dashboardButton(this@MainActivity.tr("+ Pasta"), true) { openFolderPicker() },
                     LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
-                addView(dashboardButton(this@MainActivity.tr("Instalar PKG")) { pickPs5Pkg() }, LinearLayout.LayoutParams(-2, 40.dp))
+                addView(dashboardButton(this@MainActivity.tr("Instalar PKG")) { pickPs5Pkg() }.also { pkgButton = it },
+                    LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
                 addView(dashboardButton(this@MainActivity.tr("↻ Atualizar")) { onScanRequested() },
                     LinearLayout.LayoutParams(-2, 40.dp).apply { marginEnd = 6.dp })
                 addView(dashboardButton(this@MainActivity.tr("Exportar logs")) { openLogExport() },
@@ -257,6 +280,14 @@ class MainActivity : Activity() {
             ))
             addView(dashboardPanel(this@MainActivity.tr("DESEMPENHO"), this@MainActivity.tr("Ajustes rápidos do sistema."),
                 toggle(this@MainActivity.tr(GameSettingsDialog.GPU_TURBO_LABEL), settings.gpuTurbo) { settings.gpuTurbo = it },
+            ))
+            addView(dashboardPanel(this@MainActivity.tr("DEBUG"),
+                this@MainActivity.tr("Records logs from the next game start. Files: %1\$s", DebugSession.folder(this@MainActivity).path),
+                *debugLevelViews(),
+                toggle(this@MainActivity.tr("Also save the game's shaders (large)"), DebugSession.config(this@MainActivity).dumpShaders) {
+                    DebugSession.setDumpShaders(this@MainActivity, it)
+                },
+                dashboardButton(this@MainActivity.tr("Save a debug report now")) { saveDebugReport() },
             ))
         }
 
@@ -384,6 +415,42 @@ class MainActivity : Activity() {
             }
             addView(topBar, LinearLayout.LayoutParams(-1, -2))
             addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+    }
+
+    private fun debugLevelViews(): Array<View> {
+        val current = DebugSession.config(this).level
+        val description = label(tr(current.description), sizeSp = 11f, secondary = true)
+        val group = RadioGroup(this).apply {
+            DebugLevel.entries.forEach { level ->
+                addView(RadioButton(context).apply {
+                    id = View.generateViewId()
+                    text = this@MainActivity.tr(level.label)
+                    tag = level
+                    setTextColor(Color.WHITE)
+                    isChecked = level == current
+                })
+            }
+            setOnCheckedChangeListener { _, id ->
+                (findViewById<View>(id)?.tag as? DebugLevel)?.let {
+                    DebugSession.setLevel(this@MainActivity, it)
+                    description.text = this@MainActivity.tr(it.description)
+                }
+            }
+        }
+        return arrayOf(group, description)
+    }
+
+    /** After a debug session, or on request: the whole report as one zip in the debug folder. */
+    private fun saveDebugReport() {
+        worker.execute {
+            val text = try {
+                tr("Debug report saved: %1\$s", DebugSession.export(this).path)
+            } catch (e: Exception) {
+                Log.e("KytyDebug", "Debug report failed", e)
+                tr("Log export failed: %1\$s", e.message ?: e.javaClass.simpleName)
+            }
+            mainHandler.post { if (!isFinishing && !isDestroyed) showMessage(text) }
         }
     }
 
@@ -525,31 +592,65 @@ class MainActivity : Activity() {
     }
 
     private fun pickPs5Pkg() {
+        if (PkgInstallService.isRunning) {
+            AlertDialog.Builder(this).setTitle(tr("Cancel the installation?"))
+                .setPositiveButton(tr("Keep installing"), null)
+                .setNegativeButton(tr("Cancelar")) { _, _ -> PkgInstallService.cancel(this) }.show()
+            return
+        }
         if (!Environment.isExternalStorageManager()) {
             openAllFilesAccessSettings()
             return
         }
-        browsePkgFolder(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Only for the progress notification; the installation works without it.
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+        if (StorageVolumes.list(this).size > 1) choosePkgVolume()
+        else browsePkgFolder(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
     }
+
+    /** Internal storage (opens in Download), SD card or USB drive. */
+    private fun choosePkgVolume() {
+        val volumes = StorageVolumes.list(this)
+        AlertDialog.Builder(this).setTitle(tr("Choose a storage"))
+            .setItems(volumes.map(::volumeLabel).toTypedArray()) { _, index ->
+                val volume = volumes[index]
+                browsePkgFolder(if (volume.removable) volume.root else
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
+            }
+            .setNeutralButton(tr("Arquivos do Android")) { _, _ -> openPkgDocument() }
+            .setNegativeButton(tr("Cancelar"), null).show()
+    }
+
+    private fun volumeLabel(volume: StorageLocation): String =
+        tr("%1\$s (%2\$s free)", volume.label, PkgInstaller.gib(volume.freeBytes))
 
     private fun browsePkgFolder(folder: File) {
         val children = folder.listFiles()?.filter {
             !it.name.startsWith(".") && (it.isDirectory || it.isFile && it.extension.equals("pkg", true))
         }?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() }).orEmpty()
-        val parent = folder.parentFile?.takeIf { it.canRead() }
-        val labels = listOfNotNull(parent?.let { this@MainActivity.tr("↑ Pasta acima") }) +
-            children.map { if (it.isDirectory) it.name + "/" else it.name }
+        val volumes = StorageVolumes.list(this)
+        val atVolumeRoot = volumes.any { it.root == folder }
+        val parent = folder.parentFile?.takeIf { !atVolumeRoot && it.canRead() }
+        val up: (() -> Unit)? = when {
+            parent != null -> ({ browsePkgFolder(parent) })
+            volumes.size > 1 -> ::choosePkgVolume
+            else -> null
+        }
+        val labels = listOfNotNull(up?.let { tr("↑ Pasta acima") }) +
+            children.map { if (it.isDirectory) it.name + "/" else it.name + "  ·  " + PkgInstaller.gib(it.length()) }
         AlertDialog.Builder(this).setTitle(folder.path)
             .setItems(labels.toTypedArray()) { _, index ->
-                if (parent != null && index == 0) browsePkgFolder(parent)
+                if (up != null && index == 0) up()
                 else {
-                    val file = children[index - if (parent == null) 0 else 1]
+                    val file = children[index - if (up == null) 0 else 1]
                     if (file.isDirectory) browsePkgFolder(file)
-                    else installPs5Pkg(android.net.Uri.fromFile(file))
+                    else choosePkgDestination(android.net.Uri.fromFile(file), PkgKind.of(file))
                 }
             }
-            .setNeutralButton(this@MainActivity.tr("Arquivos do Android")) { _, _ -> openPkgDocument() }
-            .setNegativeButton(this@MainActivity.tr("Cancelar"), null).show()
+            .setNeutralButton(tr("Arquivos do Android")) { _, _ -> openPkgDocument() }
+            .setNegativeButton(tr("Cancelar"), null).show()
     }
 
     private fun openPkgDocument() {
@@ -561,37 +662,46 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun installPs5Pkg(uri: android.net.Uri) {
-        val root = File(settings.gamesRoot)
-        showMessage(this@MainActivity.tr("Extraindo o PKG na pasta de jogos…"))
-        worker.execute {
-            val result = runCatching {
-                require(root.isDirectory || root.mkdirs()) { this@MainActivity.tr("Pasta de jogos indisponível") }
-                contentResolver.openFileDescriptor(uri, "r")?.use { fd ->
-                    val staging = java.nio.file.Files.createTempDirectory(root.toPath(), ".pkg-").toFile()
-                    try {
-                        val error = com.example.pkgextractor.NativeBridge.extractPs5("/proc/self/fd/${fd.fd}", staging.path)
-                        require(error != null && error.isEmpty()) { error ?: this@MainActivity.tr("Falha no extrator PS5") }
-                        val app = File(staging, "app0")
-                        require(File(app, "eboot.bin").isFile) { this@MainActivity.tr("Pacote sem eboot.bin") }
-                        val id = GameLibrary.readEntry(app).titleId
-                        require(id != null && Regex("[A-Za-z0-9_-]{1,48}").matches(id)) { this@MainActivity.tr("Identificador de jogo inválido") }
-                        val target = File(root, id)
-                        require(!target.exists()) { this@MainActivity.tr("Game already installed: %1\$s", id) }
-                        java.nio.file.Files.move(app.toPath(), target.toPath())
-                        id
-                    } finally {
-                        staging.deleteRecursively()
-                    }
-                } ?: error(this@MainActivity.tr("Falha ao abrir o arquivo"))
+    /** [kind] is null for a file from the Android picker; the service checks that one itself. */
+    private fun choosePkgDestination(uri: android.net.Uri, kind: PkgKind? = null) {
+        if (kind != null && kind != PkgKind.PS5) {
+            val error = if (kind == PkgKind.PS4) PkgError.PS4_PACKAGE else PkgError.NOT_A_PACKAGE
+            val text = PkgInstallService.describe(this, PkgInstallException(error))
+            showMessage(text)
+            AlertDialog.Builder(this).setTitle(tr("Instalar PKG")).setMessage(text).setPositiveButton("OK", null).show()
+            return
+        }
+        val volumes = StorageVolumes.list(this)
+        if (volumes.size <= 1) {
+            PkgInstallService.start(this, uri, File(settings.gamesRoot))
+            return
+        }
+        AlertDialog.Builder(this).setTitle(tr("Choose where to install"))
+            .setItems(volumes.map(::volumeLabel).toTypedArray()) { _, index ->
+                PkgInstallService.start(this, uri, StorageVolumes.gamesFolderOn(volumes[index].root, settings.gamesRoot))
             }
-            mainHandler.post {
-                if (!isFinishing && !isDestroyed) {
-                    showMessage(result.fold({ this@MainActivity.tr("PKG installed: %1\$s", it) }, { this@MainActivity.tr("PKG installation failed: %1\$s", it.message ?: it.javaClass.simpleName) }))
-                    if (result.isSuccess) onScanRequested()
-                }
+            .setNegativeButton(tr("Cancelar"), null).show()
+    }
+
+    private fun renderPkgState(state: PkgState) {
+        pkgButton?.text = when (state) {
+            is PkgState.Running -> "PKG " + state.progress.percent.let { if (it < 0) "…" else "$it%" }
+            else -> tr("Instalar PKG")
+        }
+        when (state) {
+            is PkgState.Idle -> return
+            is PkgState.Running -> showMessage(PkgInstallService.progressText(this, state.progress))
+            is PkgState.Done -> {
+                showMessage(tr("PKG installed: %1\$s", state.title))
+                onScanRequested()
+            }
+            is PkgState.Failed -> {
+                val text = tr("PKG installation failed: %1\$s", state.message)
+                showMessage(text)
+                AlertDialog.Builder(this).setTitle(tr("Instalar PKG")).setMessage(text).setPositiveButton("OK", null).show()
             }
         }
+        PkgInstallService.acknowledge()
     }
 
     private fun openFolderPicker() {
@@ -624,7 +734,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_PKG) {
-            if (resultCode == RESULT_OK) data?.data?.let(::installPs5Pkg)
+            if (resultCode == RESULT_OK) data?.data?.let { choosePkgDestination(it) }
             return
         }
         if (requestCode == REQUEST_EXPORT_LOGS) {
@@ -665,7 +775,7 @@ class MainActivity : Activity() {
         scanStatus.text = this@MainActivity.tr("Scanning games in %1\$s …", root)
         worker.execute {
             val result = try {
-                GameLibrary.scan(File(root))
+                GameLibrary.scan(File(root), StorageVolumes.extraRoots(StorageVolumes.list(this).map { it.root }, root))
             } catch (e: Exception) {
                 Log.e("KytyGameScan", "Scan failed for $root", e)
                 ScanResult.Failure(this@MainActivity.tr("Scan error in %1\$s: %2\$s", root, e.message ?: e.javaClass.simpleName))
@@ -678,6 +788,12 @@ class MainActivity : Activity() {
 
     private fun renderScan(result: ScanResult) {
         grid.games = (result as? ScanResult.Found)?.games.orEmpty()
+        adbGame?.let { wanted ->
+            adbGame = null
+            val game = grid.games.firstOrNull { it.path == wanted || wanted.equals(it.titleId, ignoreCase = true) }
+            Log.i("KytyDebug", if (game == null) "adb run: no game $wanted" else "adb run: ${game.path}")
+            if (game != null) launch(game)
+        }
         when (result) {
             is ScanResult.Failure -> scanStatus.text = this@MainActivity.tr("Scan failed: %1\$s", this@MainActivity.trDetail(result.message))
             is ScanResult.Found -> {
@@ -876,6 +992,8 @@ class MainActivity : Activity() {
     private companion object {
         const val REQUEST_PICK_GAMES_FOLDER = 1
         const val REQUEST_PICK_PKG = 973
+        const val REQUEST_NOTIFICATIONS = 974
+        const val ADB_LAUNCH = "com.kytyps5.android.debug.AdbLaunch"
         const val REQUEST_EXPORT_LOGS = 4
         const val COVER_DP = 256
     }

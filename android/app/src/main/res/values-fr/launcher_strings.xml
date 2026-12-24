@@ -336,4 +336,33 @@
     <string name="ui_334">"Liste mise en cache il y a %1$s."</string>
     <string name="ui_335" formatted="false">"Impossible de préparer la configuration. Consultez les journaux."</string>
     <string name="ui_336" formatted="false">"Variables de pilote invalides. Utilisez un KEY=VALUE par ligne."</string>
+    <string name="ui_337" formatted="false">"Lecture du paquet…"</string>
+    <string name="ui_338">"Extraction : %1$s sur %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"Ceci est un paquet PS4. Seuls les paquets PS5 peuvent être installés."</string>
+    <string name="ui_340" formatted="false">"Ce fichier n’est pas un paquet PS5 ou est une partie d’un paquet divisé. Assemblez d’abord les parties."</string>
+    <string name="ui_341">"Espace libre insuffisant sur ce stockage. %1$s"</string>
+    <string name="ui_342">"Impossible d’écrire dans ce dossier : %1$s"</string>
+    <string name="ui_343" formatted="false">"Installation annulée."</string>
+    <string name="ui_344" formatted="false">"Ce stockage n’accepte pas les fichiers de plus de 4 Go (FAT32). Formatez la carte SD en exFAT."</string>
+    <string name="ui_345">"Impossible d’extraire le paquet : %1$s"</string>
+    <string name="ui_346" formatted="false">"Choisir où installer"</string>
+    <string name="ui_347">"%1$s (%2$s libres)"</string>
+    <string name="ui_348" formatted="false">"Annuler l’installation ?"</string>
+    <string name="ui_349" formatted="false">"Continuer l’installation"</string>
+    <string name="ui_350" formatted="false">"Choisir un stockage"</string>
+    <string name="ui_351" formatted="false">"DÉBOGAGE"</string>
+    <string name="ui_352">"Enregistre des journaux dès le prochain lancement. Fichiers : %1$s"</string>
+    <string name="ui_353" formatted="false">"Débogage : désactivé"</string>
+    <string name="ui_354" formatted="false">"Débogage : de base"</string>
+    <string name="ui_355" formatted="false">"Débogage : performances"</string>
+    <string name="ui_356" formatted="false">"Débogage : appels système"</string>
+    <string name="ui_357" formatted="false">"Débogage : tout"</string>
+    <string name="ui_358" formatted="false">"Aucun journal supplémentaire. Pour jouer et mesurer les performances."</string>
+    <string name="ui_359" formatted="false">"Enregistre le journal, la mémoire et les marqueurs de plantage GPU. Faible coût."</string>
+    <string name="ui_360" formatted="false">"De base, plus les temps CPU et GPU. Montre ce qui ralentit une scène ; réduit un peu les FPS."</string>
+    <string name="ui_361" formatted="false">"De base, plus les premiers appels de chaque fonction système. Pour les jeux qui ne démarrent pas ou se figent ; lent."</string>
+    <string name="ui_362" formatted="false">"Performances et appels système réunis. Le plus lent, avec les plus gros journaux."</string>
+    <string name="ui_363" formatted="false">"Enregistrer aussi les shaders du jeu (volumineux)"</string>
+    <string name="ui_364" formatted="false">"Enregistrer un rapport maintenant"</string>
+    <string name="ui_365">"Rapport enregistré : %1$s"</string>
 </resources>

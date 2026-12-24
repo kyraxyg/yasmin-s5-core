@@ -336,4 +336,33 @@
     <string name="ui_334">"Elenco in cache di %1$s fa."</string>
     <string name="ui_335" formatted="false">"Impossibile preparare la configurazione. Consulta i registri diagnostici."</string>
     <string name="ui_336" formatted="false">"Variabili driver non valide. Usa un KEY=VALUE per riga."</string>
+    <string name="ui_337" formatted="false">"Lettura del pacchetto…"</string>
+    <string name="ui_338">"Estrazione: %1$s di %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"Questo è un pacchetto PS4. Si possono installare solo pacchetti PS5."</string>
+    <string name="ui_340" formatted="false">"Questo file non è un pacchetto PS5 o è una parte di un pacchetto diviso. Unisci prima le parti."</string>
+    <string name="ui_341">"Spazio libero insufficiente su questa memoria. %1$s"</string>
+    <string name="ui_342">"Impossibile scrivere in questa cartella: %1$s"</string>
+    <string name="ui_343" formatted="false">"Installazione annullata."</string>
+    <string name="ui_344" formatted="false">"Questa memoria non accetta file oltre 4 GB (FAT32). Formatta la scheda SD in exFAT."</string>
+    <string name="ui_345">"Impossibile estrarre il pacchetto: %1$s"</string>
+    <string name="ui_346" formatted="false">"Scegli dove installare"</string>
+    <string name="ui_347">"%1$s (%2$s liberi)"</string>
+    <string name="ui_348" formatted="false">"Annullare l’installazione?"</string>
+    <string name="ui_349" formatted="false">"Continua l’installazione"</string>
+    <string name="ui_350" formatted="false">"Scegli una memoria"</string>
+    <string name="ui_351" formatted="false">"DEBUG"</string>
+    <string name="ui_352">"Registra i log dal prossimo avvio di un gioco. File: %1$s"</string>
+    <string name="ui_353" formatted="false">"Debug: disattivato"</string>
+    <string name="ui_354" formatted="false">"Debug: base"</string>
+    <string name="ui_355" formatted="false">"Debug: prestazioni"</string>
+    <string name="ui_356" formatted="false">"Debug: chiamate di sistema"</string>
+    <string name="ui_357" formatted="false">"Debug: tutto"</string>
+    <string name="ui_358" formatted="false">"Nessun log aggiuntivo. Per giocare e misurare le prestazioni."</string>
+    <string name="ui_359" formatted="false">"Salva il log dell’emulatore, il rapporto memoria e i marcatori di crash GPU. Costo ridotto."</string>
+    <string name="ui_360" formatted="false">"Base, più i tempi CPU e GPU. Mostra cosa rallenta una scena; riduce un po’ gli FPS."</string>
+    <string name="ui_361" formatted="false">"Base, più le prime chiamate di ogni funzione di sistema. Per giochi che non partono o si bloccano; lento."</string>
+    <string name="ui_362" formatted="false">"Prestazioni e chiamate di sistema insieme. Il più lento, con i log più grandi."</string>
+    <string name="ui_363" formatted="false">"Salva anche gli shader del gioco (grande)"</string>
+    <string name="ui_364" formatted="false">"Salva un rapporto ora"</string>
+    <string name="ui_365">"Rapporto salvato: %1$s"</string>
 </resources>

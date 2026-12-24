@@ -53,13 +53,28 @@ class GlobalRenderScalePresetsTest {
     }
 
     @Test fun astroHalfRateLightingRetainsEnvironmentWithoutGamePatch() {
-        val astro = GamePresets.activePerformancePresets("PPSA21567", catalog.forTitle("PPSA21567")).single()
-        assertEquals("perf720", astro.id)
+        val astro = GamePresets.activePerformancePresets("PPSA21567", catalog.forTitle("PPSA21567")).single { it.id == "perf720" }
         assertEquals("1", astro.launch.env["KYTY_RT_HALF"])
         assertNull(astro.launch.gamePatch)
         assertNull(astro.launch.renderScale)
         val plan = PresetLaunchArgs.plan(listOf(PresetLaunchArgs.Resolved(astro.id, astro.launch, null)))
         assertFalse("--game-patch" in plan.args)
         assertTrue("KYTY_RT_HALF=1" in plan.args)
+    }
+
+    @Test fun astroPatternPresetsShipAndExcludeEachOther() {
+        val ids = setOf("stability", "astrohybrid", "astro720")
+        val shipped = GamePresets.activePerformancePresets("PPSA21567", catalog.forTitle("PPSA21567"))
+        assertEquals(ids + "perf720", shipped.map { it.id }.toSet())
+        for (preset in shipped.filter { it.id in ids }) {
+            assertEquals("1", preset.launch.env["KYTY_GAME_SPEED"])
+            val patch = org.json.JSONObject(String(catalog.launchFileBytes(preset, requireNotNull(preset.launch.gamePatch))))
+            assertTrue(preset.id, patch.getJSONArray("mods").length() > 0)
+        }
+        // The newest choice wins; an old saved combination falls back to the one that changes least.
+        assertEquals(setOf("astro720", "perf720"),
+            GamePresets.normalizedShadowChoice("PPSA21567", setOf("stability", "astro720", "perf720"), setOf("stability", "perf720")))
+        assertEquals(setOf("stability"), GamePresets.effectivePresetIds("PPSA21567", ids))
+        assertEquals(setOf("astrohybrid"), GamePresets.effectivePresetIds("PPSA21567", setOf("astrohybrid", "astro720")))
     }
 }

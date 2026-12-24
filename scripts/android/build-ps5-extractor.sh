@@ -16,9 +16,11 @@ checkout https://github.com/not-so-vishal/pkg-extractor-android.git e7ca4f3d8b54
 checkout https://github.com/awake-devel/pkg-to-anyps5.git 2e9b12267840f9777f8d825335c4b4938160d9c4 rust
 python3 integration/scripts/pkg-extractor-ps5/patch_sources.py app rust
 python3 integration/scripts/pkg-extractor-ps5/patch_large_fpkg.py rust
+python3 "$repo_root/scripts/android/patch_ps5_progress.py" rust
 cd rust
 rustup target add aarch64-linux-android
 cargo test --lib metadata_scan_handles_a_last_file_larger_than_one_gib
+cargo test --lib launcher_progress_follows_the_current_phase
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
 cargo build --release --lib --target aarch64-linux-android
 install -Dm644 target/aarch64-linux-android/release/libpkg_to_anyps5.so "$repo_root/android/app/src/main/jniLibs/arm64-v8a/libps5extract.so"

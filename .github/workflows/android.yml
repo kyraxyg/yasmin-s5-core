@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: false
+      debuggable:
+        description: "Build an APK that lldb and run-as can attach to (slower; for debugging only)"
+        required: false
+        type: boolean
+        default: false
       signing_preflight:
         description: "Verify the configured signing key only; do not compile"
         required: false
@@ -447,6 +452,7 @@ jobs:
           bash ci/gradle-network-retry.sh --no-daemon testDebugUnitTest assembleRelease \
             -PkytyNativeDir="$RUNNER_TEMP/native" \
             ${P8_CAPTURE_LAYER_ARG:-} \
+            -PkytyDebuggable=${{ inputs.debuggable || false }} \
             -PkytyVersionCode=${{ steps.version.outputs.code }} \
             -PkytyVersionName=${{ steps.version.outputs.name }}
           out=app/build/outputs/apk/release
@@ -621,7 +627,9 @@ jobs:
           submodules: false
           fetch-depth: 1
       - name: Test bounded Gradle transport retry
-        run: python3 android/ci/test_gradle_network_retry.py
+        run: |
+          python3 android/ci/test_gradle_network_retry.py
+          python3 android/ci/test_kyty_adb.py
 
       - name: Test APK certificate parser and native checkpoint
         run: |

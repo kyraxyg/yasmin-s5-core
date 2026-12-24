@@ -149,8 +149,7 @@ class PresetCatalogTest {
     @Test
     fun shippedAstroPerformanceModeIsValid() {
         val shipped = PresetCatalog(DirectoryPresetSource(File("src/main/assets/${PresetCatalog.ASSET_ROOT}"))) { warnings += it }
-        val perf = shipped.forTitle("PPSA21567").single()
-        assertEquals("perf720", perf.id)
+        val perf = shipped.forTitle("PPSA21567").single { it.id == "perf720" }
         assertEquals("Performance mode (720p, faster lighting)", perf.name)
         assertEquals(emptyList<String>(), perf.files)
         assertEquals("1", perf.launch.env["KYTY_RT_HALF"])

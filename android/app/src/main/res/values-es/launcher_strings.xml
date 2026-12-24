@@ -336,4 +336,33 @@
     <string name="ui_334">"Mostrando la lista en caché de hace %1$s."</string>
     <string name="ui_335" formatted="false">"No se pudo preparar la configuración. Consulta los registros de diagnóstico."</string>
     <string name="ui_336" formatted="false">"Variables del controlador no válidas. Usa un KEY=VALUE por línea."</string>
+    <string name="ui_337" formatted="false">"Leyendo el paquete…"</string>
+    <string name="ui_338">"Extrayendo: %1$s de %2$s (%3$s)"</string>
+    <string name="ui_339" formatted="false">"Este es un paquete de PS4. Solo se pueden instalar paquetes de PS5."</string>
+    <string name="ui_340" formatted="false">"Este archivo no es un paquete de PS5 o es una parte de un paquete dividido. Una primero las partes."</string>
+    <string name="ui_341">"No hay suficiente espacio libre en este almacenamiento. %1$s"</string>
+    <string name="ui_342">"No se pudo escribir en esta carpeta: %1$s"</string>
+    <string name="ui_343" formatted="false">"Instalación cancelada."</string>
+    <string name="ui_344" formatted="false">"Este almacenamiento no admite archivos de más de 4 GB (FAT32). Formatee la tarjeta SD como exFAT."</string>
+    <string name="ui_345">"No se pudo extraer el paquete: %1$s"</string>
+    <string name="ui_346" formatted="false">"Elija dónde instalar"</string>
+    <string name="ui_347">"%1$s (%2$s libres)"</string>
+    <string name="ui_348" formatted="false">"¿Cancelar la instalación?"</string>
+    <string name="ui_349" formatted="false">"Seguir instalando"</string>
+    <string name="ui_350" formatted="false">"Elija un almacenamiento"</string>
+    <string name="ui_351" formatted="false">"DEPURACIÓN"</string>
+    <string name="ui_352">"Guarda registros desde el próximo inicio de un juego. Archivos: %1$s"</string>
+    <string name="ui_353" formatted="false">"Depuración: desactivada"</string>
+    <string name="ui_354" formatted="false">"Depuración: básica"</string>
+    <string name="ui_355" formatted="false">"Depuración: rendimiento"</string>
+    <string name="ui_356" formatted="false">"Depuración: llamadas al sistema"</string>
+    <string name="ui_357" formatted="false">"Depuración: todo"</string>
+    <string name="ui_358" formatted="false">"Sin registros adicionales. Úselo para jugar y medir el rendimiento."</string>
+    <string name="ui_359" formatted="false">"Guarda el registro del emulador, el informe de memoria y las marcas de fallos de GPU. Poco coste."</string>
+    <string name="ui_360" formatted="false">"Básica, más tiempos de CPU y GPU. Muestra qué ralentiza una escena; baja algo los FPS."</string>
+    <string name="ui_361" formatted="false">"Básica, más las primeras llamadas de cada función del sistema. Para juegos que no arrancan o se cuelgan; lento."</string>
+    <string name="ui_362" formatted="false">"Rendimiento y llamadas al sistema juntos. El más lento, con los registros más grandes."</string>
+    <string name="ui_363" formatted="false">"Guardar también los shaders del juego (grande)"</string>
+    <string name="ui_364" formatted="false">"Guardar un informe ahora"</string>
+    <string name="ui_365">"Informe guardado: %1$s"</string>
 </resources>
