@@ -1334,3 +1334,20 @@ GPL-2.0-only, so its code is not copied; its documentation is a reference for me
 Delivery: Actions run 51833712200, revision eac842950d28cf39c05165e88f607a409f8001f2, artifact 17867761887,
 versionCode 108, APK SHA-256 2668aefcb5977007284b0bb728eb509753e934320d1106397baa84cf4b251475. Signature (same
 certificate as versionCode 107), package audit, revision and the probe inside `libmain.so` verified. Awaiting the capture.
+
+## YasminS5: Snapdragon GSR 2 inside the Astro Bot frame (2026-12-25)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined, its V4 contract is unchanged, and the new code
+runs only for PPSA21567 with `KYTY_UPSCALER=gsr2`.
+Input: the capture of versionCode 108 (8 shots, no pass over the limit, 180 shaders). It answered its question: the inputs exist.
+- Why only menus and videos looked upscaled: they are 3840x2160 in the guest, 1280x720 at scale 1/3, and GSR 1 enlarges
+  them to the screen. Levels are 1920x1080, so 640x360; the game's own temporal upscaler (pixel shader 7c3fa205e05c586c)
+  writes 2432x1368, which became 811x456, and the composite stretched that. GSR 1 then received an already blurred frame.
+- Correction: that one draw is replaced by GSR 2 with the same images, targets and constants. The upscaled image keeps
+  2432x1368 and the composite of a level is 1920x1080. Scene viewports get a Halton jitter of one input pixel, since the
+  guest's own jitter covers only a third of it at this scale (`KYTY_GSR2_JITTER=0` turns it off for comparison).
+- If a resource, target or constant differs from the capture, the game's shader runs and the log gives the reason.
+- Before the build: `temporal_upscale_policy_test`, and the shader itself on a synthetic HDR scene, 160x90 to 608x342,
+  against a reference with 16 samples per pixel: still 22.4 dB (bilinear 18.9), panning 21.7 and 23.9 dB (18.9 and 18.5).
+  A reversed jitter or motion sign loses the gain (19.6 and 16.0 dB); without jitter there is none (19.7 against 19.8).
+- The same report confirmed the Turkish letters and that the app can open the Hexagon v79 NPU (unsigned modules allowed).

@@ -986,6 +986,14 @@ void TextureCache::PrepareImageCopy(Image& image) {
 
 void TextureCache::MatchScale(Image& first, Image& second) {
 	if (first.scaled == second.scaled) {
+		if (first.scaled && first.render_scale_factor != second.render_scale_factor) {
+			first.SetScaled(false);
+			second.SetScaled(false);
+		}
+		return;
+	}
+	if (first.render_scale_factor != second.render_scale_factor) {
+		(first.scaled ? first : second).SetScaled(false);
 		return;
 	}
 	auto& scaled   = first.scaled ? first : second;

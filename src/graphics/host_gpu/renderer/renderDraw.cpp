@@ -44,6 +44,7 @@
 #include "graphics/host_gpu/renderer/debug.h"
 #include "graphics/host_gpu/renderer/depthRenderTarget.h"
 #include "graphics/host_gpu/renderer/image/renderScale.h"
+#include "graphics/host_gpu/renderer/temporalUpscaler.h"
 #include "graphics/host_gpu/renderer/image/textureCommon.h"
 #include "graphics/host_gpu/renderer/gpuTimer.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
@@ -414,7 +415,8 @@ static ScissorRect HostScissor(const HW::Context& ctx, const RenderState& render
 
 static void UpdateGraphicsDynamicState(const CommandBuffer& buffer, DynamicState& dynamic_state,
                                        const ShaderVertexInputInfo& vs_input_info, uint64_t pixel_shader_hash,
-                                       const RenderDepthInfo& depth, const RenderState& rendering) {
+                                       const RenderDepthInfo& depth, const RenderState& rendering,
+                                       TemporalUpscale::Vec2 scene_jitter = {}) {
 	KYTY_PROFILER_FUNCTION();
 
 	const auto& ctx = buffer.GetRegisters();
@@ -443,6 +445,8 @@ static void UpdateGraphicsDynamicState(const CommandBuffer& buffer, DynamicState
 			if (RenderScale::Active(rendering.scale)) {
 				viewport = RenderScale::ScaleViewport(viewport, rendering.scale);
 			}
+			viewport.x += scene_jitter.x;
+			viewport.y += scene_jitter.y;
 		}
 		viewport.minDepth =
 		    guest.zoffset - (ctx.GetClipControl().dx_clip_space ? 0.0f : guest.zscale);
@@ -769,7 +773,13 @@ RenderState RenderExecutor::AcquireRenderTargets(CommandBuffer& buffer, RenderCo
 	// The pixel shader's guest/host transform must match the actual depth
 	// backing. A square shadow atlas uses the global ratio; the optional GT
 	// experiment may have its own (half) ratio.
-	const float render_scale = gt_depth_half_pass
+	const auto* upscaled_target =
+	    m_temporal_upscaler != nullptr && color_count != 0
+	        ? cache.m_slot_images.try_get(colors[0].image_id)
+	        : nullptr;
+	const float render_scale = upscaled_target != nullptr && upscaled_target->scalable
+	    ? upscaled_target->render_scale_factor
+	    : gt_depth_half_pass
 	    ? depth_owner->render_scale_factor
 	    : Config::GetRenderScale() * (gt_hdr_half_pass ? 0.5f : 1.0f);
 	bool pass_scaled = RenderScale::Active(render_scale) &&
@@ -787,11 +797,13 @@ RenderState RenderExecutor::AcquireRenderTargets(CommandBuffer& buffer, RenderCo
 	}
 	for (uint32_t i = 0; i < color_count && pass_scaled; i++) {
 		const auto owner = cache.m_slot_images.try_get(colors[i].image_id);
-		pass_scaled      = owner != nullptr && owner->CanScale();
+		pass_scaled      = owner != nullptr && owner->CanScale() &&
+		              (upscaled_target == nullptr || owner->render_scale_factor == render_scale);
 	}
 	if (pass_scaled && depth.image_id) {
 		const auto owner = cache.m_slot_images.try_get(depth.image_id);
-		pass_scaled      = owner != nullptr && owner->CanScale();
+		pass_scaled      = owner != nullptr && owner->CanScale() &&
+		              (upscaled_target == nullptr || owner->render_scale_factor == render_scale);
 	}
 	const auto apply_scale = [&](ImageId id) {
 		auto& image = cache.GetImage(id);
@@ -835,6 +847,7 @@ RenderState RenderExecutor::AcquireRenderTargets(CommandBuffer& buffer, RenderCo
 		image_view = image.FindView(view);
 	};
 	m_pass_scaled = pass_scaled;
+	m_pass_scale  = render_scale;
 	state.scale   = pass_scaled ? render_scale : 1.0f;
 	for (uint32_t i = 0; i < color_count; i++) {
 		auto& target = colors[i];
@@ -3311,6 +3324,23 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	}
 	auto& pipeline = *pipeline_ptr;
 
+	const int frame = m_context.GetGpu().GetFrameNum();
+	if (m_temporal_upscaler != nullptr && state.ps_active && state.color_count == 1 &&
+	    state.ps_input_info.stage.program->shader_hash == TemporalUpscale::CompositeShader) {
+		// The composite covers the output, so the output can change size here.
+		TemporalUpscale::Size upscaled {};
+		for (const auto& image: bindings.pixel->images) {
+			const TemporalUpscale::Size size {image.desc.info.extent.width,
+			                                  image.desc.info.extent.height};
+			if (TemporalUpscale::KeepsGuestSize(size)) {
+				upscaled = size;
+			}
+		}
+		m_context.GetTextureCache()
+		    .GetImage(state.color_info[0].image_id)
+		    .ChangeScale(TemporalUpscale::CompositeScale(Config::GetRenderScale(), upscaled));
+	}
+
 	vk::ImageAspectFlags feedback_aspects;
 	const auto rendering = AcquireRenderTargets(buffer, state.color_info, state.color_count,
 	                                            state.depth_info, feedback_aspects, stages);
@@ -3418,6 +3448,12 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		ShaderWriteHazardBarrier(buffer.Handle(), shader_write_stages);
 	}
 
+	std::optional<TemporalUpscaler::Work> upscale;
+	if (m_temporal_upscaler != nullptr && state.ps_active && !mesh_active) {
+		upscale = m_temporal_upscaler->Prepare(*bindings.pixel, rendering, m_context.GetTextureCache(),
+		                                       buffer.Handle(), frame);
+	}
+
 	LogDrawPhase(draw.Name(), "BeginRendering");
 	if (!draw.IsIndexed()) {
 		SetDrawDebugPhase(buffer, submit_id, draw, 0x400u);
@@ -3425,6 +3461,14 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	m_context.GetCommandScheduler().BeginRendering(rendering);
 	MarkPassImages(buffer, mesh_emulated ? stages.subspan(1) : stages,
 	               std::span {state.color_info, state.color_count}, state.depth_info);
+	if (upscale) {
+		m_temporal_upscaler->Record(*upscale, rendering, buffer,
+		                            m_context.GetCommandScheduler().GetDynamicState());
+		Common::PerfStats::Count(Common::PerfStats::Counter::Draws);
+		m_context.GetCommandScheduler().NoteWork();
+		buffer.NotePassDraw(TemporalUpscale::UpscaleShader, 3, 0);
+		return;
+	}
 	const auto vk_buffer = buffer.PassHandle();
 	auto&      shadow    = buffer.StateShadow();
 	shadow.BeginDraw(vk_buffer, buffer.PassSerial(), pipeline.pipeline_layout,
@@ -3473,7 +3517,14 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	                           state.ps_active && state.ps_input_info.stage.program
 	                               ? state.ps_input_info.stage.program->shader_hash
 	                               : 0,
-	                           state.depth_info, rendering);
+	                           state.depth_info, rendering,
+	                           m_temporal_upscaler != nullptr
+	                               ? m_temporal_upscaler->SceneJitter(
+	                                     state.depth_info,
+	                                     draw.IsIndexed() || mesh_active || mesh_emulated ||
+	                                         indirect != nullptr,
+	                                     draw.index_count, rendering, frame)
+	                               : TemporalUpscale::Vec2 {});
 	dynamic_state.SetAttachmentFeedbackLoopAspects(feedback_aspects);
 	dynamic_state.Commit(m_context.GetGraphics(), vk_buffer);
 

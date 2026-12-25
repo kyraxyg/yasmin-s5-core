@@ -23,6 +23,7 @@
 #include "graphics/host_gpu/renderer/depthRenderTarget.h"
 #include "graphics/host_gpu/renderer/image/imageView.h"
 #include "graphics/host_gpu/renderer/image/renderScale.h"
+#include "graphics/host_gpu/renderer/temporalUpscaler.h"
 #include "graphics/host_gpu/renderer/image/textureCommon.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/pipeline/bindMemo.h"
@@ -2282,7 +2283,9 @@ void RenderExecutor::PrepareBindingWrites(CommandBuffer&                     buf
 	}
 	if (const float render_scale = Config::GetRenderScale(); RenderScale::Active(render_scale)) {
 		has_push_data = true;
-		WriteRescalePushData(prepared_bindings, render_scale);
+		// The composite of the temporal upscaler has a scale of its own.
+		const bool own_scale = m_temporal_upscaler != nullptr && m_pass_scaled;
+		WriteRescalePushData(prepared_bindings, own_scale ? m_pass_scale : render_scale);
 	}
 
 	m_pending_push        = has_push_data;
@@ -2308,7 +2311,8 @@ void RenderExecutor::WriteRescalePushData(std::span<PreparedBindings* const> pre
 				continue;
 			}
 			const auto* image = m_context.GetTextureCache().m_slot_images.try_get(binding.image_id);
-			if (image != nullptr && image->scaled) {
+			if (image != nullptr && image->scaled &&
+			    (m_temporal_upscaler == nullptr || image->render_scale_factor == render_scale)) {
 				mask |= uint64_t {1} << i;
 			}
 		}

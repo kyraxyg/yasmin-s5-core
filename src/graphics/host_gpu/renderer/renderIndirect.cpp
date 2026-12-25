@@ -19,6 +19,7 @@
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/host_gpu/renderer/pipeline/bindMemo.h"
 #include "graphics/host_gpu/renderer/renderContext.h"
+#include "graphics/host_gpu/renderer/temporalUpscaler.h"
 #include "kernel/memory.h"
 
 #include <algorithm>
@@ -716,6 +717,9 @@ void IndirectDrawFixup::Draw(vk::CommandBuffer pass, const Records& records, boo
 
 RenderExecutor::RenderExecutor(RenderContext& context): m_context(context) {
 	BindMemo::SetDeviceDefault(m_context.GetGraphics().IsMesaTurnip());
+	if (TemporalUpscaler::Enabled()) {
+		m_temporal_upscaler = std::make_unique<TemporalUpscaler>(m_context.GetGraphics());
+	}
 }
 
 IndirectDrawFixup& RenderExecutor::GetIndirectDrawFixup() {

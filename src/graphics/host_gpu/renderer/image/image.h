@@ -68,6 +68,9 @@ public:
 	// across unless `preserve` is false (the caller overwrites the whole image next). Ends the
 	// open render pass; views made before the call stay valid until the GPU is done with them.
 	void SetScaled(bool want_scaled, bool preserve = true);
+	// Another ratio for the scaled backing. The contents of the old one are not carried over: call
+	// it before a draw that covers the image. The old backing is kept, so switching back is cheap.
+	void ChangeScale(float factor);
 	// Inactive native-size/scaled-size backing is a full second Vulkan image.
 	// Under shared-RAM pressure, its data are redundant with the active backing.
 	// Its GPU handles are retired only when the scheduler finishes their last use.

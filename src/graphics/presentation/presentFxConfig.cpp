@@ -42,14 +42,15 @@ void ParseUpscaler(const char* raw, PresentFxParse& out) {
 	const auto value = Lower(Trim(raw));
 	if (value == "fsr1" || value == "fsr") {
 		out.settings.upscaler = Upscaler::Fsr1;
-	} else if (value == "gsr" || value == "sgsr" || value == "sgsr1") {
+	} else if (value == "gsr" || value == "sgsr" || value == "sgsr1" || value == "gsr2") {
+		// GSR 2 runs inside the frame (temporalUpscaler.h); what is left to enlarge gets GSR 1.
 		out.settings.upscaler = Upscaler::Sgsr1;
 	} else if (value == "nearest") {
 		out.settings.upscaler = Upscaler::Nearest;
 	} else if (value == "bilinear" || IsOff(value)) {
 		out.settings.upscaler = Upscaler::Default;
 	} else {
-		out.warnings.push_back(Warning("KYTY_UPSCALER", raw, "fsr1|gsr|bilinear|nearest"));
+		out.warnings.push_back(Warning("KYTY_UPSCALER", raw, "fsr1|gsr|gsr2|bilinear|nearest"));
 	}
 }
 

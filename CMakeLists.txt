@@ -402,6 +402,7 @@ foreach(shader_name IN ITEMS fsr_easu fsr_rcas smaa_edges smaa_weights smaa_blen
 	kyty_post_process_shader(pp_${shader_name} "${gpu_tiler_shader_dir}/pp_${shader_name}.frag")
 endforeach()
 kyty_post_process_shader(pp_sgsr1 "${KYTY_THIRD_PARTY_DIR}/snapdragon-gsr/sgsr1_capy.frag")
+kyty_post_process_shader(pp_sgsr2 "${KYTY_THIRD_PARTY_DIR}/snapdragon-gsr/sgsr2_yasmin.frag")
 foreach(shader_name IN ITEMS sharpen bloom blur crt scanlines vignette chroma grain grade filmic
                               levels split deband denoise cartoon cel lens pixelate mono)
 	kyty_post_process_shader(pp_fx_${shader_name} "${gpu_tiler_shader_dir}/pp_fx_${shader_name}.frag")

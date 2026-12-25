@@ -48,6 +48,7 @@ struct DrawEmitInfo;
 struct DrawIndexBufferSource;
 struct DrawRenderState;
 class IndirectDrawFixup;
+class TemporalUpscaler;
 struct IndirectDrawSources;
 struct MeshDispatchSource;
 class RenderContext;
@@ -640,6 +641,9 @@ private:
 	// --render-scale: the attachments acquired for the current draw are at the scaled size
 	// (AcquireRenderTargets); pixel shaders then unscale gl_FragCoord. Reset with the bindings.
 	bool                                  m_pass_scaled = false;
+	float                                 m_pass_scale  = 1.0f;
+	// KYTY_UPSCALER=gsr2, null in titles it does not support.
+	std::unique_ptr<TemporalUpscaler>     m_temporal_upscaler;
 	// --gpu-indirect argument fix-up pass, created on the first GPU indirect draw.
 	std::unique_ptr<IndirectDrawFixup>    m_indirect_fixup;
 

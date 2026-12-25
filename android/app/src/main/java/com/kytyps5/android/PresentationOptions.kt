@@ -12,7 +12,8 @@ object PresentationOptions {
     }
     val entries = listOf(
         Entry("upscaler", "Upscaling", "Filtro de ampliação da imagem. Não altera a resolução interna.", Group.GRAPHICS, "bilinear",
-            listOf("bilinear" to "Bilinear", "fsr1" to "FSR 1", "gsr" to "Snapdragon GSR", "nearest" to "Nearest")),
+            listOf("bilinear" to "Bilinear", "fsr1" to "FSR 1", "gsr" to "Snapdragon GSR",
+                "gsr2" to "Snapdragon GSR 2", "nearest" to "Nearest")),
         Entry("sharpen", "Nitidez RCAS", "Realce de detalhes após a ampliação.", Group.POST, "0",
             listOf("0" to "Desligada", "0.25" to "25%", "0.5" to "50%", "0.75" to "75%", "1" to "100%")),
         Entry("aa", "Antialiasing", "Suaviza contornos; pode consumir GPU adicional.", Group.POST, "off",

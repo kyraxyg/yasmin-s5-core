@@ -15,6 +15,7 @@
 #include "graphics/host_gpu/renderer/image/astroImageSync.h"
 #include "graphics/host_gpu/renderer/image/imageView.h"
 #include "graphics/host_gpu/renderer/image/renderScale.h"
+#include "graphics/host_gpu/renderer/temporalUpscaler.h"
 #include "graphics/host_gpu/renderer/image/tiler.h"
 #include "graphics/host_gpu/renderer/image/ubwcProbe.h"
 #include "graphics/host_gpu/renderer/renderTarget.h"
@@ -1110,7 +1111,10 @@ Image::Image(GraphicContext& graphics, CommandScheduler& scheduler, const ImageI
 	                            info.type == Prospero::ImageType::kColor2D &&
 	                            info.extent.depth == 1 && info.samples == 1 &&
 	                            info.resources.levels == 1 && !info.IsBlock();
-	scalable = RenderScale::Active(scale) && (regular_geometry || depth_geometry) &&
+	// The game's upscaled image stays at guest size for the temporal upscaler to fill.
+	const bool upscaled = TemporalUpscaler::Enabled() && !info.IsDepth() &&
+	                      TemporalUpscale::KeepsGuestSize({info.extent.width, info.extent.height});
+	scalable = RenderScale::Active(scale) && (regular_geometry || depth_geometry) && !upscaled &&
 	           ScaleBlitSupported(graphics, info.pixel_format, scale_filter) &&
 	           (!info.IsDepth() ||
 	            (Config::GetRenderScaleFlags() & Config::RENDER_SCALE_FLAG_NO_DEPTH) == 0);
@@ -1230,6 +1234,9 @@ void Image::SetScaled(bool want_scaled, bool preserve) {
 	KYTY_PROFILER_FUNCTION();
 	const auto extent =
 	    want_scaled ? RenderScale::ScaleExtent(info.extent, render_scale_factor) : info.extent;
+	if (m_alternate_backing.image != nullptr && m_alternate_backing.extent != extent) {
+		(void)ReleaseInactiveBacking(); // left by ChangeScale
+	}
 	if (m_alternate_backing.image == nullptr && !CreateBacking(extent, m_alternate_backing)) {
 		EXIT("render scale: failed to allocate a %ux%u backing for image 0x%016" PRIx64 "\n",
 		     extent.width, extent.height, info.data.address);
@@ -1320,6 +1327,25 @@ void Image::SetScaled(bool want_scaled, bool preserve) {
 	SwapBackings();
 	scaled               = want_scaled;
 	last_scale_swap_tick = g_scale_clock.load(std::memory_order_relaxed);
+}
+
+void Image::ChangeScale(float factor) {
+	if (!scalable || factor == render_scale_factor) {
+		return;
+	}
+	if (scaled) {
+		const auto extent = RenderScale::ScaleExtent(info.extent, factor);
+		if (m_alternate_backing.image != nullptr && m_alternate_backing.extent != extent) {
+			(void)ReleaseInactiveBacking();
+		}
+		if (m_alternate_backing.image == nullptr && !CreateBacking(extent, m_alternate_backing)) {
+			return; // out of memory: the image keeps its scale
+		}
+		m_scheduler.EndRendering(PassEnd::ImageCopy);
+		SwapBackings();
+		last_scale_swap_tick = g_scale_clock.load(std::memory_order_relaxed);
+	}
+	render_scale_factor = factor;
 }
 
 vk::Extent3D Image::HostExtent() const {
