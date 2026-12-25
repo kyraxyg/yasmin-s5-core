@@ -1317,3 +1317,16 @@ Delivery: Actions run 51830822177, revision 8e6065b1b391bd69bd35d12bb8f0eb690725
 versionCode 107, APK SHA-256 a10603a9e72bffe87d1bc8f5027b7df2c3daf03c09142f48d1d8151c8d8d6598. Signature (same
 certificate as versionCode 106), package audit, the revision and both fonts inside `libmain.so` verified. Awaiting a
 device run: the upscaler's picture and cost and the Turkish letters are unconfirmed.
+
+## YasminS5: acquisition for temporal upscalers in Astro Bot (2026-12-25)
+
+No Demon's Souls branch was cut: this build only adds an opt-in recording and touches no V4 contract.
+Question: which passes of PPSA21567 hold colour, depth, motion vectors and camera jitter, and where can the game's own
+temporal pass be replaced? GSR 2, FSR 3 and FSR 4.1 (GPU or Hexagon NPU) all need the same inputs.
+- Existing tools could not answer it: `KYTY_RT_TRACE` lists images but neither constants, render targets nor code, and the
+  IR dump goes to a silent log. `KYTY_UPSCALE_PROBE=1` writes all of them to `_upscale_probe.txt`, inside the debug report.
+- Two outcomes: the inputs are identified, then GSR 2 is hooked in at that pass; or the game has no usable motion
+  vectors, then no temporal upscaler is possible and the work stops there.
+- The same run asks the vendor's FastRPC library for the Hexagon version and unsigned module support (NPU access).
+Sources: GSR 2 from Qualcomm's repository (BSD-3-Clause). Winlator-NeuralScale is GPL-3.0 and this project is
+GPL-2.0-only, so its code is not copied; its documentation is a reference for measurements and pitfalls.

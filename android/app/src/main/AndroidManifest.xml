@@ -29,6 +29,10 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.YasminS5">
+        <!-- Hexagon NPU driver interface; phones without it still install the app. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
 
         <activity
             android:name="com.kytyps5.android.MainActivity"

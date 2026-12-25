@@ -1,4 +1,5 @@
 #include "graphics/host_gpu/renderer/gpuTimer.h"
+#include "graphics/host_gpu/renderer/upscaleProbe.h"
 #include "graphics/host_gpu/renderer/ufcPerf.h"
 #include <map>
 #include <set>
@@ -7388,6 +7389,7 @@ void RenderExecutor::DispatchDirect(uint64_t submit_id, CommandBuffer& buffer,
     }
 	const uint64_t ds_preparation_tick = m_context.GetCommandScheduler().CurrentTick();
 	PrepareBindings(input_info.stage, bindings);
+	UpscaleProbe::OnDispatch(bindings, thread_group_x, thread_group_y, thread_group_z);
     // Register the actual source and parameter spans before FindBuffers
     // records the native uploads. The existing exact ISA predicate is required.
     if(exact_small_producer && !use_thread_dimensions && thread_group_y==1 && thread_group_z==1) {
@@ -8103,6 +8105,7 @@ void RenderExecutor::DispatchIndirect(uint64_t submit_id, CommandBuffer& buffer,
     }
 	const uint64_t ds_preparation_tick = m_context.GetCommandScheduler().CurrentTick();
 	PrepareBindings(input_info.stage, bindings);
+	UpscaleProbe::OnDispatch(bindings, 0, 0, 0); // group counts are in GPU memory
 	PreparedBindings* descriptor_stage = &bindings;
 	if (input_info.stage.program->info.uses_dma)
 		PrefaultDmaPointers(m_context.GetBufferCache(), input_info.stage);

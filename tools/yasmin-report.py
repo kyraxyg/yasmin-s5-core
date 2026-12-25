@@ -108,7 +108,7 @@ class Report:
         return [(f, regions) for f, _, regions in out if f]
 
     def failure(self):
-        keep = re.compile(r"GPU fatal:|\[gpu-fault\]|\[gpu-hang\]|Title workarounds:|Present fx:|Out of GPU memory")
+        keep = re.compile(r"GPU fatal:|\[gpu-fault\]|\[gpu-hang\]|Title workarounds:|Present fx:|\[upscale-probe\]|Out of GPU memory")
         seen, lines = set(), []
         for line in self.log:
             if match := keep.search(line):

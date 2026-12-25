@@ -14,6 +14,7 @@
 #include "graphics/host_gpu/renderer/demonsDepthFullCoveragePolicy.h"
 #include "graphics/host_gpu/renderer/rpStats.h"
 #include "graphics/host_gpu/renderer/ufcPerf.h"
+#include "graphics/host_gpu/renderer/upscaleProbe.h"
 #include "graphics/guest_gpu/command_processor/demons038Policy.h"
 #include "graphics/host_gpu/renderer/astroIndirectFallback.h"
 
@@ -3261,6 +3262,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	}
 	const auto stages = std::span {descriptor_stages.data(), stage_count};
 	PrepareGraphicsBindings(stages, std::span {state.color_info, state.color_count});
+	UpscaleProbe::OnDraw(stages, std::span {state.color_info, state.color_count}, state.depth_info, draw.index_count);
 	PreparedVertexBuffers vertex_bindings;
 	PreparedIndexBuffer   index_binding;
 	if (!mesh_active) {
@@ -3729,6 +3731,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 	}
 	const auto stages = std::span {descriptor_stages.data(), stage_count};
 	PrepareGraphicsBindings(stages, std::span {state.color_info, state.color_count});
+	UpscaleProbe::OnDraw(stages, std::span {state.color_info, state.color_count}, state.depth_info, draw.index_count);
 	PreparedVertexBuffers vertex_bindings;
 	PreparedIndexBuffer   index_binding;
 	if (!mesh_active) {

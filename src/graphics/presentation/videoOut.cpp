@@ -1,4 +1,5 @@
 #include "graphics/host_gpu/renderer/ufcPerf.h"
+#include "graphics/host_gpu/renderer/upscaleProbe.h"
 #include "graphics/presentation/videoOut.h"
 #include "graphics/presentation/videoOutResolutionPolicy.h"
 
@@ -1353,6 +1354,7 @@ bool FlipQueue::Flip(uint32_t micros) {
 	if (due) {
 		const uint64_t present_begin = LibKernel::KernelGetProcessTimeCounter();
 		m_presenter.Present(std::span(layers.data(), count));
+		Graphics::UpscaleProbe::OnFlip();
 #if defined(KYTY_BACHATA)
 		// Blank and repeated pictures are not frames of the game: the app would start its stall
 		// timer before the game has shown anything.

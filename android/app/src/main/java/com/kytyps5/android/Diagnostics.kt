@@ -112,7 +112,8 @@ object Diagnostics {
             // Performance log and debug-session record of the current launch (debug levels only).
             val debugFolder = DebugSession.folder(context)
             for (file in listOf(File(context.filesDir, "_perf_log.txt"), File(context.filesDir, "_perf_frames.txt"),
-                File(context.filesDir, "_perf_profile.txt"), File(debugFolder, "session.txt"),
+                File(context.filesDir, "_perf_profile.txt"),
+                File(context.filesDir, "_upscale_probe.txt"), File(debugFolder, "session.txt"),
                 File(debugFolder, "timeline.csv"), File(debugFolder, "live.log"), File(debugFolder, "live.log.1")) +
                 DebugSession.marks(context)) {
                 if (!file.isFile || file.length() == 0L || launchTime <= 0 || file.lastModified() < launchTime) continue

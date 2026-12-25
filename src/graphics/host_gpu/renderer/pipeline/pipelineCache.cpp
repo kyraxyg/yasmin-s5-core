@@ -1,5 +1,6 @@
 #include "common/PerformanceAdmission.h"
 #include "graphics/shader/meshBoundsCheck.h"
+#include "graphics/host_gpu/renderer/upscaleProbe.h"
 #include "graphics/host_gpu/renderer/gpuPipeline.h"
 #include "graphics/host_gpu/renderer/demonsMixedPixelPolicy.h"
 #include "graphics/host_gpu/renderer/ExactSmallProducerRead.h"
@@ -1467,6 +1468,7 @@ struct PipelineCache::ProgramCache {
 			stage = ShaderType::Compute;
 		}
 
+		UpscaleProbe::RememberCode(params.hash, params.code);
 		const auto user_data = std::span(params.user_data).first(params.user_data_count);
 		if (auto* sink = WalkFan::WalkSinkSlot(); sink != nullptr) {
 			SubmitWalk(*sink, stage, params, input_info);

@@ -673,6 +673,7 @@ jobs:
             title_workaround_policy_test
             system_font_test
             post_source_policy_test
+            upscale_probe_policy_test
             p8_raw_store_test
             demons_stencil_alias_test
             saros_host_bank_placement_test
