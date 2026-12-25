@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"The GPU driver reset the device (VK_ERROR_DEVICE_LOST), usually after a GPU hang or fault. The game cannot continue; restart it. If it recurs at the same place, try another GPU driver."</string>
     <string name="ui_381" formatted="false">"Out of GPU memory"</string>
     <string name="ui_382" formatted="false">"To find the cause: Settings → Debug → GPU crash, then start the game again."</string>
+    <string name="ui_383" formatted="false">"Few games use this value: the picture always fills your screen. Sharpness comes from the internal resolution below."</string>
 </resources>

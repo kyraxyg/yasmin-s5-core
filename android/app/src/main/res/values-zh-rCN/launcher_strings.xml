@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"GPU 驱动重置了设备（VK_ERROR_DEVICE_LOST），通常是因为 GPU 挂起或出错。游戏无法继续，请重新启动。如果总在同一处发生，请尝试其他 GPU 驱动。"</string>
     <string name="ui_381" formatted="false">"GPU 内存不足"</string>
     <string name="ui_382" formatted="false">"要查找原因：设置 → 调试 → GPU 崩溃，然后重新启动游戏。"</string>
+    <string name="ui_383" formatted="false">"只有少数游戏使用此值；画面始终铺满屏幕。清晰度取决于下方的内部分辨率。"</string>
 </resources>

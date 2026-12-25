@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"Le pilote a réinitialisé le GPU (VK_ERROR_DEVICE_LOST), en général après un blocage ou une erreur. Le jeu ne peut pas continuer ; relancez-le. Si cela se reproduit au même endroit, essayez un autre pilote GPU."</string>
     <string name="ui_381" formatted="false">"Mémoire GPU insuffisante"</string>
     <string name="ui_382" formatted="false">"Pour trouver la cause : Paramètres → Débogage → Plantage du GPU, puis relancez le jeu."</string>
+    <string name="ui_383" formatted="false">"Peu de jeux utilisent cette valeur ; l'image remplit toujours l'écran. La netteté dépend de la résolution interne ci-dessous."</string>
 </resources>

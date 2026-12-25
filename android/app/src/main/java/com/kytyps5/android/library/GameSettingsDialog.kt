@@ -125,7 +125,8 @@ class GameSettingsDialog(
         if(isDs) ui.add(graphics,row("Resolução interna do jogo",dsResolution))
         else if(nativeResolution) ui.add(graphics,ui.dim(activity.tr("Resolução interna gerenciada pelo próprio jogo.")))
         else {
-            ui.add(graphics,row("Resolução de saída",resolution))
+            ui.add(graphics,row("Resolução de saída",resolution,
+                activity.tr("Few games use this value: the picture always fills your screen. Sharpness comes from the internal resolution below.")))
             ui.add(graphics,row("Resolução interna (Vulkan)",renderScale,
                 activity.tr("Referência: 1080p nativo. Outros alvos são escalados proporcionalmente; a saída não muda.")))
         }

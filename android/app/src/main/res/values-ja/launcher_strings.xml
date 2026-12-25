@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"GPUドライバーがデバイスをリセットしました（VK_ERROR_DEVICE_LOST）。多くはGPUの停止やエラーが原因です。ゲームを続行できないため、再起動してください。同じ場所で繰り返す場合は、別のGPUドライバーを試してください。"</string>
     <string name="ui_381" formatted="false">"GPUメモリ不足"</string>
     <string name="ui_382" formatted="false">"原因を調べるには、設定 → デバッグ → GPUクラッシュを選び、ゲームをもう一度起動してください。"</string>
+    <string name="ui_383" formatted="false">"この値を使うゲームはわずかです。映像は常に画面全体に表示されます。鮮明さは下の内部解像度で決まります。"</string>
 </resources>

@@ -443,6 +443,7 @@ object LauncherText {
         "The GPU driver reset the device (VK_ERROR_DEVICE_LOST), usually after a GPU hang or fault. The game cannot continue; restart it. If it recurs at the same place, try another GPU driver." to R.string.ui_380,
         "Out of GPU memory" to R.string.ui_381,
         "To find the cause: Settings → Debug → GPU crash, then start the game again." to R.string.ui_382,
+        "Few games use this value: the picture always fills your screen. Sharpness comes from the internal resolution below." to R.string.ui_383,
     )
     fun get(context: Context, source: String, vararg args: Any?): String {
         val id = ids[source]

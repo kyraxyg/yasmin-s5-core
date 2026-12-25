@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"O driver reiniciou a GPU (VK_ERROR_DEVICE_LOST), geralmente após um travamento ou erro. O jogo não pode continuar; reinicie-o. Se repetir no mesmo ponto, tente outro driver de GPU."</string>
     <string name="ui_381" formatted="false">"Memória da GPU esgotada"</string>
     <string name="ui_382" formatted="false">"Para achar a causa: Configurações → Depuração → Falha da GPU e inicie o jogo de novo."</string>
+    <string name="ui_383" formatted="false">"Poucos jogos usam este valor; a imagem sempre preenche a tela. A nitidez vem da resolução interna abaixo."</string>
 </resources>

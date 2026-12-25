@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"El controlador reinició la GPU (VK_ERROR_DEVICE_LOST), normalmente tras un bloqueo o fallo. El juego no puede continuar; reinícialo. Si se repite en el mismo punto, prueba otro controlador de GPU."</string>
     <string name="ui_381" formatted="false">"Sin memoria de GPU"</string>
     <string name="ui_382" formatted="false">"Para encontrar la causa: Ajustes → Depuración → Fallo de la GPU, y vuelve a iniciar el juego."</string>
+    <string name="ui_383" formatted="false">"Pocos juegos usan este valor; la imagen siempre llena la pantalla. La nitidez depende de la resolución interna de abajo."</string>
 </resources>

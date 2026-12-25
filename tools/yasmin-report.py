@@ -79,7 +79,10 @@ class Report:
                         out[key].append(float(match[1]))
             elif match := re.search(r"\[perf-probe\] t=\S+ gpu_ms=([\d.]+)", line):
                 out["probe"].append(float(match[1]))
-        return {k: median(v) for k, v in out.items()}
+        medians = {k: median(v) for k, v in out.items()}
+        if out["probe"]:
+            medians["probe_end"] = median(out["probe"][len(out["probe"]) * 3 // 4:])
+        return medians
 
     def threads(self):
         total, seconds = collections.Counter(), 0
@@ -90,17 +93,22 @@ class Report:
                     total[name] += int(share)
         return [(n, v / seconds) for n, v in total.most_common(6)] if seconds else []
 
-    def regions(self):
-        total, windows = collections.Counter(), 0
+    def windows(self):
+        """GPU regions of each reporting window with the FPS at that time; every GPU queue has its own line."""
+        out, fps = [], None
         for line in self.perf:
-            if re.search(r"\[perf-gpu\d+\] busy=", line):
-                windows += 1
+            if match := re.search(r"\[perf\] flips/s=([\d.]+)", line):
+                fps = float(match[1])
+            elif match := re.search(r"\[perf-gpu(\d+)\] busy=", line):
+                if not out or match[1] in out[-1][1]:
+                    out.append((fps, set(), collections.Counter()))
+                out[-1][1].add(match[1])
                 for name, ms, _ in REGION.findall(line):
-                    total[name] += float(ms)
-        return [(n, v / windows) for n, v in total.most_common(12)] if windows else []
+                    out[-1][2][name] += float(ms)
+        return [(f, regions) for f, _, regions in out if f]
 
     def failure(self):
-        keep = re.compile(r"GPU fatal:|\[gpu-fault\]|\[gpu-hang\]|Title workarounds:|Out of GPU memory")
+        keep = re.compile(r"GPU fatal:|\[gpu-fault\]|\[gpu-hang\]|Title workarounds:|Present fx:|Out of GPU memory")
         seen, lines = set(), []
         for line in self.log:
             if match := keep.search(line):
@@ -141,7 +149,7 @@ def describe(report):
         temps, free = ([v for v in report.column(c) if v is not None] for c in ("battery_c", "ram_free_mb"))
         status = [int(v) for v in report.column("thermal_status") if v is not None]
         if temps:
-            print(f"  battery {temps[0]:.1f} -> {max(temps):.1f} C, highest thermal status {max(status, default=0)} (2 or more: the phone slows down)")
+            print(f"  battery {temps[0]:.1f} -> {max(temps):.1f} C, highest thermal status {max(status, default=0)}")
         if free:
             print(f"  least free RAM {min(free):.0f} MB")
         half = len(fps) // 2
@@ -157,19 +165,23 @@ def describe(report):
         print(f"\nFrame: {show(frame.get('p50'))} ms median, {show(frame.get('p95'))} ms p95, GPU {show(frame.get('gpu_ms'))} ms, "
               f"process CPU {show(frame.get('cpu'), 0)}% (100 = one core)")
         print(f"  per frame: draws {show(frame.get('draws'), 0)}, dispatches {show(frame.get('dispatches'), 0)}, passes {show(frame.get('passes'), 0)}; "
-              f"GPU clock probe {show(frame.get('probe'), 2)} ms (higher = lower clock)")
+              f"GPU clock probe {show(frame.get('probe'), 2)} ms, {show(frame.get('probe_end'), 2)} in the last quarter (higher: the GPU clock dropped)")
         print(" ", verdict(frame))
         for name, share in report.threads():
             print(f"  thread {name}: {share:.0f}% of a core")
-    regions = report.regions()
-    if regions:
-        print("\nCostliest GPU regions (ms per second of play):")
-        for name, ms in regions:
-            print(f"  {ms:7.1f}  {name}")
+    windows = sorted(report.windows(), key=lambda w: w[0])
+    slow = windows[:max(1, len(windows) // 5)]
+    for title, part in (("the whole run", windows), ("the slowest fifth", slow)):
+        if part:
+            total = sum((regions for _, regions in part), collections.Counter())
+            frames = sum(f for f, _ in part)
+            print(f"\nCostliest GPU regions, {title} ({frames / len(part):.1f} FPS), ms per frame:")
+            for name, ms in total.most_common(12):
+                print(f"  {ms / frames:7.2f}  {name}")
 
     failure = report.failure()
     if failure:
-        print("\nGPU failure and workarounds:")
+        print("\nImage options, workarounds and GPU failures:")
         stopped = [l for l in failure if ">>#" in l]
         for line in failure[:80]:
             print(" ", line)

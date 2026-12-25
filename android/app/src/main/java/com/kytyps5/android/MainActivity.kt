@@ -357,7 +357,8 @@ class MainActivity : Activity() {
             gapDp = 12)
         val video = ui.column(
             ui.panel(tr("Resolução de saída"),
-                ui.segments(Resolution.entries.map { it to tr(it.label) }, settings.resolution) { settings.resolution = it }),
+                ui.segments(Resolution.entries.map { it to tr(it.label) }, settings.resolution) { settings.resolution = it },
+                ui.dim(tr("Few games use this value: the picture always fills your screen. Sharpness comes from the internal resolution below."))),
             ui.panel(tr("Resolução interna (Vulkan)"),
                 ui.segments(RenderScale.entries.map { it to tr(it.label) }, settings.renderScale) { settings.renderScale = it },
                 ui.dim(tr("Referência: 1080p nativo. Em jogos com outra resolução interna, os valores são proporcionais. A saída não muda."))),

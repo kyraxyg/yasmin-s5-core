@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"GPU sürücüsü aygıtı sıfırladı (VK_ERROR_DEVICE_LOST). Bu genellikle GPU takıldığında veya hata verdiğinde olur. Oyun devam edemez; yeniden başlatın. Aynı yerde tekrarlanırsa başka bir GPU sürücüsü deneyin."</string>
     <string name="ui_381" formatted="false">"GPU belleği yetersiz"</string>
     <string name="ui_382" formatted="false">"Nedenini bulmak için: Ayarlar → Hata ayıklama → GPU çökmesi seçeneğini açıp oyunu yeniden başlatın."</string>
+    <string name="ui_383" formatted="false">"Bu değeri az sayıda oyun kullanır; görüntü her zaman ekranı doldurur. Netliği aşağıdaki iç çözünürlük belirler."</string>
 </resources>

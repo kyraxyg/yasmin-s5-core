@@ -1296,3 +1296,19 @@ Delivery: Actions run 51823708993, revision a08d740c37025e7bb918fdabb77b8b31d45a
 versionCode 106, APK SHA-256 f3d098912d27594195430ff3c3d9467faf8fd9f1e63455a69f86e227d367b505. Signature (same
 certificate as versionCode 105), package audit and the revision inside `libmain.so` verified. Awaiting a device run:
 the language, the Astro Bot cinematic and a performance report are all unconfirmed.
+
+## YasminS5: Astro Bot upscaler, Turkish letters and the first shared performance reports (2026-12-25)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: two device sessions of PPSA21567 (core a08d740, Turnip, Adreno 830) with the performance debug level.
+- Confirmed on the device: the console language reaches the game (it read 19) and the crash-landing cinematic was
+  passed with `skip=2b3be82b`, without a device loss in either session.
+- Defect: the image quality passes accepted only 8-bit frames. Astro Bot flips A2R10G10B10, so the selected GSR never ran.
+  `IsPostProcessSource()` now decides; the log names the sizes and format, or the format that was skipped.
+  Flip size is 1280x720 at scale 1/3 and 1920x1080 at 1/2 (video-out memory 7 and 16 MiB for two images); on a 1080p
+  screen an upscaler of the presented frame therefore has work only below 1/2.
+- Defect: the system font was looked up in the source tree, so the app used a DOS font, where C with cedilla (0xC7) is a
+  box-drawing line. Roboto is embedded now; `system_font_test` checks the glyphs.
+- Measured, not fixed: the cockpit cinematic (about 4 FPS) spends its frame in G-buffer passes with 4 to 13 million
+  indices each at 960x540, so resolution barely matters there. The desert (about 17 FPS) spends about 13 ms per frame in
+  one indirect dispatch, 0x1d0ae5de39a092b6. The GPU clock probe was equal in all parts: no throttling was seen.

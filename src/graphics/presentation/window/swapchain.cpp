@@ -6,6 +6,7 @@
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/presentation/presentFxConfig.h"
 #include "graphics/presentation/postProcess.h"
+#include "graphics/presentation/postSourcePolicy.h"
 #include "common/assert.h"
 #include "common/common.h"
 #include "common/emulatorConfig.h"
@@ -402,7 +403,11 @@ struct Presenter::Impl {
 			return nullptr;
 		}
 		const auto format = frame->image.format;
-		if (format != vk::Format::eR8G8B8A8Unorm && format != vk::Format::eB8G8R8A8Unorm) {
+		if (!IsPostProcessSource(static_cast<VkFormat>(format))) {
+			if (std::exchange(post_skipped, format) != format) {
+				Log::PrintfAlways("Present fx: skipped, no support for frames in %s\n",
+				                  vk::to_string(format).c_str());
+			}
 			return nullptr;
 		}
 		if (post == nullptr) {
@@ -531,6 +536,8 @@ struct Presenter::Impl {
 	std::atomic<uint64_t> presented_overlay_revision {0};
 	PresentFxSettings               fx;
 	std::unique_ptr<PostProcessor>  post;
+	std::array<uint32_t, 4>         post_sizes {};                       // last logged
+	vk::Format                      post_skipped = vk::Format::eUndefined; // last logged
 	bool                            post_unsupported = false;
 	uint64_t                        guest_serial     = 0; // changes with every submitted frame
 	// CapyPS5 Framegen. The generator exists only while the knob is on.
@@ -1566,6 +1573,15 @@ void Presenter::Impl::Present(const FrameGenPacer::Step* step) {
 		if (processor != nullptr) {
 			post_source = &main_frame_ptr->image;
 			if (fx.QualityActive()) {
+				const auto& input = post_source->extent;
+				const std::array sizes {input.width, input.height, swapchain.Extent().width,
+				                        swapchain.Extent().height};
+				if (std::exchange(post_sizes, sizes) != sizes) {
+					// Equal sizes leave the upscaler nothing to do: only sharpening and AA run.
+					Log::PrintfAlways("Present fx: %s: %ux%u %s -> %ux%u\n",
+					                  DescribePresentFx(fx).c_str(), sizes[0], sizes[1],
+					                  vk::to_string(post_source->format).c_str(), sizes[2], sizes[3]);
+				}
 				post_source = &processor->Enhance(command.Handle(), *post_source,
 				                                  swapchain.Extent(), guest_serial);
 				enhanced    = post_source;

@@ -382,4 +382,5 @@
     <string name="ui_380" formatted="false">"Der GPU-Treiber hat das Gerät zurückgesetzt (VK_ERROR_DEVICE_LOST), meist nach einem Hänger oder Fehler der GPU. Das Spiel kann nicht weiterlaufen; starte es neu. Passiert es an derselben Stelle wieder, probiere einen anderen GPU-Treiber."</string>
     <string name="ui_381" formatted="false">"GPU-Speicher voll"</string>
     <string name="ui_382" formatted="false">"Um die Ursache zu finden: Einstellungen → Debug → GPU-Absturz, dann das Spiel erneut starten."</string>
+    <string name="ui_383" formatted="false">"Nur wenige Spiele nutzen diesen Wert; das Bild füllt immer den Bildschirm. Die Schärfe bestimmt die interne Auflösung darunter."</string>
 </resources>

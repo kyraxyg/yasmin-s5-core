@@ -4,6 +4,7 @@
 #include "common/logging/log.h"
 #include "libs/errno.h"
 #include "libs/libs.h"
+#include "libs/systemFont.h"
 #include "loader/symbolDatabase.h"
 
 #include <algorithm>
@@ -796,6 +797,11 @@ static void init_font_face(FontState* font) {
 	font->has_ttf  = false;
 
 	if (init_stb_font(font, static_cast<const uint8_t*>(font->data), font->size)) {
+		return;
+	}
+
+	const auto embedded = EmbeddedSystemFont(font_is_bold(font));
+	if (init_stb_font(font, embedded.data(), static_cast<uint32_t>(embedded.size()))) {
 		return;
 	}
 

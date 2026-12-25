@@ -33,7 +33,8 @@ def perf(fps, gpu_ms, wall):
             f"frame_ms p50=100.0 p95=120.0 max=130.0 shaders=0 (0.0ms) pipelines=2 (1.0ms) | busiest: 12/GpuThread=90% 13/Main=40%\n"
             f"[perf-wait] per frame: gpu_busy={gpu_ms}ms ({wall}% of wall, 3 cmdbufs) submits=2 passes=30 draws=400 dispatches=50 mesh=1\n"
             f"[perf-probe] t=1.0 gpu_ms=4.550\n"
-            f"[perf-gpu0] busy=900.0ms/s (stride=1) top regions (ms/s, count/s): [cs 0xaaaa]=300.0(10) [pass 1280x720 c1d 0xbbbb]=100.0(5)\n")
+            f"[perf-gpu0] busy=900.0ms/s (stride=1) top regions (ms/s, count/s): [cs 0xaaaa]=300.0(10) [pass 1280x720 c1d 0xbbbb]=100.0(5)\n"
+            f"[perf-gpu1] busy=1.0ms/s (stride=1) top regions (ms/s, count/s): [cs 0xcccc]=8.0(1)\n")
 
 
 class YasminReportTest(unittest.TestCase):
@@ -61,7 +62,7 @@ class YasminReportTest(unittest.TestCase):
     def test_finds_the_bottleneck_and_the_stopped_region(self):
         out = self.run_tool(self.full("a.zip", 8.0, 110.0, 95)).stdout
         for text in ("GPU-bound", "FPS average 8.0", "mark-1: second 15, FPS around it 8.0", "astro_r720.json",
-                     "read by the game: 19", "300.0  cs 0xaaaa", "thread GpuThread: 90%", "test settings: skip=1",
+                     "read by the game: 19", "37.50  cs 0xaaaa", "thread GpuThread: 90%", "test settings: skip=1",
                      "first unfinished GPU region: >>#5 mesh-cs 0x2b3be82bdeadbeef"):
             self.assertIn(text, out)
         self.assertEqual(out.count("GPU fatal:"), 1)

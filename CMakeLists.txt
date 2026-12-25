@@ -222,6 +222,12 @@ config_compiler_and_linker()
 add_subdirectory("${KYTY_THIRD_PARTY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/3rdparty")
 add_subdirectory("${KYTY_SOURCE_DIR}/common" "${CMAKE_CURRENT_BINARY_DIR}/common")
 
+# The system font is embedded with .incbin, which needs a path the compiler can open.
+set_source_files_properties("${KYTY_SOURCE_DIR}/libs/libFont.cpp" PROPERTIES
+	COMPILE_DEFINITIONS "KYTY_FONT_DIR=\"${KYTY_SOURCE_DIR}/libs/fonts\""
+	OBJECT_DEPENDS "${KYTY_SOURCE_DIR}/libs/fonts/Roboto-Regular.ttf;${KYTY_SOURCE_DIR}/libs/fonts/Roboto-Bold.ttf"
+)
+
 file(GLOB kyty_emulator_src CONFIGURE_DEPENDS
 	"${KYTY_SOURCE_DIR}/libs/*.cpp"
 	"${KYTY_SOURCE_DIR}/libs/*.h"
