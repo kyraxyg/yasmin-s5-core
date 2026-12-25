@@ -1351,3 +1351,9 @@ Input: the capture of versionCode 108 (8 shots, no pass over the limit, 180 shad
   against a reference with 16 samples per pixel: still 22.4 dB (bilinear 18.9), panning 21.7 and 23.9 dB (18.9 and 18.5).
   A reversed jitter or motion sign loses the gain (19.6 and 16.0 dB); without jitter there is none (19.7 against 19.8).
 - The same report confirmed the Turkish letters and that the app can open the Hexagon v79 NPU (unsigned modules allowed).
+
+Delivery: Actions run 51839117564, revision c46b5336dd7a9ca95f51068aeae8dd81998f3807, artifact 17868884917,
+versionCode 110 (109 was a cancelled run), APK SHA-256
+2b387531d1e5c06b2a04eb3ecb4280467c380bcff7b86bd8494cc870b7724734. Signature (same certificate as versionCode 108),
+package audit, revision and GSR 2 inside `libmain.so` verified. Awaiting a device run: picture, stability and GPU cost of
+GSR 2 in the game are unconfirmed.
