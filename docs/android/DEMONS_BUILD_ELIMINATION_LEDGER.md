@@ -1291,3 +1291,8 @@ Input: a device photo of Astro Bot with `vkWaitSemaphores failed: ErrorDeviceLos
 - Defect: the `[gpu-hang]`, `[gpu-fault]` and `[hle-trace]` lines went to a log that is silent on Android, and
   breadcrumbs were requested without `--perf-stats`, which they need. The next capture can name the stopped region.
 - Defect: the launcher never passed `--console-language`, so every game started in English.
+
+Delivery: Actions run 51823708993, revision a08d740c37025e7bb918fdabb77b8b31d45ab1e4, artifact 17863758547,
+versionCode 106, APK SHA-256 f3d098912d27594195430ff3c3d9467faf8fd9f1e63455a69f86e227d367b505. Signature (same
+certificate as versionCode 105), package audit and the revision inside `libmain.so` verified. Awaiting a device run:
+the language, the Astro Bot cinematic and a performance report are all unconfirmed.
