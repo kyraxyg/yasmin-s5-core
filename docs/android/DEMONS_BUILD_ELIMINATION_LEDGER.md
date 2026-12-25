@@ -1312,3 +1312,8 @@ Input: two device sessions of PPSA21567 (core a08d740, Turnip, Adreno 830) with 
 - Measured, not fixed: the cockpit cinematic (about 4 FPS) spends its frame in G-buffer passes with 4 to 13 million
   indices each at 960x540, so resolution barely matters there. The desert (about 17 FPS) spends about 13 ms per frame in
   one indirect dispatch, 0x1d0ae5de39a092b6. The GPU clock probe was equal in all parts: no throttling was seen.
+
+Delivery: Actions run 51830822177, revision 8e6065b1b391bd69bd35d12bb8f0eb6907252a11, artifact 17866701988,
+versionCode 107, APK SHA-256 a10603a9e72bffe87d1bc8f5027b7df2c3daf03c09142f48d1d8151c8d8d6598. Signature (same
+certificate as versionCode 106), package audit, the revision and both fonts inside `libmain.so` verified. Awaiting a
+device run: the upscaler's picture and cost and the Turkish letters are unconfirmed.
