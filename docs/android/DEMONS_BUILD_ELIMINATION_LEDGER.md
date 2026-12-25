@@ -1330,3 +1330,7 @@ temporal pass be replaced? GSR 2, FSR 3 and FSR 4.1 (GPU or Hexagon NPU) all nee
 - The same run asks the vendor's FastRPC library for the Hexagon version and unsigned module support (NPU access).
 Sources: GSR 2 from Qualcomm's repository (BSD-3-Clause). Winlator-NeuralScale is GPL-3.0 and this project is
 GPL-2.0-only, so its code is not copied; its documentation is a reference for measurements and pitfalls.
+
+Delivery: Actions run 51833712200, revision eac842950d28cf39c05165e88f607a409f8001f2, artifact 17867761887,
+versionCode 108, APK SHA-256 2668aefcb5977007284b0bb728eb509753e934320d1106397baa84cf4b251475. Signature (same
+certificate as versionCode 107), package audit, revision and the probe inside `libmain.so` verified. Awaiting the capture.
