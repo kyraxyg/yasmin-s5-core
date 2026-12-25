@@ -1274,3 +1274,8 @@ No Demon's Souls branch was cut, because no Demon's Souls capture or operation w
 the launcher's layout, colours, typefaces and texts, plus the look of the in-game menu, HUD and control editor.
 Launch arguments, per-game patches, the emulator core and the active V4 contract with its next decision are
 unchanged. The appearance was checked in rendered screens at phone and tablet sizes, not on a device.
+
+Delivery: Actions run 51545272036, revision 9ab7d4ef9d725082fbb10cb404a67638c0affd96, artifact 17751202335,
+versionCode 105, APK SHA-256 92866252b20f99ef6ef1ba38376782080959865b656600de60ebbbede7175184. Signature (v2, same
+certificate as versionCode 104) and package audit verified. No native source changed, so CI reused the verified
+core: `libmain.so` is byte-identical to versionCode 104 and still names revision 33f9192. Not run on a device yet.
