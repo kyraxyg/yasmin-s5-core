@@ -1359,7 +1359,7 @@ void WindowContext::CreateVulkan() {
 	graphic_ctx.physical_device.getMemoryProperties(&graphic_ctx.physical_device_memory_properties);
 	const auto& device_properties = graphic_ctx.GetPhysicalDeviceProperties();
 
-	LOGF("Select device: %s\n", device_properties.deviceName.data());
+	Log::PrintfAlways("Select device: %s\n", device_properties.deviceName.data());
 	VulkanDriver::LogDeviceCaps(graphic_ctx.physical_device);
 
 	const vk::PhysicalDeviceImageFormatInfo2 block_texel_view_info {

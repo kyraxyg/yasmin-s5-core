@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"デバッグ: システムコール"</string>
     <string name="ui_357" formatted="false">"デバッグ: すべて"</string>
     <string name="ui_358" formatted="false">"追加ログなし。プレイと性能測定に使用します。"</string>
-    <string name="ui_359" formatted="false">"エミュレーターのログ、メモリ情報、GPUクラッシュマーカーを保存します。負荷は小さめです。"</string>
+    <string name="ui_359" formatted="false">"エミュレーターのログ、FPSの推移、メモリレポートを保存します。負荷はわずかです。"</string>
     <string name="ui_360" formatted="false">"基本に加えてCPUとGPUの時間を記録します。重い原因を調べます。FPSが少し下がります。"</string>
     <string name="ui_361" formatted="false">"基本に加えて各システム関数の最初の呼び出しを記録します。起動しない、または停止するゲーム用。低速です。"</string>
     <string name="ui_362" formatted="false">"パフォーマンスとシステムコールの両方。最も遅く、ログも最大です。"</string>
     <string name="ui_363" formatted="false">"ゲームのシェーダーも保存 (大容量)"</string>
     <string name="ui_364" formatted="false">"今すぐレポートを保存"</string>
     <string name="ui_365">"レポートを保存しました: %1$s"</string>
+    <string name="ui_366" formatted="false">"本体の言語"</string>
+    <string name="ui_367" formatted="false">"ゲームの起動時の言語です。独自の言語設定があるゲームでは、その設定が優先されることがあります。"</string>
+    <string name="ui_368" formatted="false">"ランチャーと同じ"</string>
+    <string name="ui_369" formatted="false">"デバッグ: GPUクラッシュ"</string>
+    <string name="ui_370" formatted="false">"「GPUが停止しました」用です。GPUが止まった処理を正確に記録します。かなり遅くなるため、FPSの計測には向きません。"</string>
+    <string name="ui_371" formatted="false">"この瞬間を記録"</string>
+    <string name="ui_372" formatted="false">"記録しました。レポートにこの場面の画像が含まれます。"</string>
+    <string name="ui_373" formatted="false">"デバッグレポートができました"</string>
+    <string name="ui_374">"時間 %1$s · 平均 %2$s FPS · 最低 %3$s FPS · 最高 %4$s °C"</string>
+    <string name="ui_375" formatted="false">"GPUクラッシュが記録されました。"</string>
+    <string name="ui_376" formatted="false">"共有"</string>
+    <string name="ui_377" formatted="false">"テスト設定"</string>
+    <string name="ui_378" formatted="false">"デバッグ中に依頼されたときだけ入力します（例: skip=2b3be82b）。デバッグが有効なとき、次のゲーム起動から使われます。"</string>
+    <string name="ui_379" formatted="false">"GPUが停止しました"</string>
+    <string name="ui_380" formatted="false">"GPUドライバーがデバイスをリセットしました（VK_ERROR_DEVICE_LOST）。多くはGPUの停止やエラーが原因です。ゲームを続行できないため、再起動してください。同じ場所で繰り返す場合は、別のGPUドライバーを試してください。"</string>
+    <string name="ui_381" formatted="false">"GPUメモリ不足"</string>
+    <string name="ui_382" formatted="false">"原因を調べるには、設定 → デバッグ → GPUクラッシュを選び、ゲームをもう一度起動してください。"</string>
 </resources>

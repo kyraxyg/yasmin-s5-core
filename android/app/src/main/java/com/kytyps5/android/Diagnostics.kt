@@ -10,6 +10,7 @@ import com.kytyps5.android.debug.DebugSession
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -110,11 +111,13 @@ object Diagnostics {
             }
             // Performance log and debug-session record of the current launch (debug levels only).
             val debugFolder = DebugSession.folder(context)
-            for (file in listOf(File(context.filesDir, "_perf_log.txt"),
-                File(debugFolder, "session.txt"), File(debugFolder, "live.log"))) {
+            for (file in listOf(File(context.filesDir, "_perf_log.txt"), File(context.filesDir, "_perf_frames.txt"),
+                File(context.filesDir, "_perf_profile.txt"), File(debugFolder, "session.txt"),
+                File(debugFolder, "timeline.csv"), File(debugFolder, "live.log"), File(debugFolder, "live.log.1")) +
+                DebugSession.marks(context)) {
                 if (!file.isFile || file.length() == 0L || launchTime <= 0 || file.lastModified() < launchTime) continue
                 zip.putNextEntry(ZipEntry("debug/${file.name}"))
-                file.inputStream().use { copyAtMost(it, zip, MAX_LOG_BYTES) }
+                copyEnds(file, zip, MAX_LOG_BYTES)
                 zip.closeEntry()
                 count++
             }
@@ -662,7 +665,20 @@ object Diagnostics {
         }
     }
 
-    private fun copyAtMost(input: InputStream, output: ZipOutputStream, maxBytes: Long) {
+    /** The whole file, or its start and its larger end: a crash is always described at the end. */
+    internal fun copyEnds(file: File, output: OutputStream, maxBytes: Long) {
+        file.inputStream().use { input ->
+            val skipped = file.length() - maxBytes
+            if (skipped > 0) {
+                copyAtMost(input, output, maxBytes / 4)
+                output.write("\n[... $skipped bytes left out ...]\n".toByteArray())
+                input.channel.position(file.length() - (maxBytes - maxBytes / 4))
+            }
+            copyAtMost(input, output, maxBytes)
+        }
+    }
+
+    private fun copyAtMost(input: InputStream, output: OutputStream, maxBytes: Long) {
         val buffer = ByteArray(8192)
         var remaining = maxBytes
         while (remaining > 0) {

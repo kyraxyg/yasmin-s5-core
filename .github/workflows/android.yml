@@ -630,6 +630,7 @@ jobs:
         run: |
           python3 android/ci/test_gradle_network_retry.py
           python3 android/ci/test_yasmin_adb.py
+          python3 android/ci/test_yasmin_report.py
 
       - name: Test APK certificate parser and native checkpoint
         run: |
@@ -669,6 +670,7 @@ jobs:
           set -euo pipefail
           tests=(
             p8_paired_budget_test
+            title_workaround_policy_test
             p8_raw_store_test
             demons_stencil_alias_test
             saros_host_bank_placement_test

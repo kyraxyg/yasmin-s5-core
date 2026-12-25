@@ -1279,3 +1279,15 @@ Delivery: Actions run 51545272036, revision 9ab7d4ef9d725082fbb10cb404a67638c0af
 versionCode 105, APK SHA-256 92866252b20f99ef6ef1ba38376782080959865b656600de60ebbbede7175184. Signature (v2, same
 certificate as versionCode 104) and package audit verified. No native source changed, so CI reused the verified
 core: `libmain.so` is byte-identical to versionCode 104 and still names revision 33f9192. Not run on a device yet.
+
+## YasminS5: Astro Bot device loss, console language and shared debug reports (2026-12-25)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: a device photo of Astro Bot with `vkWaitSemaphores failed: ErrorDeviceLost` in a cinematic; no log.
+- Defect: `LiveKnobs::WorkaroundsFast()` still required `KYTY_TITLE_WORKAROUNDS=1` while the table behind it was
+  documented as on for Android, so the `skip=2b3be82b` entry for this known loss was never applied. Both readers
+  now share `TitleWorkaroundsWanted()`; `title_workaround_policy_test` covers it. Whether this photo shows the same
+  fault is not established: it needs a run on the device.
+- Defect: the `[gpu-hang]`, `[gpu-fault]` and `[hle-trace]` lines went to a log that is silent on Android, and
+  breadcrumbs were requested without `--perf-stats`, which they need. The next capture can name the stopped region.
+- Defect: the launcher never passed `--console-language`, so every game started in English.

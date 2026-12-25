@@ -1,13 +1,21 @@
 package com.kytyps5.android
 
+import android.app.AlertDialog
+import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import com.kytyps5.android.debug.DebugConfig
+import com.kytyps5.android.debug.DebugLevel
 import com.kytyps5.android.debug.DebugSession
+import com.kytyps5.android.debug.DebugTimeline
 import com.kytyps5.android.presets.GamePresets
 import com.kytyps5.android.hud.HudMode
 import com.kytyps5.android.presets.PresetLaunchArgs
@@ -51,6 +59,10 @@ class GameActivity : SDLActivity() {
 
     /** Debug level of this run (set with presetLaunch). OFF changes nothing. */
     private var debug = DebugConfig()
+
+    /** Second-by-second record of a debug session; null when debugging is off. */
+    private var timeline: DebugTimeline? = null
+    private var marks = 0
 
     /** SDL loads these in order in onCreate: shared SDL3 first, then the emulator. */
     override fun getLibraries(): Array<String> = arrayOf("SDL3", "main")
@@ -126,7 +138,7 @@ class GameActivity : SDLActivity() {
             intent?.getStringExtra(LaunchArgs.EXTRA_GAME_PATH) ?: "(unknown)",
             getArguments(),
         )
-        DebugSession.onGameStart(this, debug, getArguments())
+        timeline = DebugSession.onGameStart(this, debug, getArguments())
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         enterImmersiveMode()
@@ -141,6 +153,7 @@ class GameActivity : SDLActivity() {
             touchControls = launch.getBooleanExtra(LaunchArgs.EXTRA_TOUCH_CONTROLS, true),
             hud = launch.getBooleanExtra(LaunchArgs.EXTRA_HUD, false),
             hudMode = HudMode.fromStorage(launch.getStringExtra(LaunchArgs.EXTRA_HUD_MODE)),
+            onMark = if (timeline != null) ::markMoment else null,
         )
         addContentView(
             created.root,
@@ -149,16 +162,68 @@ class GameActivity : SDLActivity() {
         overlays = created
     }
 
+    /** Notes the moment in the log and timeline, and keeps a picture of the scene for the report. */
+    private fun markMoment() {
+        val number = ++marks
+        Log.i("YasminDebug", "MARK $number")
+        timeline?.note("mark-$number")
+        val surface = mSurface ?: return
+        if (surface.width < 2 || surface.height < 2 || !surface.holder.surface.isValid) return
+        val picture = Bitmap.createBitmap(surface.width / 2, surface.height / 2, Bitmap.Config.ARGB_8888)
+        PixelCopy.request(surface, picture, { result ->
+            if (result == PixelCopy.SUCCESS) Thread {
+                try {
+                    java.io.File(DebugSession.folder(this), "mark-$number.jpg").outputStream().use {
+                        picture.compress(Bitmap.CompressFormat.JPEG, 85, it)
+                    }
+                } catch (e: java.io.IOException) {
+                    Log.w("YasminDebug", "Mark picture not saved", e)
+                }
+            }.start() else Log.w("YasminDebug", "Mark picture failed: $result")
+        }, Handler(Looper.getMainLooper()))
+        android.widget.Toast.makeText(this, tr("Marked. The report includes a picture of this moment."),
+            android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** The emulator's one-button error message, in the launcher's language and look. */
+    override fun messageboxCreateAndShow(args: Bundle) {
+        val ids = args.getIntArray("buttonIds")
+        val message = args.getString("message").orEmpty()
+        if (ids?.size != 1) return super.messageboxCreateAndShow(args)
+        val title = args.getString("title").orEmpty()
+        // "explanation, blank line, technical detail"
+        val text = buildString {
+            append(tr(message.substringBefore("\n\n")))
+            if (title == "GPU device lost" && debug.level != DebugLevel.GPU_CRASH)
+                append("\n\n").append(tr("To find the cause: Settings → Debug → GPU crash, then start the game again."))
+            message.substringAfter("\n\n", "").takeIf { it.isNotEmpty() }?.let { append("\n\n").append(it) }
+        }
+        AlertDialog.Builder(this).setTitle(tr(title)).setMessage(text).setCancelable(false)
+            .setPositiveButton(args.getStringArray("buttonTexts")?.firstOrNull() ?: "OK") { _, _ ->
+                messageboxSelection[0] = ids[0]
+            }
+            .setOnDismissListener {
+                // SDL's thread waits on this monitor for the answer.
+                synchronized(messageboxSelection) {
+                    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+                    (messageboxSelection as Object).notify()
+                }
+            }
+            .open()
+    }
+
     override fun onResume() {
         CrashDiagnostics.phase("game-resume")
         super.onResume()
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         overlays?.onResume()
+        timeline?.start()
     }
 
     override fun onPause() {
         CrashDiagnostics.phase("game-pause")
         overlays?.onPause()
+        timeline?.stop()
         super.onPause()
     }
 
@@ -167,6 +232,7 @@ class GameActivity : SDLActivity() {
         CrashDiagnostics.title()
         super.onTitleChanged(title, color)
         overlays?.onTitle(title)
+        timeline?.onTitle(title)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

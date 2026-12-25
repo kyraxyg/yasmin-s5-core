@@ -100,7 +100,7 @@ void ReportDeviceFault(vk::Result result) {
 	const auto device = static_cast<VkDevice>(g_fault_device);
 	VkDeviceFaultCountsEXT counts {VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT};
 	auto status = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceFaultInfoEXT(device, &counts, nullptr);
-	LOGF("[gpu-fault] vkGetDeviceFaultInfoEXT counts: %s addresses=%u vendor=%u binary=%" PRIu64 "\n",
+	Log::PrintfAlways("[gpu-fault] vkGetDeviceFaultInfoEXT counts: %s addresses=%u vendor=%u binary=%" PRIu64 "\n",
 	     vk::to_string(static_cast<vk::Result>(status)).c_str(), counts.addressInfoCount,
 	     counts.vendorInfoCount, static_cast<uint64_t>(counts.vendorBinarySize));
 	if (status != VK_SUCCESS && status != VK_INCOMPLETE) {
@@ -115,12 +115,12 @@ void ReportDeviceFault(vk::Result result) {
 	info.pAddressInfos = addresses.data();
 	info.pVendorInfos  = vendors.data();
 	status = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceFaultInfoEXT(device, &counts, &info);
-	LOGF("[gpu-fault] %s: %s\n", vk::to_string(static_cast<vk::Result>(status)).c_str(),
+	Log::PrintfAlways("[gpu-fault] %s: %s\n", vk::to_string(static_cast<vk::Result>(status)).c_str(),
 	     info.description);
 	size_t stored = 0;
 	for (uint32_t i = 0; i < counts.addressInfoCount; i++) {
 		const auto& address = addresses[i];
-		LOGF("[gpu-fault] address %u: %s 0x%016" PRIx64 " precision 0x%" PRIx64 "\n", i,
+		Log::PrintfAlways("[gpu-fault] address %u: %s 0x%016" PRIx64 " precision 0x%" PRIx64 "\n", i,
 		     FaultAddressTypeName(static_cast<vk::DeviceFaultAddressTypeEXT>(address.addressType)),
 		     static_cast<uint64_t>(address.reportedAddress),
 		     static_cast<uint64_t>(address.addressPrecision));
@@ -130,7 +130,7 @@ void ReportDeviceFault(vk::Result result) {
 	}
 	g_fault_address_count.store(stored, std::memory_order_release);
 	for (uint32_t i = 0; i < counts.vendorInfoCount; i++) {
-		LOGF("[gpu-fault] vendor %u: %s code=0x%" PRIx64 " data=0x%" PRIx64 "\n", i,
+		Log::PrintfAlways("[gpu-fault] vendor %u: %s code=0x%" PRIx64 " data=0x%" PRIx64 "\n", i,
 		     vendors[i].description, static_cast<uint64_t>(vendors[i].vendorFaultCode),
 		     static_cast<uint64_t>(vendors[i].vendorFaultData));
 	}
@@ -179,9 +179,7 @@ void GpuFatal(const char* what, vk::Result result) {
 	                                  vk::to_string(result), static_cast<int>(result));
 	const auto  line    = fmt::format("GPU fatal: {}: {} failed: {} ({}), exit {}", reason.title, what,
 	                                  vk::to_string(result), static_cast<int>(result), reason.status);
-	LOGF("%s\n", line.c_str());
-	std::printf("%s\n", line.c_str());
-	std::fflush(stdout);
+	Log::PrintfAlways("%s\n", line);
 #if defined(__ANDROID__)
 	__android_log_write(ANDROID_LOG_ERROR, "YasminGpu", line.c_str());
 #endif

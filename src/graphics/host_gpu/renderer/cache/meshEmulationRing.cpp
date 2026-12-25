@@ -193,11 +193,11 @@ void MeshEmulationRing::DescribeFaultAddresses(std::span<const uint64_t> address
 	const auto describe = [&](const char* state, const Buffer& buffer, uint64_t tick) {
 		const auto begin = buffer.BufferDeviceAddress();
 		const auto end   = begin + buffer.Size();
-		LOGF("[gpu-fault] %s %s [0x%016" PRIx64 ", 0x%016" PRIx64 ") tick=%" PRIu64 "\n", m_name,
+		Log::PrintfAlways("[gpu-fault] %s %s [0x%016" PRIx64 ", 0x%016" PRIx64 ") tick=%" PRIu64 "\n", m_name,
 		     state, begin, end, tick);
 		for (const auto address: addresses) {
 			if (address >= begin && address < end) {
-				LOGF("[gpu-fault] 0x%016" PRIx64 " inside %s %s at +0x%" PRIx64 "\n", address, m_name,
+				Log::PrintfAlways("[gpu-fault] 0x%016" PRIx64 " inside %s %s at +0x%" PRIx64 "\n", address, m_name,
 				     state, address - begin);
 			}
 		}
@@ -207,7 +207,7 @@ void MeshEmulationRing::DescribeFaultAddresses(std::span<const uint64_t> address
 		describe("retired", *buffer, tick);
 	}
 	for (const auto& range: m_ranges) {
-		LOGF("[gpu-fault] %s range [0x%" PRIx64 ", 0x%" PRIx64 ") tick=%" PRIu64 "\n", m_name,
+		Log::PrintfAlways("[gpu-fault] %s range [0x%" PRIx64 ", 0x%" PRIx64 ") tick=%" PRIu64 "\n", m_name,
 		     range.begin, range.end, range.tick);
 	}
 }

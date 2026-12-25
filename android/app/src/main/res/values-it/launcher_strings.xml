@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"Debug: chiamate di sistema"</string>
     <string name="ui_357" formatted="false">"Debug: tutto"</string>
     <string name="ui_358" formatted="false">"Nessun log aggiuntivo. Per giocare e misurare le prestazioni."</string>
-    <string name="ui_359" formatted="false">"Salva il log dell’emulatore, il rapporto memoria e i marcatori di crash GPU. Costo ridotto."</string>
+    <string name="ui_359" formatted="false">"Salva il registro dell'emulatore, l'andamento degli FPS e il rapporto sulla memoria. Costo ridotto."</string>
     <string name="ui_360" formatted="false">"Base, più i tempi CPU e GPU. Mostra cosa rallenta una scena; riduce un po’ gli FPS."</string>
     <string name="ui_361" formatted="false">"Base, più le prime chiamate di ogni funzione di sistema. Per giochi che non partono o si bloccano; lento."</string>
     <string name="ui_362" formatted="false">"Prestazioni e chiamate di sistema insieme. Il più lento, con i log più grandi."</string>
     <string name="ui_363" formatted="false">"Salva anche gli shader del gioco (grande)"</string>
     <string name="ui_364" formatted="false">"Salva un rapporto ora"</string>
     <string name="ui_365">"Rapporto salvato: %1$s"</string>
+    <string name="ui_366" formatted="false">"Lingua della console"</string>
+    <string name="ui_367" formatted="false">"La lingua con cui si avviano i giochi. Un gioco con una propria impostazione può mantenerla."</string>
+    <string name="ui_368" formatted="false">"Come il launcher"</string>
+    <string name="ui_369" formatted="false">"Debug: arresto della GPU"</string>
+    <string name="ui_370" formatted="false">"Per «GPU persa». Registra il lavoro esatto su cui la GPU si è fermata; molto più lento, quindi non adatto a misurare gli FPS."</string>
+    <string name="ui_371" formatted="false">"Segna questo momento"</string>
+    <string name="ui_372" formatted="false">"Segnato. Il rapporto include un'immagine di questo momento."</string>
+    <string name="ui_373" formatted="false">"Rapporto di debug pronto"</string>
+    <string name="ui_374">"Durata %1$s · media %2$s FPS · minimo %3$s FPS · massimo %4$s °C"</string>
+    <string name="ui_375" formatted="false">"È stato registrato un arresto della GPU."</string>
+    <string name="ui_376" formatted="false">"Condividi"</string>
+    <string name="ui_377" formatted="false">"Impostazioni di prova"</string>
+    <string name="ui_378" formatted="false">"Solo se richiesto durante il debug, per esempio skip=2b3be82b. Usato dal prossimo avvio con il debug attivo."</string>
+    <string name="ui_379" formatted="false">"GPU persa"</string>
+    <string name="ui_380" formatted="false">"Il driver ha ripristinato la GPU (VK_ERROR_DEVICE_LOST), di solito dopo un blocco o un errore. Il gioco non può continuare; riavvialo. Se si ripete nello stesso punto, prova un altro driver GPU."</string>
+    <string name="ui_381" formatted="false">"Memoria GPU esaurita"</string>
+    <string name="ui_382" formatted="false">"Per trovare la causa: Impostazioni → Debug → Arresto della GPU, poi riavvia il gioco."</string>
 </resources>

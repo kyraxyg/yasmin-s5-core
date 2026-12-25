@@ -989,7 +989,7 @@ void BufferCache::DescribeFaultAddresses(std::span<const uint64_t> addresses) co
 		const auto end   = begin + buffer.Size();
 		for (const auto address: addresses) {
 			if (address + Near >= begin && address < end + Near) {
-				LOGF("[gpu-fault] 0x%016" PRIx64 " %s %s [0x%016" PRIx64 ", 0x%016" PRIx64
+				Log::PrintfAlways("[gpu-fault] 0x%016" PRIx64 " %s %s [0x%016" PRIx64 ", 0x%016" PRIx64
 				     ") cpu=0x%010" PRIx64 "\n",
 				     address, address >= begin && address < end ? "inside" : "near", name, begin,
 				     end, buffer.CpuAddress());

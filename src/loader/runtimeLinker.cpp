@@ -2891,10 +2891,10 @@ void Log(const char* function, uint64_t a0, uint64_t a1, uint64_t a2, bool has_r
 		}
 	}
 	if (has_result) {
-		LOGF("[hle-trace] %.*s(0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 ") = 0x%" PRIx64 " (%" PRId64 ")\n",
+		::Log::PrintfAlways("[hle-trace] %.*s(0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 ") = 0x%" PRIx64 " (%" PRId64 ")\n",
 		     static_cast<int>(name.size()), name.data(), a0, a1, a2, result, static_cast<int64_t>(result));
 	} else {
-		LOGF("[hle-trace] %.*s(0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 ")\n", static_cast<int>(name.size()),
+		::Log::PrintfAlways("[hle-trace] %.*s(0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 ")\n", static_cast<int>(name.size()),
 		     name.data(), a0, a1, a2);
 	}
 }

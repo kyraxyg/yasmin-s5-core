@@ -57,6 +57,12 @@ template <typename... Args>
 	Write(style, fmt::sprintf(format, args...));
 }
 
+// Reaches stdout (logcat and session.log on Android) also when the log direction is Silent.
+template <typename... Args>
+[[gnu::noinline]] void PrintfAlways(const char* format, const Args&... args) {
+	WriteToConsoleAndLog(fmt::sprintf(format, args...));
+}
+
 } // namespace Log
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)

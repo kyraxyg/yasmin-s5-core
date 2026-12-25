@@ -40,6 +40,8 @@ class GameOverlays(
     touchControls: Boolean,
     hud: Boolean,
     hudMode: HudMode = HudMode.COMPACT,
+    /** Debug sessions only: notes this moment for the report. */
+    private val onMark: (() -> Unit)? = null,
 ) {
     private val density = activity.resources.displayMetrics.density
     private val Int.dp: Int get() = (this * density).toInt()
@@ -282,6 +284,13 @@ class GameOverlays(
                 root.post { updateHudPosition() }
             }),
             ui.flow(
+                *listOfNotNull(onMark?.let { mark ->
+                    ui.button(activity.tr("Mark this moment")) {
+                        dialog.dismiss()
+                        // Once the menu is gone from the screen.
+                        root.postDelayed({ mark() }, 300)
+                    }
+                }).toTypedArray(),
                 ui.button(activity.tr("Edit touch controls")) {
                     setControllerVisible(true)
                     menuButton.visibility = View.GONE

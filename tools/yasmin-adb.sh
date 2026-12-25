@@ -10,7 +10,7 @@ usage() {
 usage: tools/yasmin-adb.sh <command>
   status                 version, debug level, output folder
   games                  installed games: title ID, name, path
-  level off|basic|perf|calls|full
+  level off|basic|perf|gpu|calls|full
   shaders on|off         also dump shaders (needs a level other than off)
   run <TITLE_ID|path>    stop a running game and start this one
   stop                   stop the app

@@ -25,6 +25,11 @@ class LauncherSettings(context: Context) {
             prefs.edit().putString(KEY_GAMES_ROOT, value).apply()
         }
 
+    /** A tag of [ConsoleLanguage.tags], or null to follow the launcher's language. */
+    var consoleLanguage: String?
+        get() = prefs.getString("console_language", null)
+        set(value) { prefs.edit().putString("console_language", value).apply() }
+
     var resolution: Resolution
         get() = Resolution.fromStorage(prefs.getString(KEY_RESOLUTION, null))
         set(value) {

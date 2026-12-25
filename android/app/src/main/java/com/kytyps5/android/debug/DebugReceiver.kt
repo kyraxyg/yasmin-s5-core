@@ -56,6 +56,7 @@ class DebugReceiver : BroadcastReceiver() {
             "level=" + config.level.storageValue,
             "shaders=" + config.dumpShaders,
             "live=" + DebugSession.live(context).replace('\n', ';'),
+            "test_settings=" + DebugSession.testSettings(context).replace('\n', ';'),
             "folder=" + DebugSession.folder(context).path,
             "games=" + LauncherSettings(context).gamesRoot,
         ).joinToString("\n")

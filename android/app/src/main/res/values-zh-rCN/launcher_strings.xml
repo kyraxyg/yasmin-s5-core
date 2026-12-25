@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"调试：系统调用"</string>
     <string name="ui_357" formatted="false">"调试：全部"</string>
     <string name="ui_358" formatted="false">"无额外日志。用于游玩和测量性能。"</string>
-    <string name="ui_359" formatted="false">"保存模拟器日志、内存报告和 GPU 崩溃标记。开销较小。"</string>
+    <string name="ui_359" formatted="false">"保存模拟器日志、FPS 时间线和内存报告。开销很小。"</string>
     <string name="ui_360" formatted="false">"基本日志加 CPU 和 GPU 耗时。用于查找卡顿原因；FPS 略有下降。"</string>
     <string name="ui_361" formatted="false">"基本日志加每个系统函数的前几次调用。用于无法启动或卡死的游戏；较慢。"</string>
     <string name="ui_362" formatted="false">"性能与系统调用同时记录。最慢，日志最大。"</string>
     <string name="ui_363" formatted="false">"同时保存游戏着色器（体积大）"</string>
     <string name="ui_364" formatted="false">"立即保存调试报告"</string>
     <string name="ui_365">"调试报告已保存：%1$s"</string>
+    <string name="ui_366" formatted="false">"主机语言"</string>
+    <string name="ui_367" formatted="false">"游戏启动时使用的语言。自带语言设置的游戏可能会沿用自己的设置。"</string>
+    <string name="ui_368" formatted="false">"与启动器相同"</string>
+    <string name="ui_369" formatted="false">"调试：GPU 崩溃"</string>
+    <string name="ui_370" formatted="false">"用于“GPU 设备丢失”。记录 GPU 停在哪项工作上；速度慢很多，不适合测量 FPS。"</string>
+    <string name="ui_371" formatted="false">"标记此刻"</string>
+    <string name="ui_372" formatted="false">"已标记。报告中会包含此刻的画面。"</string>
+    <string name="ui_373" formatted="false">"调试报告已就绪"</string>
+    <string name="ui_374">"时长 %1$s · 平均 %2$s FPS · 最低 %3$s FPS · 最高 %4$s °C"</string>
+    <string name="ui_375" formatted="false">"记录到一次 GPU 崩溃。"</string>
+    <string name="ui_376" formatted="false">"分享"</string>
+    <string name="ui_377" formatted="false">"测试设置"</string>
+    <string name="ui_378" formatted="false">"仅在调试时按要求填写，例如 skip=2b3be82b。开启调试后，从下次启动游戏起生效。"</string>
+    <string name="ui_379" formatted="false">"GPU 设备丢失"</string>
+    <string name="ui_380" formatted="false">"GPU 驱动重置了设备（VK_ERROR_DEVICE_LOST），通常是因为 GPU 挂起或出错。游戏无法继续，请重新启动。如果总在同一处发生，请尝试其他 GPU 驱动。"</string>
+    <string name="ui_381" formatted="false">"GPU 内存不足"</string>
+    <string name="ui_382" formatted="false">"要查找原因：设置 → 调试 → GPU 崩溃，然后重新启动游戏。"</string>
 </resources>

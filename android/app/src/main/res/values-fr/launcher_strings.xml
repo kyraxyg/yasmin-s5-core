@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"Débogage : appels système"</string>
     <string name="ui_357" formatted="false">"Débogage : tout"</string>
     <string name="ui_358" formatted="false">"Aucun journal supplémentaire. Pour jouer et mesurer les performances."</string>
-    <string name="ui_359" formatted="false">"Enregistre le journal, la mémoire et les marqueurs de plantage GPU. Faible coût."</string>
+    <string name="ui_359" formatted="false">"Enregistre le journal de l'émulateur, l'évolution des FPS et le rapport mémoire. Coût faible."</string>
     <string name="ui_360" formatted="false">"De base, plus les temps CPU et GPU. Montre ce qui ralentit une scène ; réduit un peu les FPS."</string>
     <string name="ui_361" formatted="false">"De base, plus les premiers appels de chaque fonction système. Pour les jeux qui ne démarrent pas ou se figent ; lent."</string>
     <string name="ui_362" formatted="false">"Performances et appels système réunis. Le plus lent, avec les plus gros journaux."</string>
     <string name="ui_363" formatted="false">"Enregistrer aussi les shaders du jeu (volumineux)"</string>
     <string name="ui_364" formatted="false">"Enregistrer un rapport maintenant"</string>
     <string name="ui_365">"Rapport enregistré : %1$s"</string>
+    <string name="ui_366" formatted="false">"Langue de la console"</string>
+    <string name="ui_367" formatted="false">"La langue de démarrage des jeux. Un jeu qui a son propre réglage de langue peut le conserver."</string>
+    <string name="ui_368" formatted="false">"Comme le lanceur"</string>
+    <string name="ui_369" formatted="false">"Débogage : plantage du GPU"</string>
+    <string name="ui_370" formatted="false">"Pour « GPU perdu ». Enregistre la tâche exacte où le GPU s'est arrêté ; bien plus lent, donc pas pour mesurer les FPS."</string>
+    <string name="ui_371" formatted="false">"Marquer ce moment"</string>
+    <string name="ui_372" formatted="false">"Marqué. Le rapport contient une image de ce moment."</string>
+    <string name="ui_373" formatted="false">"Rapport de débogage prêt"</string>
+    <string name="ui_374">"Durée %1$s · moyenne %2$s FPS · minimum %3$s FPS · maximum %4$s °C"</string>
+    <string name="ui_375" formatted="false">"Un plantage du GPU a été enregistré."</string>
+    <string name="ui_376" formatted="false">"Partager"</string>
+    <string name="ui_377" formatted="false">"Réglages de test"</string>
+    <string name="ui_378" formatted="false">"Uniquement sur demande pendant le débogage, par exemple skip=2b3be82b. Utilisé au prochain démarrage si le débogage est actif."</string>
+    <string name="ui_379" formatted="false">"GPU perdu"</string>
+    <string name="ui_380" formatted="false">"Le pilote a réinitialisé le GPU (VK_ERROR_DEVICE_LOST), en général après un blocage ou une erreur. Le jeu ne peut pas continuer ; relancez-le. Si cela se reproduit au même endroit, essayez un autre pilote GPU."</string>
+    <string name="ui_381" formatted="false">"Mémoire GPU insuffisante"</string>
+    <string name="ui_382" formatted="false">"Pour trouver la cause : Paramètres → Débogage → Plantage du GPU, puis relancez le jeu."</string>
 </resources>

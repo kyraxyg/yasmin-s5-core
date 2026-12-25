@@ -1,4 +1,5 @@
 #include "graphics/host_gpu/renderer/liveKnobs.h"
+#include "graphics/host_gpu/renderer/titleWorkaroundPolicy.h"
 
 #include "common/fastTls.h"
 #include "common/logging/log.h"
@@ -48,8 +49,7 @@ bool InitEnabledSlow() noexcept {
 
 bool InitTitleWorkaroundsSlow() noexcept {
 	static const bool enabled = [] {
-		const char* value = std::getenv("KYTY_TITLE_WORKAROUNDS");
-		return value != nullptr && std::strcmp(value, "1") == 0;
+		return TitleWorkaroundsWanted(std::getenv("KYTY_TITLE_WORKAROUNDS"));
 	}();
 	g_workarounds_cache.store(enabled ? int8_t {1} : int8_t {0}, std::memory_order_relaxed);
 	return enabled;
@@ -265,26 +265,17 @@ bool Matches(const std::vector<std::string>& prefixes, uint64_t hash) {
 
 const Snapshot& TitleWorkarounds() {
 	static const Snapshot snapshot = [] {
-		// Default on for Android (Adreno/Turnip device losses), opt-in elsewhere;
-		// KYTY_TITLE_WORKAROUNDS=0 / =1 force it off / on.
-#if defined(__ANDROID__)
-		constexpr bool kDefaultOn = true;
-#else
-		constexpr bool kDefaultOn = false;
-#endif
-		const char* value = std::getenv("KYTY_TITLE_WORKAROUNDS");
-		const bool  on    = value == nullptr || *value == '\0' ? kDefaultOn : std::strcmp(value, "0") != 0;
-		if (!on) {
+		if (!TitleWorkaroundsWanted(std::getenv("KYTY_TITLE_WORKAROUNDS"))) {
 			return Snapshot {};
 		}
 		std::string title_id;
 		if (!Loader::SystemContentParamSfoGetString("TITLE_ID", &title_id)) {
-			LOGF("Title workarounds: no TITLE_ID, none applied\n");
+			Log::PrintfAlways("Title workarounds: no TITLE_ID, none applied\n");
 			return Snapshot {};
 		}
 		for (const auto& workaround: kTitleWorkarounds) {
 			if (title_id == workaround.title_id) {
-				LOGF("Title workarounds: %s: %s (%s)\n", workaround.title_id, workaround.lines,
+				Log::PrintfAlways("Title workarounds: %s: %s (%s)\n", workaround.title_id, workaround.lines,
 				     workaround.reason);
 				if (title_id == "PPSA03671") {
 					std::printf("[WOLVERINE_OOM_GUARD] enabled=1 shader=4aeaa757f8135f95 reason=2.67GiB_vulkan_arena\n");
@@ -292,7 +283,7 @@ const Snapshot& TitleWorkarounds() {
 				return Parse(workaround.lines);
 			}
 		}
-		LOGF("Title workarounds: none for %s\n", title_id.c_str());
+		Log::PrintfAlways("Title workarounds: none for %s\n", title_id.c_str());
 		return Snapshot {};
 	}();
 	return snapshot;

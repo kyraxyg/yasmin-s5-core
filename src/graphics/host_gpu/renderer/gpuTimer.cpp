@@ -230,14 +230,14 @@ void GpuTimer::CreateBreadcrumbs() {
 	    device.allocateMemory(&allocate, nullptr, &m_crumb_memory) != vk::Result::eSuccess ||
 	    device.bindBufferMemory(m_crumb_buffer, m_crumb_memory, 0) != vk::Result::eSuccess ||
 	    device.mapMemory(m_crumb_memory, 0, VK_WHOLE_SIZE, {}, &map) != vk::Result::eSuccess) {
-		LOGF("[gpu-hang] breadcrumbs unavailable\n");
+		Log::PrintfAlways("[gpu-hang] breadcrumbs unavailable\n");
 		device.destroyBuffer(m_crumb_buffer, nullptr);
 		m_crumb_buffer = nullptr;
 		return;
 	}
 	m_crumbs      = static_cast<volatile uint32_t*>(map);
 	m_crumb_kinds = ParseCrumbKinds(std::getenv("KYTY_CRUMB_KINDS"));
-	LOGF("[gpu-hang] timer%u breadcrumbs on (%u slots, kinds 0x%x)\n", m_instance, kCrumbSlots,
+	Log::PrintfAlways("[gpu-hang] timer%u breadcrumbs on (%u slots, kinds 0x%x)\n", m_instance, kCrumbSlots,
 	     m_crumb_kinds);
 }
 
@@ -513,7 +513,7 @@ void GpuTimer::DumpInFlight(vk::Result result) {
 	const std::lock_guard lock(m_pending_mutex);
 	const auto now  = Common::PerfStats::Detail::MonotonicNs();
 	const auto last = m_master.LastProgressNs();
-	LOGF("[gpu-hang] timer%u %s: known_gpu_tick=%" PRIu64 " submitted_tick=%" PRIu64
+	Log::PrintfAlways("[gpu-hang] timer%u %s: known_gpu_tick=%" PRIu64 " submitted_tick=%" PRIu64
 	     " last GPU progress %.0f ms ago, %zu timed command buffers in flight\n",
 	     m_instance, vk::to_string(result).c_str(), m_master.KnownGpuTick(),
 	     m_master.SubmittedTick(), last == 0 ? -1.0 : static_cast<double>(now - last) / 1e6,
@@ -548,10 +548,10 @@ void GpuTimer::DumpInFlight(vk::Result result) {
 			if (crumb < recording.count) {
 				first = crumb + 1u;
 			}
-			LOGF("[gpu-hang]  tick=%" PRIu64 " breadcrumb=%u\n", recording.tick, crumb);
+			Log::PrintfAlways("[gpu-hang]  tick=%" PRIu64 " breadcrumb=%u\n", recording.tick, crumb);
 		}
 		const bool located = known || m_crumbs != nullptr;
-		LOGF("[gpu-hang]  tick=%" PRIu64 " regions=%u queries=%s first_unfinished=%u\n",
+		Log::PrintfAlways("[gpu-hang]  tick=%" PRIu64 " regions=%u queries=%s first_unfinished=%u\n",
 		     recording.tick, recording.count - 1u, vk::to_string(query).c_str(), first);
 		const uint32_t begin = located && first > kHangContextBefore ? first - kHangContextBefore : 1u;
 		const uint32_t end   = located ? std::min(recording.count, first + kHangContextAfter)
@@ -562,7 +562,7 @@ void GpuTimer::DumpInFlight(vk::Result result) {
 			const auto  us    = done ? static_cast<double>((words[i * 2u] - words[(i - 1u) * 2u]) &
 			                                               m_valid_mask) * m_period_ns / 1e3
 			                         : -1.0;
-			LOGF("[gpu-hang]   %s#%u %s %.0fus\n", i == first ? ">>" : "  ", i,
+			Log::PrintfAlways("[gpu-hang]   %s#%u %s %.0fus\n", i == first ? ">>" : "  ", i,
 			     LabelName(label.kind != nullptr ? label.kind : "start", label.hash, label.pass).c_str(),
 			     us);
 		}

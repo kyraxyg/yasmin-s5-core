@@ -39,6 +39,8 @@ import com.kytyps5.android.library.DemonsSoulsFirstBootPatch
 import com.kytyps5.android.library.DemonsSoulsSpawnRecovery
 import com.kytyps5.android.debug.DebugLevel
 import com.kytyps5.android.debug.DebugSession
+import com.kytyps5.android.debug.ReportProvider
+import com.kytyps5.android.debug.SessionSummary
 import com.kytyps5.android.pkg.PkgError
 import com.kytyps5.android.pkg.PkgInstallException
 import com.kytyps5.android.pkg.PkgInstallService
@@ -339,7 +341,12 @@ class MainActivity : Activity() {
             ui.panel(null, ui.settingRow(tr("Launcher language"), tr("Choose the language used in the launcher and game menus."),
                 ui.picker(LauncherLocale.choices.map { LauncherLocale.label(this, it) },
                     LauncherLocale.choices.indexOfFirst { it.tag == LauncherLocale.current(this) }.coerceAtLeast(0),
-                    tr("Launcher language")) { selectLauncherLanguage(LauncherLocale.choices[it].tag) })),
+                    tr("Launcher language")) { selectLauncherLanguage(LauncherLocale.choices[it].tag) }),
+                ui.settingRow(tr("Console language"), tr("The language games start in. A game with its own language setting may keep that one."),
+                    ui.picker(listOf(tr("Same as the launcher")) + ConsoleLanguage.tags.map(ConsoleLanguage::label),
+                        ConsoleLanguage.tags.indexOf(settings.consoleLanguage) + 1, tr("Console language")) {
+                        settings.consoleLanguage = ConsoleLanguage.tags.getOrNull(it - 1)
+                    })),
             ui.panel(tr("BIBLIOTECA E ARMAZENAMENTO"),
                 ui.column(ui.text(tr("Pasta atual:"), bold = true), folderPath, storageStatus, gapDp = 2),
                 ui.flow(
@@ -390,6 +397,9 @@ class MainActivity : Activity() {
             ui.panel(null, ui.switchLine(tr("Also save the game's shaders (large)"), config.dumpShaders) {
                 DebugSession.setDumpShaders(this, it)
             }.view),
+            ui.panel(tr("Test settings"),
+                ui.dim(tr("Only when asked to while debugging, for example skip=2b3be82b. Used from the next game start with debugging on.")),
+                ui.input(DebugSession.testSettings(this), tr("Test settings")) { DebugSession.setTestSettings(this, it) }),
             ui.flow(
                 ui.button(tr("Save a debug report now")) { saveDebugReport() },
                 ui.button(tr("Exportar logs")) { openLogExport() },
@@ -430,14 +440,33 @@ class MainActivity : Activity() {
     /** After a debug session, or on request: the whole report as one zip in the debug folder. */
     private fun saveDebugReport() {
         worker.execute {
-            val text = try {
-                tr("Debug report saved: %1\$s", DebugSession.export(this).path)
+            try {
+                val report = DebugSession.export(this)
+                val summary = DebugSession.summary(this)
+                mainHandler.post { if (!isFinishing && !isDestroyed) showDebugReport(report, summary) }
             } catch (e: Exception) {
                 Log.e("YasminDebug", "Debug report failed", e)
-                tr("Log export failed: %1\$s", e.message ?: e.javaClass.simpleName)
+                val text = tr("Log export failed: %1\$s", e.message ?: e.javaClass.simpleName)
+                mainHandler.post { if (!isFinishing && !isDestroyed) showMessage(text) }
             }
-            mainHandler.post { if (!isFinishing && !isDestroyed) showMessage(text) }
         }
+    }
+
+    private fun showDebugReport(report: File, summary: SessionSummary?) {
+        fun number(value: Double?) = value?.let { String.format(resources.configuration.locales[0], "%.1f", it) } ?: "--"
+        val text = listOfNotNull(
+            summary?.let {
+                tr("Duration %1\$s · average %2\$s FPS · lowest %3\$s FPS · hottest %4\$s °C",
+                    android.text.format.DateUtils.formatElapsedTime(it.seconds), number(it.averageFps),
+                    number(it.lowFps), number(it.maxTempC))
+            },
+            if (summary?.gpuLost == true) tr("A GPU crash was recorded.") else null,
+            tr("Debug report saved: %1\$s", report.path),
+        ).joinToString("\n\n")
+        AlertDialog.Builder(this).setTitle(tr("Debug report ready")).setMessage(text)
+            .setNegativeButton(tr("Close"), null)
+            .setPositiveButton(tr("Share")) { _, _ -> startActivity(ReportProvider.shareIntent(this, report)) }
+            .open()
     }
 
     private fun selectLauncherLanguage(tag: String) {
@@ -809,6 +838,8 @@ class MainActivity : Activity() {
         )
         var args = LaunchArgs.forSettings(game.path, game.titleId, options, perGame,
             drivers.driverDirFor(game.path))
+        args += arrayOf(ConsoleLanguage.FLAG,
+            ConsoleLanguage.resolve(settings.consoleLanguage, resources.configuration.locales[0]).toString())
         dsPatchFile?.let { args += arrayOf("--game-patch", it.absolutePath) }
         if (game.titleId.equals("PPSA01341", ignoreCase = true)) {
             // Before starting the guest; only the checksum-valid, exact bad saved

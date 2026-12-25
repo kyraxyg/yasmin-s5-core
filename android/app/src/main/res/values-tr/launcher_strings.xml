@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"Hata ayıklama: sistem çağrıları"</string>
     <string name="ui_357" formatted="false">"Hata ayıklama: her şey"</string>
     <string name="ui_358" formatted="false">"Ek günlük tutulmaz. Oynamak ve performans ölçmek için bunu kullanın."</string>
-    <string name="ui_359" formatted="false">"Emülatör günlüğünü, bellek raporunu ve GPU çökme işaretlerini kaydeder. Maliyeti düşüktür."</string>
+    <string name="ui_359" formatted="false">"Emülatör günlüğünü, FPS zaman çizelgesini ve bellek raporunu kaydeder. Maliyeti düşüktür."</string>
     <string name="ui_360" formatted="false">"Temel düzeye CPU ve GPU sürelerini ekler. Bir sahneyi neyin yavaşlattığını bulur; FPS'i biraz düşürür."</string>
     <string name="ui_361" formatted="false">"Temel düzeye her sistem işlevinin ilk çağrılarını ekler. Açılmayan veya donan oyunlar içindir; yavaştır."</string>
     <string name="ui_362" formatted="false">"Performans ve sistem çağrıları birlikte. En yavaş düzeydir, en büyük günlükleri üretir."</string>
     <string name="ui_363" formatted="false">"Oyunun gölgelendiricilerini de kaydet (büyük)"</string>
     <string name="ui_364" formatted="false">"Hata ayıklama raporunu şimdi kaydet"</string>
     <string name="ui_365">"Hata ayıklama raporu kaydedildi: %1$s"</string>
+    <string name="ui_366" formatted="false">"Konsol dili"</string>
+    <string name="ui_367" formatted="false">"Oyunların açılacağı dil. Kendi dil ayarı olan bir oyun onu kullanmaya devam edebilir."</string>
+    <string name="ui_368" formatted="false">"Uygulama diliyle aynı"</string>
+    <string name="ui_369" formatted="false">"Hata ayıklama: GPU çökmesi"</string>
+    <string name="ui_370" formatted="false">"“GPU bağlantısı kesildi” hatası içindir. GPU'nun tam olarak hangi işte durduğunu kaydeder; çok daha yavaştır, FPS ölçmek için kullanmayın."</string>
+    <string name="ui_371" formatted="false">"Bu anı işaretle"</string>
+    <string name="ui_372" formatted="false">"İşaretlendi. Raporda bu anın görüntüsü de olacak."</string>
+    <string name="ui_373" formatted="false">"Hata ayıklama raporu hazır"</string>
+    <string name="ui_374">"Süre %1$s · ortalama %2$s FPS · en düşük %3$s FPS · en sıcak %4$s °C"</string>
+    <string name="ui_375" formatted="false">"Bir GPU çökmesi kaydedildi."</string>
+    <string name="ui_376" formatted="false">"Paylaş"</string>
+    <string name="ui_377" formatted="false">"Test ayarları"</string>
+    <string name="ui_378" formatted="false">"Yalnızca hata ayıklarken istendiğinde yazın, örneğin skip=2b3be82b. Hata ayıklama açıkken bir sonraki oyun başlangıcında kullanılır."</string>
+    <string name="ui_379" formatted="false">"GPU bağlantısı kesildi"</string>
+    <string name="ui_380" formatted="false">"GPU sürücüsü aygıtı sıfırladı (VK_ERROR_DEVICE_LOST). Bu genellikle GPU takıldığında veya hata verdiğinde olur. Oyun devam edemez; yeniden başlatın. Aynı yerde tekrarlanırsa başka bir GPU sürücüsü deneyin."</string>
+    <string name="ui_381" formatted="false">"GPU belleği yetersiz"</string>
+    <string name="ui_382" formatted="false">"Nedenini bulmak için: Ayarlar → Hata ayıklama → GPU çökmesi seçeneğini açıp oyunu yeniden başlatın."</string>
 </resources>

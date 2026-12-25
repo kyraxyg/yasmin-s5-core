@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"Depuração: chamadas de sistema"</string>
     <string name="ui_357" formatted="false">"Depuração: tudo"</string>
     <string name="ui_358" formatted="false">"Sem logs extras. Use para jogar e medir desempenho."</string>
-    <string name="ui_359" formatted="false">"Salva o log do emulador, relatório de memória e marcas de falha da GPU. Custo pequeno."</string>
+    <string name="ui_359" formatted="false">"Salva o log do emulador, a linha do tempo de FPS e o relatório de memória. Custo baixo."</string>
     <string name="ui_360" formatted="false">"Básica, mais tempos de CPU e GPU. Mostra o que deixa a cena lenta; reduz um pouco o FPS."</string>
     <string name="ui_361" formatted="false">"Básica, mais as primeiras chamadas de cada função do sistema. Para jogos que não iniciam ou travam; lento."</string>
     <string name="ui_362" formatted="false">"Desempenho e chamadas de sistema juntos. O mais lento, com os maiores logs."</string>
     <string name="ui_363" formatted="false">"Salvar também os shaders do jogo (grande)"</string>
     <string name="ui_364" formatted="false">"Salvar um relatório agora"</string>
     <string name="ui_365">"Relatório salvo: %1$s"</string>
+    <string name="ui_366" formatted="false">"Idioma do console"</string>
+    <string name="ui_367" formatted="false">"O idioma em que os jogos iniciam. Um jogo com ajuste de idioma próprio pode manter o dele."</string>
+    <string name="ui_368" formatted="false">"Igual ao launcher"</string>
+    <string name="ui_369" formatted="false">"Depuração: falha da GPU"</string>
+    <string name="ui_370" formatted="false">"Para \"GPU perdida\". Registra o trabalho exato em que a GPU parou; é bem mais lento, não use para medir FPS."</string>
+    <string name="ui_371" formatted="false">"Marcar este momento"</string>
+    <string name="ui_372" formatted="false">"Marcado. O relatório inclui uma imagem deste momento."</string>
+    <string name="ui_373" formatted="false">"Relatório de depuração pronto"</string>
+    <string name="ui_374">"Duração %1$s · média %2$s FPS · mínimo %3$s FPS · máximo %4$s °C"</string>
+    <string name="ui_375" formatted="false">"Uma falha da GPU foi registrada."</string>
+    <string name="ui_376" formatted="false">"Compartilhar"</string>
+    <string name="ui_377" formatted="false">"Ajustes de teste"</string>
+    <string name="ui_378" formatted="false">"Somente quando pedido na depuração, por exemplo skip=2b3be82b. Usado no próximo início com a depuração ligada."</string>
+    <string name="ui_379" formatted="false">"GPU perdida"</string>
+    <string name="ui_380" formatted="false">"O driver reiniciou a GPU (VK_ERROR_DEVICE_LOST), geralmente após um travamento ou erro. O jogo não pode continuar; reinicie-o. Se repetir no mesmo ponto, tente outro driver de GPU."</string>
+    <string name="ui_381" formatted="false">"Memória da GPU esgotada"</string>
+    <string name="ui_382" formatted="false">"Para achar a causa: Configurações → Depuração → Falha da GPU e inicie o jogo de novo."</string>
 </resources>

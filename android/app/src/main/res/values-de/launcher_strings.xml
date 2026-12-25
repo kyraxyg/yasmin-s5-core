@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"Debug: Systemaufrufe"</string>
     <string name="ui_357" formatted="false">"Debug: alles"</string>
     <string name="ui_358" formatted="false">"Keine zusätzlichen Logs. Zum Spielen und Messen der Leistung."</string>
-    <string name="ui_359" formatted="false">"Speichert Emulator-Log, Speicherbericht und GPU-Absturzmarken. Geringe Kosten."</string>
+    <string name="ui_359" formatted="false">"Speichert Emulator-Protokoll, FPS-Verlauf und Speicherbericht. Geringer Aufwand."</string>
     <string name="ui_360" formatted="false">"Einfach, plus CPU- und GPU-Zeiten. Zeigt, was eine Szene bremst; senkt FPS etwas."</string>
     <string name="ui_361" formatted="false">"Einfach, plus die ersten Aufrufe jeder Systemfunktion. Für Spiele, die nicht starten oder hängen; langsam."</string>
     <string name="ui_362" formatted="false">"Leistung und Systemaufrufe zusammen. Am langsamsten, mit den größten Logs."</string>
     <string name="ui_363" formatted="false">"Auch die Shader des Spiels speichern (groß)"</string>
     <string name="ui_364" formatted="false">"Bericht jetzt speichern"</string>
     <string name="ui_365">"Bericht gespeichert: %1$s"</string>
+    <string name="ui_366" formatted="false">"Konsolensprache"</string>
+    <string name="ui_367" formatted="false">"Die Sprache, in der Spiele starten. Ein Spiel mit eigener Spracheinstellung behält diese eventuell bei."</string>
+    <string name="ui_368" formatted="false">"Wie der Launcher"</string>
+    <string name="ui_369" formatted="false">"Debug: GPU-Absturz"</string>
+    <string name="ui_370" formatted="false">"Für „GPU-Verbindung verloren“. Hält fest, bei welcher Arbeit die GPU stehen blieb; viel langsamer, daher nicht zum Messen der FPS."</string>
+    <string name="ui_371" formatted="false">"Diesen Moment markieren"</string>
+    <string name="ui_372" formatted="false">"Markiert. Der Bericht enthält ein Bild dieses Moments."</string>
+    <string name="ui_373" formatted="false">"Debug-Bericht bereit"</string>
+    <string name="ui_374">"Dauer %1$s · Durchschnitt %2$s FPS · Tiefstwert %3$s FPS · Höchstwert %4$s °C"</string>
+    <string name="ui_375" formatted="false">"Ein GPU-Absturz wurde aufgezeichnet."</string>
+    <string name="ui_376" formatted="false">"Teilen"</string>
+    <string name="ui_377" formatted="false">"Testeinstellungen"</string>
+    <string name="ui_378" formatted="false">"Nur auf Anfrage beim Debuggen, z. B. skip=2b3be82b. Gilt ab dem nächsten Spielstart mit aktivem Debugging."</string>
+    <string name="ui_379" formatted="false">"GPU-Verbindung verloren"</string>
+    <string name="ui_380" formatted="false">"Der GPU-Treiber hat das Gerät zurückgesetzt (VK_ERROR_DEVICE_LOST), meist nach einem Hänger oder Fehler der GPU. Das Spiel kann nicht weiterlaufen; starte es neu. Passiert es an derselben Stelle wieder, probiere einen anderen GPU-Treiber."</string>
+    <string name="ui_381" formatted="false">"GPU-Speicher voll"</string>
+    <string name="ui_382" formatted="false">"Um die Ursache zu finden: Einstellungen → Debug → GPU-Absturz, dann das Spiel erneut starten."</string>
 </resources>

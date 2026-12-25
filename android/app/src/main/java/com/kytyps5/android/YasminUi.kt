@@ -11,13 +11,18 @@ import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.text.Editable
+import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -333,6 +338,27 @@ class YasminUi(private val context: Context) {
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             }
         }
+
+    /** One line of plain text; [onChange] gets every edit. */
+    fun input(value: String, description: String, onChange: (String) -> Unit): EditText = EditText(context).apply {
+        setText(value)
+        contentDescription = description
+        typeface = body
+        textSize = 15f
+        setTextColor(Palette.PRIMARY)
+        setSingleLine()
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        // The keyboard would otherwise cover a landscape screen with its own editor.
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        minHeight = dp(48)
+        background = rounded(Palette.RAIL, CONTROL_RADIUS, 1, Palette.LINE)
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable) = onChange(s.toString())
+        })
+    }
 
     /** Name and explanation on the left, the control on the right. */
     fun settingRow(title: String, help: String, control: View): View = LinearLayout(context).apply {

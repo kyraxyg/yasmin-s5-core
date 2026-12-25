@@ -57,6 +57,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <provider
+            android:name="com.kytyps5.android.debug.ReportProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- adb only: DUMP is held by the shell and cannot be granted to ordinary apps. -->
         <receiver
             android:name="com.kytyps5.android.debug.DebugReceiver"

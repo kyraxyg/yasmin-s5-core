@@ -358,11 +358,28 @@
     <string name="ui_356" formatted="false">"Debug: system calls"</string>
     <string name="ui_357" formatted="false">"Debug: everything"</string>
     <string name="ui_358" formatted="false">"No extra logging. Use this to play and to measure performance."</string>
-    <string name="ui_359" formatted="false">"Saves the emulator log, memory report and GPU crash markers. Small cost."</string>
+    <string name="ui_359" formatted="false">"Saves the emulator log, FPS timeline and memory report. Small cost."</string>
     <string name="ui_360" formatted="false">"Basic, plus CPU and GPU timings. Finds what makes a scene slow; lowers FPS a little."</string>
     <string name="ui_361" formatted="false">"Basic, plus the first calls of every system function. For games that do not boot or hang; slow."</string>
     <string name="ui_362" formatted="false">"Performance and system calls together. Slowest, with the largest logs."</string>
     <string name="ui_363" formatted="false">"Also save the game's shaders (large)"</string>
     <string name="ui_364" formatted="false">"Save a debug report now"</string>
     <string name="ui_365">"Debug report saved: %1$s"</string>
+    <string name="ui_366" formatted="false">"Console language"</string>
+    <string name="ui_367" formatted="false">"The language games start in. A game with its own language setting may keep that one."</string>
+    <string name="ui_368" formatted="false">"Same as the launcher"</string>
+    <string name="ui_369" formatted="false">"Debug: GPU crash"</string>
+    <string name="ui_370" formatted="false">"For \"GPU device lost\". Records the exact GPU work that stopped; much slower, so not for measuring FPS."</string>
+    <string name="ui_371" formatted="false">"Mark this moment"</string>
+    <string name="ui_372" formatted="false">"Marked. The report includes a picture of this moment."</string>
+    <string name="ui_373" formatted="false">"Debug report ready"</string>
+    <string name="ui_374">"Duration %1$s · average %2$s FPS · lowest %3$s FPS · hottest %4$s °C"</string>
+    <string name="ui_375" formatted="false">"A GPU crash was recorded."</string>
+    <string name="ui_376" formatted="false">"Share"</string>
+    <string name="ui_377" formatted="false">"Test settings"</string>
+    <string name="ui_378" formatted="false">"Only when asked to while debugging, for example skip=2b3be82b. Used from the next game start with debugging on."</string>
+    <string name="ui_379" formatted="false">"GPU device lost"</string>
+    <string name="ui_380" formatted="false">"The GPU driver reset the device (VK_ERROR_DEVICE_LOST), usually after a GPU hang or fault. The game cannot continue; restart it. If it recurs at the same place, try another GPU driver."</string>
+    <string name="ui_381" formatted="false">"Out of GPU memory"</string>
+    <string name="ui_382" formatted="false">"To find the cause: Settings → Debug → GPU crash, then start the game again."</string>
 </resources>
