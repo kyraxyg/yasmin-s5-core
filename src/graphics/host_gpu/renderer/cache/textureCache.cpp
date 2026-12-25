@@ -35,6 +35,7 @@
 #include "graphics/host_gpu/renderer/image/tiler.h"
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/host_gpu/renderer/renderContext.h"
+#include "graphics/host_gpu/renderer/temporalUpscaler.h"
 #include "kernel/addressFold.h"
 #include "kernel/memory.h"
 #include "libs/audio.h"
@@ -985,14 +986,17 @@ void TextureCache::PrepareImageCopy(Image& image) {
 }
 
 void TextureCache::MatchScale(Image& first, Image& second) {
+	// The output of a composite that GSR 2 feeds has a ratio of its own (Image::ChangeScale).
+	const bool other_ratio = TemporalUpscaler::Enabled() &&
+	                         first.render_scale_factor != second.render_scale_factor;
 	if (first.scaled == second.scaled) {
-		if (first.scaled && first.render_scale_factor != second.render_scale_factor) {
+		if (first.scaled && other_ratio) {
 			first.SetScaled(false);
 			second.SetScaled(false);
 		}
 		return;
 	}
-	if (first.render_scale_factor != second.render_scale_factor) {
+	if (other_ratio) {
 		(first.scaled ? first : second).SetScaled(false);
 		return;
 	}
