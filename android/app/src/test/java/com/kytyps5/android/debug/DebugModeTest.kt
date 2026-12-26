@@ -38,6 +38,20 @@ class DebugModeTest {
         assertEquals(0, perf.args(arrayOf("--perf-stats", "--dump-shaders", "/x"), "/s").size)
     }
 
+    @Test fun adbOverridesWinOnlyInADebugSession() {
+        val lines = listOf("TU_DEBUG=sysmem", "--render-scale 0.25", "--gpu-turbo")
+        assertEquals(DebugCommand.Overrides(lines), DebugCommand.parse("env", lines.joinToString("; ")))
+        assertTrue(DebugCommand.parse("env", "rm -rf") is DebugCommand.Invalid)
+        val base = arrayOf("--render-scale", "0.5", "--gpu-turbo", "--env", "TU_DEBUG=gmem")
+        val on = DebugConfig(DebugLevel.BASIC, overrides = lines)
+        assertArrayEquals(arrayOf("--gpu-turbo", "--env", "TU_DEBUG=gmem", "--render-scale", "0.25", "--env", "TU_DEBUG=sysmem"),
+            on.override(base))
+        assertEquals(listOf("TU_DEBUG=sysmem"), on.mergeEnv(arrayOf("TU_DEBUG=gmem")).filter { it.startsWith("TU_") })
+        val off = DebugConfig(DebugLevel.OFF, overrides = lines)
+        assertArrayEquals(base, off.override(base))
+        assertArrayEquals(arrayOf("A=1"), off.mergeEnv(arrayOf("A=1")))
+    }
+
     @Test fun parsesAdbCommands() {
         assertEquals(DebugCommand.Status, DebugCommand.parse(null, null))
         assertEquals(DebugCommand.SetLevel(DebugLevel.PERFORMANCE), DebugCommand.parse("level", "PERF"))

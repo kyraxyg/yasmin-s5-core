@@ -22,6 +22,7 @@ object DebugSession {
     private const val KEY_PENDING = "debug_export_pending"
     private const val LIVE_FILE = "_live.txt"
     private const val KEY_KNOBS = "debug_test_settings"
+    private const val KEY_OVERRIDES = "debug_start_overrides"
     private const val KEEP_ZIPS = 5
     private const val TAIL_BYTES = 512 * 1024L
 
@@ -32,7 +33,12 @@ object DebugSession {
     fun config(context: Context) = DebugConfig(
         DebugLevel.fromStorage(prefs(context).getString(KEY_LEVEL, null)) ?: DebugLevel.OFF,
         prefs(context).getBoolean(KEY_SHADERS, false),
+        prefs(context).getString(KEY_OVERRIDES, "").orEmpty().lines().filter { it.isNotEmpty() },
     )
+
+    fun setOverrides(context: Context, lines: List<String>) {
+        prefs(context).edit().putString(KEY_OVERRIDES, lines.joinToString("\n")).commit()
+    }
 
     // commit(): the process may be killed right after an adb command.
     fun setLevel(context: Context, level: DebugLevel) {
@@ -81,7 +87,7 @@ object DebugSession {
             }
             File(dir, "session.txt").writeText(
                 "level=${config.level.storageValue}\nshaders=${config.dumpShaders}\nstarted=${java.util.Date()}\n" +
-                    "pid=${Process.myPid()}\ntest_settings=${knobs.replace('\n', ';')}\nenv=${config.env().joinToString(" ")}\nargs:\n" + args.joinToString("\n") + "\n")
+                    "pid=${Process.myPid()}\ntest_settings=${knobs.replace('\n', ';')}\noverrides=${config.overrides.joinToString(";")}\nenv=${config.env().joinToString(" ")}\nargs:\n" + args.joinToString("\n") + "\n")
             // An app may read its own log lines without any permission.
             logcat = ProcessBuilder("logcat", "-v", "threadtime", "--pid=${Process.myPid()}",
                 "-f", File(dir, "live.log").path, "-r", "32768", "-n", "2").redirectErrorStream(true).start()

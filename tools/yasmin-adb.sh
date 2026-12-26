@@ -15,6 +15,7 @@ usage: tools/yasmin-adb.sh <command>
   run <TITLE_ID|path>    stop a running game and start this one
   stop                   stop the app
   live "<k=v;k=v>"       change live knobs of the running game, e.g. live "skip=2b3be82b"; live "" clears
+  env "<K=V;--flag v>"   variables and options for every start at a debug level; env "" clears
   log                    follow the emulator log
   crash                  Android's crash buffer and the app's last exit reasons
   report [folder]        make a diagnostics zip on the phone and copy it here
@@ -49,6 +50,7 @@ case "$command" in
     status | games) send "$command" ;;
     level | shaders) send "$command" "${1:?value missing; see help}" ;;
     live) send live "${1-}" ;;
+    env) send env "${1-}" ;;
     run)
         "$ADB" shell am force-stop "$PKG"
         "$ADB" shell "am start -n $PKG/$NS.AdbLaunch --es game $(q "${1:?title ID or path missing}")"

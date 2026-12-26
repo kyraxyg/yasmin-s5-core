@@ -46,6 +46,10 @@ class DebugReceiver : BroadcastReceiver() {
             DebugSession.setLive(context, command.text)
             "live=" + command.text.trim().replace('\n', ';')
         }
+        is DebugCommand.Overrides -> {
+            DebugSession.setOverrides(context, command.lines)
+            "env=" + command.lines.joinToString(";") + " (from the next game start, needs a debug level)"
+        }
         is DebugCommand.Invalid -> "error: ${command.reason}"
     }
 
@@ -57,6 +61,7 @@ class DebugReceiver : BroadcastReceiver() {
             "shaders=" + config.dumpShaders,
             "live=" + DebugSession.live(context).replace('\n', ';'),
             "test_settings=" + DebugSession.testSettings(context).replace('\n', ';'),
+            "env=" + config.overrides.joinToString(";"),
             "folder=" + DebugSession.folder(context).path,
             "games=" + LauncherSettings(context).gamesRoot,
         ).joinToString("\n")

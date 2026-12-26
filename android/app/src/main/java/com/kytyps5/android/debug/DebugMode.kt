@@ -24,8 +24,14 @@ enum class DebugLevel(val storageValue: String, val label: String, val descripti
     }
 }
 
-data class DebugConfig(val level: DebugLevel = DebugLevel.OFF, val dumpShaders: Boolean = false) {
+/** [overrides]: KEY=VALUE variables and "--flag value" options from adb for each start; ignored at level OFF. */
+data class DebugConfig(
+    val level: DebugLevel = DebugLevel.OFF,
+    val dumpShaders: Boolean = false,
+    val overrides: List<String> = emptyList(),
+) {
     val active: Boolean get() = level != DebugLevel.OFF
+    private val overrideEnv get() = if (active) overrides.filter { !it.startsWith("--") } else emptyList()
 
     /** KEY=VALUE lines. */
     fun env(): List<String> = buildList {
@@ -56,7 +62,8 @@ data class DebugConfig(val level: DebugLevel = DebugLevel.OFF, val dumpShaders: 
 
     /** The game's own variables win over the debug level's. */
     fun mergeEnv(lines: Array<String>?): Array<String> {
-        val own = lines.orEmpty()
+        val forced = overrideEnv.map { it.substringBefore('=') }.toSet()
+        val own = lines.orEmpty().filter { it.substringBefore('=').trim() !in forced } + overrideEnv
         val keys = own.map { it.substringBefore('=').trim() }.toSet()
         return (env().filter { it.substringBefore('=') !in keys } + own).toTypedArray()
     }
@@ -69,6 +76,21 @@ data class DebugConfig(val level: DebugLevel = DebugLevel.OFF, val dumpShaders: 
             add(shaderFolder)
         }
     }.toTypedArray()
+
+    /** The final command line with the adb overrides in place of the options they replace. */
+    fun override(args: Array<String>): Array<String> {
+        if (!active || overrides.isEmpty()) return args
+        val flags = overrides.filter { it.startsWith("--") }.map { it.split(Regex("\\s+"), 2) }
+        val withValue = flags.filter { it.size == 2 }.map { it[0] }.toSet()
+        val kept = ArrayList<String>(args.size)
+        var index = 0
+        while (index < args.size) {
+            if (args[index] in withValue) index += 2 else kept += args[index++]
+        }
+        // --env comes last: the emulator applies it in order, so it also wins over a preset's.
+        return (kept + flags.filter { it.size == 2 || it[0] !in kept }.flatten() +
+            overrideEnv.flatMap { listOf("--env", it) }).toTypedArray()
+    }
 
     companion object {
         /** Every variable a level can set: cleared before each launch so none outlives its session. */
@@ -85,10 +107,12 @@ sealed interface DebugCommand {
     data class SetLevel(val level: DebugLevel) : DebugCommand
     data class Shaders(val on: Boolean) : DebugCommand
     data class Live(val text: String) : DebugCommand
+    data class Overrides(val lines: List<String>) : DebugCommand
     data class Invalid(val reason: String) : DebugCommand
 
     companion object {
         const val MAX_LIVE = 4000
+        private val OVERRIDE = Regex("[A-Za-z_][A-Za-z0-9_]*=.*|--[a-z0-9-]+( .+)?")
 
         /** One knob per line, the way the emulator reads them. */
         fun knobs(value: String?): String = value.orEmpty().split(';', '\n').map { it.trim() }
@@ -109,7 +133,11 @@ sealed interface DebugCommand {
             "live" -> knobs(value).let {
                     if (it.length > MAX_LIVE) Invalid("live text is longer than $MAX_LIVE bytes") else Live(it)
                 }
-            else -> Invalid("unknown command $command; use status, games, level, shaders, live or export")
+            "env" -> knobs(value).lines().filter { it.isNotEmpty() }.let { lines ->
+                    val bad = lines.firstOrNull { !it.matches(OVERRIDE) }
+                    if (bad != null) Invalid("not KEY=VALUE or --flag value: $bad") else Overrides(lines)
+                }
+            else -> Invalid("unknown command $command; use status, games, level, shaders, live, env or export")
         }
     }
 }

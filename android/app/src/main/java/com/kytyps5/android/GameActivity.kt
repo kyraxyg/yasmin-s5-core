@@ -110,7 +110,7 @@ class GameActivity : SDLActivity() {
                 debug.args(baseArgs, DebugSession.shaderFolder(this).path),
             presetLaunch,
         )
-        val result = PresentationOptions.applyToArgs(merged,intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV))
+        val result = debug.override(PresentationOptions.applyToArgs(merged,intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV)))
         // Everything else stays as in a game start: the translation depends on it.
         return if (preparing) result + arrayOf(LaunchArgs.FLAG_PREPARE_SHADERS,
             ShaderPreparation.progressFile(this).absolutePath) else result
