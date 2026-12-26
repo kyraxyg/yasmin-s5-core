@@ -417,14 +417,14 @@ class LaunchArgsTest {
     }
 
     @Test
-    fun astroBotWalksShaderInputsOnWorkersWithoutTheHleRing() {
+    fun astroBotRunsWithoutTheHleRingAndKeepsTheFanOutAutomatic() {
         fun env(title: String): List<String> {
             val args = LaunchArgs.forGame("/games/g", Resolution.HD_720, titleId = title)
             return args.indices.filter { args[it] == "--env" }.map { args[it + 1] }
         }
         val keys = listOf("KYTY_GPU_FAN=", "KYTY_FAN_AUTO", "KYTY_PIPE_BATCH=", "KYTY_RECENT_HLE_RING=")
         for (title in listOf("PPSA21567", "ppsa21567")) {
-            assertEquals(listOf("KYTY_FAN_AUTO_ON_US=4", "KYTY_FAN_AUTO_OFF_US=2", "KYTY_RECENT_HLE_RING=0"),
+            assertEquals(listOf("KYTY_RECENT_HLE_RING=0"),
                 env(title).filter { e -> keys.any { e.startsWith(it) } })
         }
         assertEquals(0, env("PPSA21564").count { e -> keys.any { e.startsWith(it) } })

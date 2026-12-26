@@ -1485,3 +1485,16 @@ Device: AYN Odin 3, Astro Bot (PPSA21567), first level, GPU probe 4.55 ms (full 
 - Mesh merge never merged a dispatch in any session. Cause not proven, nothing changed.
 - Handheld gyro: SDL now gives the device sensors to pads without their own. Axes checked on the host only.
 - Unconfirmed until a device run: every effect of this build.
+
+Delivery: versionCode 122, run 52002071089, revision 905a09fa05000b74b7c3caf4064bf6e753ff8a5c, artifact 17933606186,
+APK SHA-256 3afb1a3b4782a08700de7042a45422d87608d15a99b165ce3658a2f9dca48a0a, signer SHA-256 190327749d51...bb.
+Device run (AYN Odin 3, 2026-12-26, first level on foot, same camera as versionCode 119, GPU probe 4.5 ms):
+- Defect found: the sky was dark blue. One start with the fan-out on during loading showed it, also after gpu_fan=0; one
+  start with gpu_fan=0 from the beginning did not, and it stayed right when the fan-out was switched on later. The six plant
+  programs were changed in both starts. The faulty read is not located. Correction: the lower limits are taken back.
+- With gpu_fan=0: 5.05 fps (four phases, 4.98 to 5.11), versionCode 119 in the same place 4.67 (4.61 and 4.73), at about
+  225 instead of 270 % CPU. Different sessions, one each; the shares of the HLE ring and the plants are not separated.
+  GPU time per frame hardly changed (about 188 to 183 ms), so the plant atomic was not the cost of those programs.
+- gpu_fan=1 against 0 here: 5.26 against 5.05 fps, at about 335 instead of 225 % CPU.
+- [ASTRO_FOLIAGE] is logged for the plant programs now. The app holds the device accelerometer and gyroscope; tilt
+  directions in the game are not checked yet.
