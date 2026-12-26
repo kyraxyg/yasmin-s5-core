@@ -84,15 +84,17 @@ inline constexpr uint32_t JitterPhases = 32;
 	       (pass == scene || pass == Size {scene.width / 2, scene.height / 2});
 }
 
-// --render-scale of a colour image. The guest's upscaled image keeps its size, or the upscaler
-// would have nothing to write into; it is the only frame-like size between 1080p and 2160p.
-[[nodiscard]] constexpr bool KeepsGuestSize(Size image) {
-	return image.width > 1920 && image.width < 3840 && image.width * 9 == image.height * 16;
+// The guest picks the size of the scene from its frame time: 3840x2160, 3328x1872, 2432x1368 or
+// 1920x1080, with an output of 3840x2160 or 2432x1368. So 2432x1368 may be the scene, which
+// --render-scale must shrink, or the output of a smaller scene. Only that output keeps its guest
+// size, or the upscaler would have nothing to write into. Empty: every image is scaled.
+[[nodiscard]] constexpr Size HeldSize(Size scene, Size output) {
+	return scene.width != 0 && scene.width < output.width && output.width < 3840 ? output : Size {};
 }
-// Scale of the 3840x2160 output the composite draws: 1080p when it shows the upscaled image,
-// else the render scale (menus; the presentation upscales those).
-[[nodiscard]] constexpr float CompositeScale(float render_scale, Size upscaled) {
-	return KeepsGuestSize(upscaled) ? std::max(render_scale, 0.5f) : render_scale;
+// Scale of the 3840x2160 output the composite draws: 1080p when it shows an image held at guest
+// size, else the render scale (menus; the presentation upscales those).
+[[nodiscard]] constexpr float CompositeScale(float render_scale, bool shows_held) {
+	return shows_held ? std::max(render_scale, 0.5f) : render_scale;
 }
 
 enum Flags : uint32_t { HasMotion = 1u, HasDepth = 2u, DepthReversed = 4u };

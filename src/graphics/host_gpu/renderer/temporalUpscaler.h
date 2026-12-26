@@ -30,6 +30,14 @@ public:
 	// The option is on and the running title is supported.
 	[[nodiscard]] static bool Enabled();
 
+	// Images of this guest size are not scaled at the moment (TemporalUpscale::HeldSize).
+	[[nodiscard]] static bool Holds(uint32_t width, uint32_t height) {
+		return s_held.width != 0 && s_held == TemporalUpscale::Size {width, height};
+	}
+	// Call before the targets of the guest's upscaling draw are acquired.
+	static void Hold(const PreparedBindings& pixel, vk::Extent3D output);
+	static void Release() { s_held = {}; }
+
 	// The viewport offset of a draw in host pixels, and a note of the scene's depth buffer.
 	[[nodiscard]] TemporalUpscale::Vec2 SceneJitter(const RenderDepthInfo& depth, bool indexed,
 	                                                uint32_t vertices, const RenderState& rendering,
@@ -51,6 +59,8 @@ public:
 
 private:
 	void CreatePipeline(vk::Format format);
+
+	static TemporalUpscale::Size s_held;
 
 	GraphicContext&         m_graphics;
 	vk::Sampler             m_linear     = nullptr;

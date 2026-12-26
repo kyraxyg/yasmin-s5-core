@@ -1639,6 +1639,9 @@ void RenderExecutor::RebindImages(PreparedBindings& prepared) {
 				    !ShaderRecompiler::IR::PushData::RescaleStage(program.stage)) {
 					image.BlockScaling();
 				}
+				if (image.scaled && image.HeldAtGuestSize()) {
+					image.SetScaled(false); // scaled while the guest used another size
+				}
 			}
 			if (resource.mip_mode == ShaderRecompiler::IR::ImageMipMode::Dynamic) {
 				EXIT_IF(resource.mip_count == 0u ||

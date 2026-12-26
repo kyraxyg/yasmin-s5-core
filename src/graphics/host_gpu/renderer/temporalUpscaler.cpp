@@ -49,6 +49,14 @@ bool TemporalUpscaler::Enabled() {
 	return enabled;
 }
 
+Policy::Size TemporalUpscaler::s_held;
+
+void TemporalUpscaler::Hold(const PreparedBindings& pixel, vk::Extent3D output) {
+	s_held = pixel.images.size() == 3
+	             ? Policy::HeldSize(SizeOf(pixel.images[1].desc.info.extent), SizeOf(output))
+	             : Policy::Size {};
+}
+
 TemporalUpscaler::~TemporalUpscaler() {
 	auto& device = m_graphics.device;
 	device.destroyPipeline(m_pipeline, nullptr);

@@ -62,7 +62,11 @@ public:
 	// color/depth target whose format blits). `scaled`: the current backing is at the scaled
 	// size. `scale_blocked`: a use that cannot be scaled was seen (texel access from a stage
 	// without rescale data, a pass with unscalable attachments); the image stays at guest size.
-	[[nodiscard]] bool CanScale() const noexcept { return scalable && !scale_blocked; }
+	[[nodiscard]] bool CanScale() const noexcept {
+		return scalable && !scale_blocked && !HeldAtGuestSize();
+	}
+	// For now only, unlike scale_blocked (TemporalUpscaler::Holds).
+	[[nodiscard]] bool HeldAtGuestSize() const noexcept;
 	// Switches between the guest-size and scaled backings (both stay allocated once used, so
 	// Vulkan handles and the driver's per-image state survive the switch), blitting the contents
 	// across unless `preserve` is false (the caller overwrites the whole image next). Ends the

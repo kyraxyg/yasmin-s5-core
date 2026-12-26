@@ -809,6 +809,8 @@ RenderState RenderExecutor::AcquireRenderTargets(CommandBuffer& buffer, RenderCo
 		auto& image = cache.GetImage(id);
 		if (pass_scaled) {
 			image.SetScaled(true);
+		} else if (image.HeldAtGuestSize()) {
+			image.SetScaled(false);
 		} else if (image.scalable) {
 			image.BlockScaling();
 		}
@@ -3325,20 +3327,25 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	auto& pipeline = *pipeline_ptr;
 
 	const int frame = m_context.GetGpu().GetFrameNum();
+	if (m_temporal_upscaler != nullptr && state.depth_info.image_id) {
+		// The scene went back to the size of the held output, which itself never has a depth buffer.
+		const auto& extent = state.depth_info.desc.info.extent;
+		if (TemporalUpscaler::Holds(extent.width, extent.height)) TemporalUpscaler::Release();
+	}
+	if (m_temporal_upscaler != nullptr && state.ps_active && state.color_count == 2 &&
+	    state.ps_input_info.stage.program->shader_hash == TemporalUpscale::UpscaleShader) {
+		TemporalUpscaler::Hold(*bindings.pixel, state.color_info[0].desc.info.extent);
+	}
 	if (m_temporal_upscaler != nullptr && state.ps_active && state.color_count == 1 &&
 	    state.ps_input_info.stage.program->shader_hash == TemporalUpscale::CompositeShader) {
 		// The composite covers the output, so the output can change size here.
-		TemporalUpscale::Size upscaled {};
-		for (const auto& image: bindings.pixel->images) {
-			const TemporalUpscale::Size size {image.desc.info.extent.width,
-			                                  image.desc.info.extent.height};
-			if (TemporalUpscale::KeepsGuestSize(size)) {
-				upscaled = size;
-			}
-		}
+		const bool shows_held = std::ranges::any_of(bindings.pixel->images, [](const auto& image) {
+			const auto& extent = image.desc.info.extent;
+			return TemporalUpscaler::Holds(extent.width, extent.height);
+		});
 		m_context.GetTextureCache()
 		    .GetImage(state.color_info[0].image_id)
-		    .ChangeScale(TemporalUpscale::CompositeScale(Config::GetRenderScale(), upscaled));
+		    .ChangeScale(TemporalUpscale::CompositeScale(Config::GetRenderScale(), shows_held));
 	}
 
 	vk::ImageAspectFlags feedback_aspects;

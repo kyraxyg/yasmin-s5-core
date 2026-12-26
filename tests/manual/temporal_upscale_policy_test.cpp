@@ -64,10 +64,14 @@ int main() {
 	CHECK(!MovesWithJitter(true, true, 300, {2048, 2048}, scene));   // shadows
 	CHECK(!MovesWithJitter(true, true, 300, {0, 0}, {0, 0}));        // no scene yet
 
-	CHECK(KeepsGuestSize({2432, 1368}) && !KeepsGuestSize(scene) && !KeepsGuestSize({3840, 2160}));
-	CHECK(!KeepsGuestSize({2048, 2048})); // an atlas
+	// Only the output of a smaller scene is held; a scene of the same size must be scaled.
+	const Size middle {2432, 1368}, high {3328, 1872}, full {3840, 2160};
+	CHECK(HeldSize(scene, middle) == middle);
+	CHECK(HeldSize(middle, middle) == Size {} && HeldSize(middle, full) == Size {});
+	CHECK(HeldSize(high, full) == Size {} && HeldSize(full, full) == Size {});
+	CHECK(HeldSize({}, middle) == Size {});
 	const float third = 1.0f / 3.0f;
-	CHECK(CompositeScale(third, {2432, 1368}) == 0.5f && CompositeScale(third, {3840, 2160}) == third);
-	CHECK(CompositeScale(0.75f, {2432, 1368}) == 0.75f && CompositeScale(third, {}) == third);
+	CHECK(CompositeScale(third, true) == 0.5f && CompositeScale(third, false) == third);
+	CHECK(CompositeScale(0.75f, true) == 0.75f);
 	std::puts("temporal_upscale_policy_test: ok");
 }

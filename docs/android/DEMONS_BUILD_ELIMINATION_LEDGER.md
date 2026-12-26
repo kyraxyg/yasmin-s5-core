@@ -1357,3 +1357,17 @@ versionCode 110 (109 was a cancelled run), APK SHA-256
 2b387531d1e5c06b2a04eb3ecb4280467c380bcff7b86bd8494cc870b7724734. Signature (same certificate as versionCode 108),
 package audit, revision and GSR 2 inside `libmain.so` verified. Awaiting a device run: picture, stability and GPU cost of
 GSR 2 in the game are unconfirmed.
+
+## YasminS5: first device run of GSR 2 in Astro Bot, scene resolution (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: a 370 s session of versionCode 110 (space hub, then the entry of a jungle level), against that of versionCode 108.
+- Confirmed: GSR 2 replaced the game's upscaling in every recorded mode, without a refusal or a device loss.
+- Regression of versionCode 110: the game lowers its scene from 3840x2160 through 3328x1872 and 2432x1368 to 1920x1080. The
+  size rule took both middle sizes for the upscaled output and left whole scenes unscaled (versionCode 108: 1109x624 and
+  811x456). One pass alone then cost about 0.6 s per frame, and GPU-written images grew from about 0.85 to 1.9 GiB.
+- The session ended with Android's exit reason 3 (low memory) at 10.3 GB while the level loaded, not with a GPU error.
+- Correction: the output is held at guest size only while the scene is smaller than it, decided at the upscaling draw and
+  dropped as soon as a depth buffer of that size is drawn. `temporal_upscale_policy_test` covers the recorded pairs.
+- Not the regression: the hub ran at 8 to 9 FPS with the scene already at 640x360. Its largest costs were a 3840x2160
+  compute pass (0xe507699f996f8f5f, 17 ms) and one draw pass (0xe74065073874d4ce, 18 ms). versionCode 108 has no hub capture.

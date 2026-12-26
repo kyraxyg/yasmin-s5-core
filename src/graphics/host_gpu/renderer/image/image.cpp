@@ -1111,10 +1111,7 @@ Image::Image(GraphicContext& graphics, CommandScheduler& scheduler, const ImageI
 	                            info.type == Prospero::ImageType::kColor2D &&
 	                            info.extent.depth == 1 && info.samples == 1 &&
 	                            info.resources.levels == 1 && !info.IsBlock();
-	// The game's upscaled image stays at guest size for the temporal upscaler to fill.
-	const bool upscaled = TemporalUpscaler::Enabled() && !info.IsDepth() &&
-	                      TemporalUpscale::KeepsGuestSize({info.extent.width, info.extent.height});
-	scalable = RenderScale::Active(scale) && (regular_geometry || depth_geometry) && !upscaled &&
+	scalable = RenderScale::Active(scale) && (regular_geometry || depth_geometry) &&
 	           ScaleBlitSupported(graphics, info.pixel_format, scale_filter) &&
 	           (!info.IsDepth() ||
 	            (Config::GetRenderScaleFlags() & Config::RENDER_SCALE_FLAG_NO_DEPTH) == 0);
@@ -1327,6 +1324,10 @@ void Image::SetScaled(bool want_scaled, bool preserve) {
 	SwapBackings();
 	scaled               = want_scaled;
 	last_scale_swap_tick = g_scale_clock.load(std::memory_order_relaxed);
+}
+
+bool Image::HeldAtGuestSize() const noexcept {
+	return TemporalUpscaler::Holds(info.extent.width, info.extent.height);
 }
 
 void Image::ChangeScale(float factor) {
