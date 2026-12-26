@@ -1464,3 +1464,7 @@ claude/astro-perf of this repository (34bae7e), written by the same session.
 - Checked here: codec round trip, record file, shader environment, mip and memory rules, app unit tests, source gate. The
   materialization test stops at "exact memo rebuilt a stale entry key" with and without these commits.
 - Unconfirmed until a device run: every effect of versionCode 117 and of this one.
+
+Delivery: versionCode 119, run 51981043172, revision 1c2cac7c61ff8f06dc3b615ef5e6d32bdfb06dfd, artifact 17925283435,
+APK SHA-256 1082414153a12e15e09cff33f10ab8a33e5d6552f974e84c039e0fa138124564, signer SHA-256 190327749d51...bb.
+Audit passed; the revision, KYTY_ASTRO_FOLIAGE and prepare-shaders were found in libmain.so. Not run on the device yet.
