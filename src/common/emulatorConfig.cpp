@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <memory>
+#include <cstdlib>
+#include <optional>
 
 namespace Config {
 
@@ -102,16 +104,33 @@ uint32_t GetVblankFrequency() {
 	return std::clamp(g_config->vblank_frequency, 30u, 360u);
 }
 
+// KYTY_RENDER_PASS_MODE=0..2 / KYTY_LAYOUT_MODE=0..2 / KYTY_RENDER_SCALE=<f> win over the command
+// line, so a test start over adb can change them (it sets environment variables only).
+static std::optional<float> EnvNumber(const char* name) {
+	const char* text = std::getenv(name);
+	if (text == nullptr) return std::nullopt;
+	char*       end   = nullptr;
+	const float value = std::strtof(text, &end);
+	if (end == text || *end != '\0' || !(value >= 0.0f)) return std::nullopt;
+	return value;
+}
+
 uint32_t GetRenderPassMode() {
+	static const auto env = EnvNumber("KYTY_RENDER_PASS_MODE");
+	if (env.has_value()) return static_cast<uint32_t>(std::min(*env, 2.0f));
 	const auto mode = g_config->render_pass_mode;
 	return mode == RENDER_PASS_MODE_AUTO ? mode : std::min(mode, 2u);
 }
 
 uint32_t GetLayoutMode() {
+	static const auto env = EnvNumber("KYTY_LAYOUT_MODE");
+	if (env.has_value()) return static_cast<uint32_t>(std::min(*env, 2.0f));
 	return std::min(g_config->layout_mode, 2u);
 }
 
 float GetRenderScale() {
+	static const auto env = EnvNumber("KYTY_RENDER_SCALE");
+	if (env.has_value()) return std::clamp(*env, MIN_RENDER_SCALE, MAX_RENDER_SCALE);
 	return std::clamp(g_config->render_scale, MIN_RENDER_SCALE, MAX_RENDER_SCALE);
 }
 
