@@ -1764,6 +1764,10 @@ struct PipelineCache::ProgramCache {
 		// KYTY_GPU_FAN: the front's walk job for this request (the recorder takes one per request,
 		// in the front's order).
 		std::shared_ptr<WalkFan::WalkJob> prewalk;
+		struct RecycleJob {
+			std::shared_ptr<WalkFan::WalkJob>& job;
+			~RecycleJob() { WalkFan::Recycler().Give(std::move(job)); }
+		} recycle_job {prewalk};
 		auto prewalk_reason = WalkFan::Outcome::Count;
 		if (auto* list = WalkFan::PrewalkSlot(); list != nullptr) {
 			prewalk = list->Next(prewalk_reason);
@@ -2074,7 +2078,7 @@ struct PipelineCache::ProgramCache {
 			sink.Push(nullptr, WalkFan::Outcome::CallSource);
 			return;
 		}
-		auto job         = std::make_shared<WalkFan::WalkJob>();
+		auto job         = WalkFan::Recycler().Take();
 		job->plan        = &entry->resource_plan;
 		job->entry       = entry;
 		job->stage       = static_cast<uint32_t>(stage);
@@ -3555,6 +3559,8 @@ PipelineCache::GraphicsPrograms PipelineCache::GetGraphicsPrograms(
 	uint32_t          push_data_cursor = first_cursor();
 	GraphicsPrograms  result;
 	auto              first_push_data_cursor = push_data_cursor;
+	bool              hinted                 = false;
+	bool              use_hint               = PackedVaryings::HintsEnabled();
 	const auto        request = [&] {
 	    for(;;) {
 		result = {};
@@ -3565,6 +3571,13 @@ PipelineCache::GraphicsPrograms PipelineCache::GetGraphicsPrograms(
 		if (pixel_active) {
 			result.pixel = m_program_cache->Get(pixel_params, pixel_info, push_data_cursor, allow_async);
 			result.ready = result.ready && static_cast<bool>(result.pixel);
+		}
+		// Ask for the packed-varying vertex variant right away when this pair needed it before.
+		// The check below still decides: a wrong guess only costs the request it would have made.
+		if (use_hint && pixel_active && pixel_info.packed_varyings_allowed &&
+		    vertex_info[0].packed_varyings.count == 0) {
+			hinted = m_packed_varying_hints.Find(vertex_params[0].hash, pixel_params.hash,
+			                                      vertex_info[0].packed_varyings);
 		}
 		for (uint32_t i = 0; i < (tess_active ? 3u : 1u); i++) {
 			result.vertex[i] =
@@ -3622,9 +3635,19 @@ PipelineCache::GraphicsPrograms PipelineCache::GetGraphicsPrograms(
 			                                                               : "auto");
 		}
 	}
+	if (hinted && result.pixel && pixel_info.stage.program != nullptr &&
+	    !PackedVaryings::Matches(vertex_info[0].packed_varyings,
+	                             pixel_info.stage.program->info.packed_varyings)) {
+		// This permutation of the pixel shader reads other varyings: start from the plain variant.
+		m_packed_varying_hints.Forget(vertex_params[0].hash, pixel_params.hash);
+		vertex_info[0].packed_varyings.count = 0;
+		use_hint                             = false;
+		hinted                               = false;
+		request();
+	}
 	// A pixel shader whose manual interpolation became packed varyings needs a vertex shader that
 	// writes them: once both are known, the vertex shader is requested again with that request.
-	if (pixel_active && pixel_info.packed_varyings_allowed && result.pixel && result.vertex[0] &&
+	if (!hinted && pixel_active && pixel_info.packed_varyings_allowed && result.pixel && result.vertex[0] &&
 	    pixel_info.stage.program != nullptr && vertex_info[0].stage.program != nullptr &&
 	    !pixel_info.stage.program->info.packed_varyings.empty()) {
 		const auto& varyings = pixel_info.stage.program->info.packed_varyings;
@@ -3659,6 +3682,7 @@ PipelineCache::GraphicsPrograms PipelineCache::GetGraphicsPrograms(
 				      .flat             = static_cast<uint8_t>(varying.flat ? 1u : 0u),
 				};
 			}
+			m_packed_varying_hints.Remember(vertex_params[0].hash, pixel_params.hash, packed);
 		}
 		request();
 	}

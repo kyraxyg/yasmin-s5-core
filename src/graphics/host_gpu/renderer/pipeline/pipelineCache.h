@@ -4,6 +4,7 @@
 #include "common/abi.h"
 #include "common/assert.h"
 #include "common/common.h"
+#include "graphics/host_gpu/renderer/pipeline/packedVaryingHints.h"
 #include "graphics/host_gpu/renderer/pipeline/shaderWorkerPool.h"
 #include "graphics/host_gpu/renderer/astroGraphicsReadiness.h"
 #include "graphics/host_gpu/renderer/renderTarget.h"
@@ -268,6 +269,7 @@ private:
 	AstroGraphics::ReadinessPolicy    m_graphics_readiness {};
 	std::unique_ptr<ShaderWorkerPool> m_workers;
 	std::unique_ptr<ProgramCache>     m_program_cache;
+	PackedVaryings::Hints<ShaderPackedVaryingRequest> m_packed_varying_hints;
 	vk::PipelineCache             m_driver_cache = nullptr;
 	std::filesystem::path         m_driver_cache_path;
 	std::chrono::steady_clock::time_point m_next_driver_cache_save;

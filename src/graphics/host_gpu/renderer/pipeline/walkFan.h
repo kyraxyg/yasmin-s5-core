@@ -96,6 +96,9 @@ struct WalkJob {
 
 private:
 	friend class WalkPool;
+	friend class JobRecycler;
+	// Back to a new job's state, except that the vectors keep their capacity.
+	void Reset();
 	enum class State : uint8_t { Queued, Running, Done };
 	bool TryClaim();
 	void Finish();
@@ -105,6 +108,25 @@ private:
 	std::condition_variable m_done;
 	uint32_t                m_waiters = 0; // threads sleeping on m_done (under m_mutex)
 };
+
+// Finished jobs on their way back to the front, so a request neither allocates a job and its
+// result vectors on the front and a worker nor frees them on the recorder (thousands per frame).
+// A job is handed out again only when nobody else holds it.
+class JobRecycler {
+public:
+	static constexpr size_t MaxKept = 8192;
+
+	// A fresh or recycled job, in the state of a new one.
+	[[nodiscard]] std::shared_ptr<WalkJob> Take();
+	// Recorder: done with this job (null is ignored).
+	void Give(std::shared_ptr<WalkJob>&& job);
+	[[nodiscard]] size_t Kept() const;
+
+private:
+	mutable std::mutex                    m_mutex;
+	std::deque<std::shared_ptr<WalkJob>> m_jobs; // oldest first
+};
+[[nodiscard]] JobRecycler& Recycler();
 
 // The recorder's verdict on a finished job (the pickup rule): not ok -> Failed; any refused read
 // -> Refused* by its first reason (even when no range was recorded); otherwise Accepted when no GPU

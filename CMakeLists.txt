@@ -709,6 +709,9 @@ target_include_directories(pipe_spin_tests PRIVATE ${inc_headers})
 
 add_executable(fan_auto_policy_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/FanAutoPolicyTests.cpp")
 target_include_directories(fan_auto_policy_tests PRIVATE ${inc_headers})
+
+add_executable(packed_varying_hints_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/PackedVaryingHintsTests.cpp")
+target_include_directories(packed_varying_hints_tests PRIVATE ${inc_headers})
 add_executable(half_rate_tiles_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/HalfRateTilesTests.cpp")
 target_include_directories(half_rate_tiles_tests PRIVATE ${inc_headers})
 

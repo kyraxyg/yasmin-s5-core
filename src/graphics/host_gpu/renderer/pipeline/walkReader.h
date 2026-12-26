@@ -117,6 +117,11 @@ public:
 
 	[[nodiscard]] const Reads& GetReads() const { return m_reads; }
 	[[nodiscard]] Reads        TakeReads() { return std::move(m_reads); }
+	// Starts with an earlier record's storage (its contents are dropped).
+	void AdoptStorage(Reads&& reads) {
+		reads.Clear();
+		m_reads = std::move(reads);
+	}
 	[[nodiscard]] uint64_t     Generation() const { return m_view->generation; }
 
 	// The worker read: fold, record, refuse GPU-modified or unbacked bytes, copy from the alias.

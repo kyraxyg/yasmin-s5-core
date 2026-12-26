@@ -51,6 +51,7 @@ void WalkJob::Run(const WalkContext& context) {
 	};
 	if (has_workgroup_counts) base.workgroup_counts = workgroup_counts;
 	WalkReader::WorkerWalk walk(view, context.memory);
+	walk.AdoptStorage(std::move(reads));
 	{
 		const auto guard = walk.ThreadReader();
 		ok = IR::MaterializeResources(*plan, ThreadScratch(), walk.Runtime(base), resources, specialization);
@@ -93,6 +94,64 @@ bool WalkJob::TakeOrWait(const WalkContext& context) {
 		--m_waiters;
 	}
 	return false;
+}
+
+void WalkJob::Reset() {
+	plan  = nullptr;
+	entry = nullptr;
+	stage = 0;
+	user_data.clear();
+	shader_base           = 0;
+	workgroup_counts      = {};
+	has_workgroup_counts  = false;
+	indirect_args_address = 0;
+	mapped                = nullptr;
+	view.reset();
+	reads.Clear();
+	view_generation = 0;
+	ok              = false;
+	walk_ns         = 0;
+	m_waiters       = 0;
+	m_state.store(State::Queued, std::memory_order_relaxed);
+}
+
+std::shared_ptr<WalkJob> JobRecycler::Take() {
+	std::shared_ptr<WalkJob> job;
+	{
+		std::lock_guard lock(m_mutex);
+		// The oldest one: a worker that lost the race for it (TryClaim) has let go by now.
+		if (!m_jobs.empty() && m_jobs.front().use_count() == 1) {
+			job = std::move(m_jobs.front());
+			m_jobs.pop_front();
+		}
+	}
+	if (!job) return std::make_shared<WalkJob>();
+	// Pairs with the release of the last other holder's reference.
+	std::atomic_thread_fence(std::memory_order_acquire);
+	job->Reset();
+	return job;
+}
+
+void JobRecycler::Give(std::shared_ptr<WalkJob>&& job) {
+	if (!job) return;
+	{
+		std::lock_guard lock(m_mutex);
+		if (m_jobs.size() < MaxKept) {
+			m_jobs.push_back(std::move(job));
+			return;
+		}
+	}
+	job.reset();
+}
+
+size_t JobRecycler::Kept() const {
+	std::lock_guard lock(m_mutex);
+	return m_jobs.size();
+}
+
+JobRecycler& Recycler() {
+	static JobRecycler recycler;
+	return recycler;
 }
 
 Outcome Accept(const WalkJob& job, const WalkContext& context) {

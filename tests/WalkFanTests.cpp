@@ -1,4 +1,5 @@
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
+#include "graphics/host_gpu/renderer/ufcPerf.h"
 #include "graphics/shader/recompiler/ir/ShaderIR.h"
 #include "graphics/shader/recompiler/ir/passes/ResourceMaterialization.h"
 
@@ -17,6 +18,11 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+// The walker's stage timer; this fixture links no profiler.
+namespace Libs::Graphics::UfcPerf {
+Stage SwitchStage(Stage next) { return next; }
+} // namespace Libs::Graphics::UfcPerf
 
 // Walk fan-out (graphics/host_gpu/renderer/pipeline/walkFan.h): pool walks equal inline walks,
 // the recorder can take a job no worker started, the pickup rule, and a protect landing during
@@ -608,7 +614,36 @@ void DbgExit(int) {
 }
 } // namespace Common
 
+// JobRecycler: a job comes back only when nobody else holds it, as new, with its storage kept.
+void TestJobRecycler() {
+	Fan::JobRecycler recycler;
+	auto             job  = recycler.Take();
+	auto* const      raw  = job.get();
+	job->stage            = 3;
+	job->ok               = true;
+	job->shader_base      = 0x1000;
+	job->view_generation  = 9;
+	job->user_data        = {1, 2, 3};
+	job->reads.Note(16, 32);
+	job->resources.flattened_srt.assign(64, 7);
+	auto held = job; // a worker that has not let go yet
+	recycler.Give(std::move(job));
+	Check(recycler.Kept() == 1, "a given job is kept");
+	Check(recycler.Take().get() != raw, "a job somebody holds is not handed out");
+	Check(recycler.Kept() == 1, "...and stays");
+	held.reset();
+	job = recycler.Take();
+	Check(job.get() == raw && recycler.Kept() == 0, "the released job is handed out");
+	Check(job->stage == 0 && !job->ok && job->shader_base == 0 && job->view_generation == 0 &&
+	          job->user_data.empty() && job->reads.ranges.empty() && !job->Done(),
+	      "in the state of a new job");
+	Check(job->resources.flattened_srt.capacity() >= 64, "with its storage");
+	recycler.Give(nullptr);
+	Check(recycler.Kept() == 0, "null is ignored");
+}
+
 int main() {
+	TestJobRecycler();
 	TestPrewalkListOrder();
 	TestConcurrentBranchWalks();
 	TestLookupMemo();
