@@ -1229,11 +1229,36 @@ uint32_t LoadIndirectFormattedX(ValueEmitContext& ctx, const IR::Inst& inst) {
 	});
 }
 
+// The components of a raw load are consecutive dwords unless the V# swizzles them. Separate
+// addresses, each with its own wrap guard, hide that from the driver: it then reads a matrix row
+// with four loads instead of one.
+bool ConsecutiveRawLoad(const EmitterState& state, const IR::MemoryInfo& mem,
+                        const MemoryResourceAccess& resource, uint32_t components) {
+	if (components < 2u || !state.device_features.wide_buffer_loads || BranchlessLoads(state) ||
+	    mem.kind != IR::ResourceKind::Buffer || !RobustBufferLoad(state, resource)) {
+		return false;
+	}
+	const auto packed = StorageBufferPackedStride(state, mem);
+	return (packed & 0x3fffu) == 0u || (packed & (1u << 14u)) == 0u;
+}
+
 uint32_t LoadRawBuffer(ValueEmitContext& ctx, const IR::Inst& inst, const IR::MemoryInfo& mem,
                        const MemoryResourceAccess& resource, uint32_t components) {
 	auto&      state  = ctx.state;
 	const auto scalar = [&] {
 		std::array<uint32_t, 4> values {};
+		if (ConsecutiveRawLoad(state, mem, resource, components)) {
+			// The limit lies past every bindable range (2 GB), so it changes no in-range read; it
+			// lets the driver prove that base + 3 cannot wrap, which robust merging requires.
+			const auto base = EmitUMin32(state, DwordIndex(ctx, inst, mem, resource.byte_offset),
+			                             ConstantU32(state, 0x1ffffff0u));
+			for (uint32_t component = 0; component < components; component++) {
+				values[component] = LoadWordInBounds(
+				    ctx, resource,
+				    component == 0u ? base : EmitAddU32(state, base, ConstantU32(state, component)));
+			}
+			return ConstructU32Composite(state, components, values);
+		}
 		for (uint32_t component = 0; component < components; component++) {
 			values[component] =
 			    LoadWordPrepared(ctx, inst, RebaseRawComponent(mem, component), resource);
@@ -2010,6 +2035,12 @@ void EmitReadConstBuffer(ValueEmitContext& ctx, const IR::Inst& inst) {
 	const auto element = Binary(
 	    state, spv::OpIAdd, TypeU32(state), index,
 	    Binary(state, spv::OpShiftRightLogical, TypeU32(state), access.byte_offset, ConstantU32(state, 2)));
+	if (state.device_features.robust_constant_loads && RobustBufferLoad(state, access) &&
+	    !BranchlessLoads(state)) {
+		ctx.Define(inst, EmitNative<spv::OpLoad, IR::Type::U32>(
+		                     state, EmitMemoryElementPointer(state, access, element)));
+		return;
+	}
 	const auto condition = EmitMemoryElementInBounds(state, access, element);
 	ctx.Define(inst, EmitValueOrZeroIfCondition(state, condition, [&]() {
 		           return EmitNative<spv::OpLoad, IR::Type::U32>(

@@ -532,6 +532,12 @@ struct ShaderDeviceFeatures {
 	// per-load bounds branch produces: 32-bit buffer loads skip it (KYTY_ROBUST_LOADS; default
 	// Mesa Turnip, needs robustBufferAccess2 with a 4-byte access alignment).
 	bool robust_buffer_loads = false;
+	// The same for scalar constant-buffer reads that stay storage buffers (KYTY_ROBUST_CONST;
+	// default: robust_buffer_loads). Their bounds branch split the block at every constant.
+	bool robust_constant_loads = false;
+	// Raw 2-4 dword buffer loads compute one address and read base + n (KYTY_WIDE_LOADS; needs
+	// robust_buffer_loads), so the driver can merge them into one vector load.
+	bool wide_buffer_loads = false;
 	// Read-only scalar buffers (S_BUFFER_LOAD only, never written or GLC-loaded by the shader)
 	// whose descriptor size is at most this many bytes are bound as uniform buffers and read
 	// with UBO loads, which Mesa ir3 can hoist into its preamble / constant file

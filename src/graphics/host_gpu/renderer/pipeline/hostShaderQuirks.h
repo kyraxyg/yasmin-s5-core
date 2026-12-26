@@ -27,6 +27,8 @@ struct ShaderFastPaths {
 	bool pixel_live_election  = false;
 	bool native_float_min_max = false;
 	bool robust_buffer_loads  = false;
+	bool robust_constant_loads = false;
+	bool wide_buffer_loads     = false;
 	bool lane_exec_branches   = false;
 	// laneBranchDefaults.h: lane_exec_branches for the listed guest shaders (Mesa Turnip, while
 	// KYTY_LANE_BRANCHES is unset; KYTY_LANE_BRANCHES_DEFAULT=0 opts out).

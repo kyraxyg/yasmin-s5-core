@@ -70,7 +70,7 @@ void Check(uint32_t bits, bool scalar, bool robust) {
     compute.host_subgroup_size = 32;
     CollectShaderInfo(program, {.compute = &compute});
     ShaderDeviceFeatures features{};
-    features.robust_buffer_loads = robust;
+    features.robust_buffer_loads = features.robust_constant_loads = robust;
     const auto spirv = ShaderRecompiler::Spirv::EmitProgram(program, {.compute = &compute}, 0, false, features);
     spvtools::SpirvTools tools(SPV_ENV_VULKAN_1_2);
     tools.SetMessageConsumer([](spv_message_level_t, const char*, const spv_position_t&, const char* message) {
@@ -92,6 +92,92 @@ void Check(uint32_t bits, bool scalar, bool robust) {
     Require(disassembly.find("OpArrayLength") == std::string::npos,
             "bounds use the first slice instead of the full logical buffer");
     std::printf("SegmentedBufferTests: bits=%u scalar=%u robust=%u passed\n", bits, scalar, robust);
+}
+// A plain storage-buffer constant read: a bounds branch without driver robustness, a bare load with it.
+void CheckPlainConstant(bool robust_loads, bool robust_constants) {
+    using namespace ShaderRecompiler::IR;
+    Program program;
+    program.stage = ShaderType::Compute;
+    program.wave_size = 32;
+    program.srt_plan_complete = program.resource_tracking_complete = true;
+    program.block_storage.push_back(std::make_unique<Block>());
+    auto* block = program.block_storage.back().get();
+    program.blocks.push_back(block);
+    auto& handle = block->AppendNewInst(ValueOpcode::GetBufferResource,
+        {Value(0u), Value(0u), Value(0u), Value(0u)});
+    handle.SetFlags<uint32_t>(0u);
+    program.descriptor_sources.resize(1);
+    program.descriptor_sources[0].dword_count = 4;
+    BufferResource resource;
+    resource.source = 0;
+    resource.packed_stride = 1;
+    resource.read = resource.scalar = true;
+    program.info.buffers.push_back(resource);
+    program.memory_info.push_back({.kind = ResourceKind::ScalarBuffer, .data_dwords = 1u,
+                                   .data_bits = 32u, .offen = true});
+    auto& load = block->AppendNewInst(ValueOpcode::ReadConstBuffer, {Value(&handle), Value(16u)});
+    load.SetFlags(MemoryFlags{0u, 0u});
+    block->AppendNewInst(ValueOpcode::ReferenceU32, {Value(&load)});
+    ShaderComputeInputInfo compute{};
+    compute.host_subgroup_size = 32;
+    CollectShaderInfo(program, {.compute = &compute});
+    ShaderDeviceFeatures features{};
+    features.robust_buffer_loads = robust_loads;
+    features.robust_constant_loads = robust_constants;
+    const auto spirv = ShaderRecompiler::Spirv::EmitProgram(program, {.compute = &compute}, 0, false, features);
+    spvtools::SpirvTools tools(SPV_ENV_VULKAN_1_2);
+    Require(tools.Validate(spirv), "invalid plain constant SPIR-V");
+    std::string disassembly;
+    Require(tools.Disassemble(spirv, &disassembly), "cannot inspect SPIR-V");
+    const bool branch = disassembly.find("OpULessThan") != std::string::npos;
+    Require(branch == !(robust_loads && robust_constants), "wrong constant bounds branch");
+    std::printf("SegmentedBufferTests: plain constant robust=%u/%u passed\n", robust_loads, robust_constants);
+}
+// A raw four-dword load: one guarded address when consecutive, one per component when swizzled.
+void CheckWideLoad(bool wide, bool swizzle) {
+    using namespace ShaderRecompiler::IR;
+    Program program;
+    program.stage = ShaderType::Compute;
+    program.wave_size = 32;
+    program.srt_plan_complete = program.resource_tracking_complete = true;
+    program.block_storage.push_back(std::make_unique<Block>());
+    auto* block = program.block_storage.back().get();
+    program.blocks.push_back(block);
+    auto& lane = block->AppendNewInst(ValueOpcode::LaneId);
+    auto& handle = block->AppendNewInst(ValueOpcode::GetBufferResource,
+        {Value(0u), Value(0u), Value(0u), Value(0u)});
+    handle.SetFlags<uint32_t>(0u);
+    program.descriptor_sources.resize(1);
+    program.descriptor_sources[0].dword_count = 4;
+    BufferResource resource;
+    resource.source = 0;
+    resource.packed_stride = 16u | (swizzle ? 1u << 14u : 0u);
+    resource.read = true;
+    program.info.buffers.push_back(resource);
+    program.memory_info.push_back({.kind = ResourceKind::Buffer, .data_dwords = 4u,
+                                   .data_bits = 32u, .idxen = true});
+    auto& load = block->AppendNewInst(ValueOpcode::LoadBufferU32x4,
+        {Value(&handle), Value(&lane), Value(0u), Value(0u), Value(true)});
+    load.SetFlags(MemoryFlags{0u, 0u});
+    for (uint32_t i = 0; i < 4u; ++i) {
+        auto& word = block->AppendNewInst(ValueOpcode::CompositeExtractU32x4, {Value(&load), Value(i)});
+        block->AppendNewInst(ValueOpcode::ReferenceU32, {Value(&word)});
+    }
+    ShaderComputeInputInfo compute{};
+    compute.host_subgroup_size = 32;
+    CollectShaderInfo(program, {.compute = &compute});
+    ShaderDeviceFeatures features{};
+    features.robust_buffer_loads = true;
+    features.wide_buffer_loads = wide;
+    const auto spirv = ShaderRecompiler::Spirv::EmitProgram(program, {.compute = &compute}, 0, false, features);
+    spvtools::SpirvTools tools(SPV_ENV_VULKAN_1_2);
+    Require(tools.Validate(spirv), "invalid raw load SPIR-V");
+    std::string text;
+    Require(tools.Disassemble(spirv, &text), "cannot inspect SPIR-V");
+    uint32_t guards = 0;
+    for (size_t at = 0; (at = text.find("OpUGreaterThanEqual", at)) != std::string::npos; ++at) ++guards;
+    Require(guards == (wide && !swizzle ? 1u : 4u), "wrong number of raw load addresses");
+    std::printf("SegmentedBufferTests: raw x4 wide=%u swizzle=%u passed\n", wide, swizzle);
 }
 void CheckSpecialization() {
     using namespace ShaderRecompiler::IR;
@@ -154,6 +240,11 @@ int main() {
     subsystems.Initialize<Libs::LibKernel::Memory::Lifecycle>();
     ShaderInit();
     CheckSpecialization();
+    CheckPlainConstant(false, false);
+    CheckPlainConstant(true, false);
+    CheckPlainConstant(true, true);
+    for (bool wide: {false, true})
+        for (bool swizzle: {false, true}) CheckWideLoad(wide, swizzle);
     for (bool robust: {false, true}) {
         for (uint32_t bits: {8u, 16u, 32u, 64u}) Check(bits, false, robust);
         Check(32u, true, robust);
