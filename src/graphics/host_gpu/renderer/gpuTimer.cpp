@@ -646,6 +646,11 @@ void GpuTimer::MaybeDump() {
 		              static_cast<double>(cost.ns) * scale / 1e6 / seconds,
 		              static_cast<double>(cost.count) * scale / seconds);
 		line += part;
+		if (!m_sample_regions && cost.draws != 0) { // {draws/s, thousand indices/s}
+			std::snprintf(part, sizeof(part), "{%.0f,%.0fK}", static_cast<double>(cost.draws) * scale / seconds,
+			              static_cast<double>(cost.indices) * scale / 1e3 / seconds);
+			line += part;
+		}
 	}
 	if(m_sample_regions)Log::WriteToConsoleAndLog(line+"\n");
     else Common::PerfStats::EmitLine(line);
