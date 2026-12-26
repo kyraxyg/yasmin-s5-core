@@ -14,7 +14,7 @@ class GameSettingsTest {
     fun astroTuningIsStoredPerGameAndReachesOnlyAstroBot() {
         val stored = GameSettings.fromJson(GameSettings(astro = AstroTuning(2, 0)).toJson())
         assertEquals(AstroTuning(2, 0), stored.astro)
-        assertEquals(AstroTuning(1, 1), GameSettings.fromJson("{}").astro)
+        assertEquals(AstroTuning(1, 0), GameSettings.fromJson("{}").astro)
         assertEquals(AstroTuning(2, 0), GameSettings.fromJson("""{"astroFoliage":9,"astroTextures":-1}""").astro)
         assertEquals(listOf("--env", "KYTY_ASTRO_FOLIAGE=2", "--env", "KYTY_TEX_MIP_SKIP=0"),
             stored.astro.args("ppsa21567").toList())

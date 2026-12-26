@@ -1445,3 +1445,22 @@ Input: two sessions of versionCode 115. Intro about 40 FPS, hub 10 to 16, level 
 Delivery: versionCode 117, run 51961675222, revision 06e34c5160999f1733b9840605f04ef51a9000ae, artifact 17917842168,
 APK SHA-256 a60488413bcaa3515b803ede6515a89c80145dc0a51ddae9987f664af87ac200, signer SHA-256 190327749d51...bb.
 Audit passed; the revision, KYTY_COMPUTE_COPY and KYTY_ATOMIC_PASS were found in libmain.so. Not run on the device yet.
+
+## YasminS5: Astro Bot changes taken over from claude/astro-perf (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Reviewed: kyraxyg/botwip claude/sharp-heisenberg-p928nh (f1c1192), a study of ahead-of-time translation without code, and
+claude/astro-perf of this repository (34bae7e), written by the same session.
+- Taken: 71d2dc41 (shaders prepared in advance, plant shaders without their unread counter write, texture memory setting) and
+  1096a008 (memory by kind of mapping, reason of a failed page protection). Its own entries for versionCodes 114, 116 and 118
+  stay on that branch.
+- Not taken: 949932ea, which builds a second app next to this one.
+- Adapted: the stored shader plans now hold BufferResource::ordered_access, on which the shared render pass of versionCode 117
+  depends; without it the build fails, by design of the codec.
+- Adapted: "Texture memory" starts at the original textures here. The other branch starts one level lower, which would hide
+  whether the blur reported at marks 3 and 4 is ours.
+- The two pass changes meet in the plants: the listed vertex programs no longer write the counter at all, all others still
+  share a pass. That branch measured no gain of its own on the device yet.
+- Checked here: codec round trip, record file, shader environment, mip and memory rules, app unit tests, source gate. The
+  materialization test stops at "exact memo rebuilt a stale entry key" with and without these commits.
+- Unconfirmed until a device run: every effect of versionCode 117 and of this one.

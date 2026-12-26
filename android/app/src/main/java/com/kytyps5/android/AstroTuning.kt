@@ -14,7 +14,7 @@ data class AstroTuning(val foliage: Int = DEFAULT_FOLIAGE, val textures: Int = D
 
     companion object {
         const val DEFAULT_FOLIAGE = 1
-        const val DEFAULT_TEXTURES = 1
+        const val DEFAULT_TEXTURES = 0
         val CHOICES = 0..2
         fun supports(titleId: String?): Boolean = titleId.equals("PPSA21567", ignoreCase = true)
     }
