@@ -1428,3 +1428,7 @@ Input: three sessions of versionCode 116, texture memory "reduced", plants "fast
 - Resident memory grew by about 147 MiB per minute in an unchanging scene; device memory did not. Open. `--perf-stats` now logs
   `[perf-memory]` once a minute: resident and swapped memory by kind of mapping.
 - `[ASTRO_FOLIAGE]` went to the log that is silent on Android, so these sessions do not show whether the variant was used.
+
+Delivery: Actions run 51978570782, revision 1096a0089ac929130200e6222b09316f50084196, artifact 17924465984, versionCode 118,
+`com.yasmins5.app.perf`, APK SHA-256 200ff17364ef2c5af6c1cd5e44bd9651de4d832b6ef84e6ec592685533232a66, same certificate as
+versionCode 116. Package name, signature, audit and revision are from the CI log. Awaiting a device run.
