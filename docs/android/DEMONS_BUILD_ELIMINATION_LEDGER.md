@@ -1419,3 +1419,25 @@ Delivery: versionCode 115, run 51943265520, revision 2e60f480e80d9033aee58779e4d
 APK SHA-256 794d5cd13e5d9ce071019dadf7d20e6a33dd1906c0b1eacec45fd7fa2229256c, signer SHA-256 190327749d51...bb.
 Audit passed; the revision and KYTY_PRESENT_LEVELS were found in libmain.so. Not run on the device yet: the effect on
 the frame rate, memory use and texture sharpness awaits the next report.
+
+## YasminS5: Astro Bot scene copies and split passes (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: two sessions of versionCode 115. Intro about 40 FPS, hub 10 to 16, level about 3 (330 ms per frame).
+- Confirmed: the correction of versionCode 115. Recreated images fell from about 57000 to 7400 in the session.
+- Cause of about 73 ms of waiting per frame, closed: the game copies the scene colour and its DCC keys twice per frame with
+  one compute shader (c90f8628c23e7ef2). The emulator took the image to a guest buffer and back (16 MB each way at
+  1920x1080), dropped its reduced render size, and then waited for the GPU to read the copied keys.
+- Correction (KYTY_COMPUTE_COPY overrides): a dispatch proved to be a byte copy copies image to image and keeps the reduced
+  size; the keys are copied on the CPU when neither side is GPU-written.
+- Cause of about 580 pass splits per frame, closed: not pixel shaders, as written for versionCode 115, but material vertex
+  shaders that raise counters in one small buffer with buffer_atomic_umax and ignore the result. The order of such draws
+  cannot be observed. Correction (KYTY_ATOMIC_PASS overrides): they share a pass; the barrier is recorded when it ends. A
+  draw that reads the buffer or writes another one still splits it.
+- Cause of about 370 splits per frame, closed: draws that only toggle depth writes changed the depth layout. Correction:
+  the existing --layout-mode 1 is now passed for Astro Bot.
+- The shader-input memo never hit in five sessions and is off for this game in its automatic mode.
+- Open: jagged white water, black specks and blur at marks 3 and 4. The lost render size of the copied scene may explain
+  part of it; this is a guess until the next report. Also open: a pass of 39 ms (395ddad8309249ab), and 100 to 270 MB per
+  frame of render-target uploads, of which the copies explain only a part.
+- ResourceTrackingTests stops at "untrackable sampler border word" with and without this change; the new case passes.

@@ -4974,6 +4974,49 @@ void TestComputeBufferFill() {
   Run({.clean = true, .branch = true});
 }
 
+// Only an unsigned maximum with an unused result leaves the order of draws unobservable.
+void TestUnorderedAtomicTracking() {
+  const auto ordered = [](ValueOpcode op, bool use_result, bool extra_load) {
+    Fixture fixture;
+    std::array<Value, 4> words;
+    for (uint32_t index = 0; index < words.size(); index++) {
+      words[index] = fixture.UserData(index);
+    }
+    const auto buffer = fixture.Buffer(words, 4);
+    const auto info = [] {
+      MemoryInfo memory;
+      memory.kind = ResourceKind::Buffer;
+      memory.data_bits = 32;
+      return memory;
+    }();
+    const auto result = fixture.Emit(
+        op, {buffer, Value(0u), Value(0u), Value(0u), Value(3u), Value(true)},
+        fixture.AddMemory(info, 8));
+    if (use_result) {
+      fixture.Emit(ValueOpcode::StoreBufferU32,
+                   {fixture.Buffer({fixture.UserData(4), fixture.UserData(5),
+                                    fixture.UserData(6), fixture.UserData(7)},
+                                   12),
+                    Value(0u), Value(0u), Value(0u), result, Value(true)},
+                   fixture.AddMemory(info, 16));
+    }
+    if (extra_load) {
+      fixture.Emit(ValueOpcode::LoadBufferU32,
+                   {buffer, Value(0u), Value(0u), Value(0u), Value(true)},
+                   fixture.AddMemory(info, 20));
+    }
+    fixture.PlanAndTrack();
+    return fixture.program.info.buffers[0].ordered_access;
+  };
+  Check(!ordered(ValueOpcode::BufferAtomicUMax32, false, false),
+        "an unused atomic maximum was treated as ordered");
+  Check(ordered(ValueOpcode::BufferAtomicUMax32, true, false) &&
+            ordered(ValueOpcode::BufferAtomicUMax32, false, true) &&
+            ordered(ValueOpcode::BufferAtomicSwap32, false, false) &&
+            ordered(ValueOpcode::BufferAtomicIAdd32, false, false),
+        "an ordered buffer access was missed");
+}
+
 void TestDenseBufferTracking() {
   Fixture fixture;
   std::array<Value, 8> userdata;
@@ -5021,7 +5064,7 @@ void TestDenseBufferTracking() {
   const auto &resource = fixture.program.info.buffers[0];
   Check(resource.read && resource.written && resource.atomic &&
             resource.formatted && resource.max_byte_extent == 16 &&
-            resource.first_use_pc == 4,
+            resource.first_use_pc == 4 && resource.ordered_access,
         "buffer access facts were not merged");
   Check(first.Instruction()->Flags<uint32_t>() == 0 &&
             second.Instruction()->Flags<uint32_t>() == 1,
@@ -8725,6 +8768,7 @@ int main() {
       TestManualInterpolationNestedExecMerge(true, true, true);
     });
     Run("dense buffers", TestDenseBufferTracking);
+    Run("unordered atomics", TestUnorderedAtomicTracking);
     Run("compute buffer fill", TestComputeBufferFill);
     Run("scalar/vector alias", TestScalarAndVectorBufferAlias);
     Run("untrackable sampler border word", TestUntrackableSamplerBorderWord);

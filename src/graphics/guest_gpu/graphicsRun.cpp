@@ -916,7 +916,10 @@ static void PollSrtMemo() {
 	using MemoMode = Libs::Graphics::StreamDefaults::MemoMode;
 	static const MemoMode mode = Libs::Graphics::StreamDefaults::SrtMemo(std::getenv("KYTY_SRT_MEMO"),
 	                                                                    Libs::Graphics::StreamDefaults::kAndroid);
-	const bool start = mode == MemoMode::On || (mode == MemoMode::Auto && !WalkFan::LastEnabled());
+	const bool start = mode == MemoMode::On || (mode == MemoMode::Auto && !WalkFan::LastEnabled() &&
+	                                           // Astro Bot's inputs move every frame: in five recorded
+	                                           // sessions none of 3 to 34 million lookups hit.
+	                                           !UfcPerf::AstroEnabled());
 	ResourceMemo::SetEnabled(LiveKnobs::Int("srt_memo", start ? 1 : 0) != 0);
 	static const bool rebase_start = ResourceMemo::RebaseStartValue();
 	ResourceMemo::SetRebase(LiveKnobs::Int("memo_rebase", rebase_start ? 1 : 0) != 0);

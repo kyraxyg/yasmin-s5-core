@@ -4108,6 +4108,8 @@ private:
 			if (buffer == BufferAccess::Write || buffer == BufferAccess::Atomic) {
 				RecordWrittenRange(m_info.buffers[resource], inst, memory, op);
 			}
+			m_info.buffers[resource].ordered_access |=
+			    op != ValueOpcode::BufferAtomicUMax32 || inst.HasUses();
 			if (op == ValueOpcode::ReadConstBuffer && !inst.Arg(1).Resolve().IsImmediate()) {
 				m_info.buffers[resource].scalar_dynamic_offset = true;
 			}

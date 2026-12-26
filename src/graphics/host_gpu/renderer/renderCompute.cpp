@@ -1,6 +1,7 @@
 #include "graphics/host_gpu/renderer/gpuTimer.h"
 #include "graphics/host_gpu/renderer/upscaleProbe.h"
 #include "graphics/host_gpu/renderer/ufcPerf.h"
+#include "graphics/host_gpu/renderer/computeBufferCopyPolicy.h"
 #include <map>
 #include <set>
 #include "graphics/shader/demonsV4LightTrace.h"
@@ -323,6 +324,69 @@ bool ResolveComputeBufferFill(const ShaderComputeInputInfo& input, uint32_t grou
 	resolved_clear      = fill.value;
 	resolved_size       = size;
 	return true;
+}
+
+bool RenderExecutor::TryConsumeComputeBufferCopy(const ShaderComputeInputInfo& input,
+                                                CommandBuffer& command, uint32_t group_x,
+                                                uint32_t group_y, uint32_t group_z, uint32_t mode) {
+	namespace Policy = ComputeBufferCopyPolicy;
+	// KYTY_COMPUTE_COPY=0/1 overrides the default (Astro Bot).
+	static const bool enabled = [] {
+		const char* value = std::getenv("KYTY_COMPUTE_COPY");
+		return value != nullptr && value[0] != '\0' ? value[0] != '0' : UfcPerf::AstroEnabled();
+	}();
+	const auto& program   = *input.stage.program;
+	const auto& resources = *input.stage.resources;
+	if (!enabled || program.shader_hash != Policy::CopyShader || program.info.buffers.size() != 2 ||
+	    resources.buffers.size() != 2 || !program.info.images.empty() || mode != 0x41u ||
+	    input.dispatch_thread_dimensions || input.threads_num[0] != Policy::ThreadCount ||
+	    input.threads_num[1] != 1 || input.threads_num[2] != 1 || group_y != 1 || group_z != 1) {
+		return false;
+	}
+	const uint32_t target = program.info.buffers[1].written ? 1u : 0u;
+	if (!program.info.buffers[target].written || program.info.buffers[target].read ||
+	    program.info.buffers[target ^ 1u].written) {
+		return false;
+	}
+	const auto view = [&](uint32_t index) {
+		const auto buffer = DecodeNativeDescriptor<ShaderBufferResource>(resources.buffers[index]);
+		return Policy::View {.address          = buffer.Base48(),
+		                     .stride           = buffer.Stride(),
+		                     .records          = buffer.NumRecords(),
+		                     .format           = static_cast<uint32_t>(buffer.Format()),
+		                     .swizzle          = buffer.DstSelXYZW(),
+		                     .plain_addressing = !buffer.SwizzleEnabled() &&
+		                                         buffer.IndexStride() == 0 && !buffer.AddTid() &&
+		                                         buffer.OutOfBounds() != 3};
+	};
+	const auto source      = view(target ^ 1u);
+	const auto destination = view(target);
+	const auto bytes       = Policy::CopiedBytes(source, destination, group_x);
+	auto&      cache       = command.GetContext().GetTextureCache();
+	const char* path       = nullptr;
+	if (bytes != 0) {
+		if (cache.CopyWholeImage(destination.address, source.address, bytes)) {
+			path = "image";
+		} else if (bytes <= Policy::MaxCpuCopy && !cache.HasCachedImageOverlap(source.address, bytes) &&
+		           !cache.HasCachedImageOverlap(destination.address, bytes)) {
+			command.GetContext().GetBufferCache().CopyBuffer(
+			    Kernel::AddressFold::Fold(destination.address),
+			    Kernel::AddressFold::Fold(source.address), bytes, false, false);
+			path = "buffer";
+		}
+	}
+	static std::atomic<uint64_t> handled {0};
+	static std::atomic<uint64_t> dispatched {0};
+	const auto n = (path != nullptr ? handled : dispatched).fetch_add(1, std::memory_order_relaxed) + 1;
+	if (n <= 8 || (n & (n - 1)) == 0) {
+		Log::WriteToConsoleAndLog(fmt::format(
+		    "[compute-copy] path={} count={} src=0x{:010x} dst=0x{:010x} bytes={} format={}/{} "
+		    "stride={}/{} records={}/{} swizzle=0x{:x}/0x{:x} groups={}\n",
+		    path != nullptr ? path : "dispatch", n, source.address, destination.address, bytes,
+		    source.format, destination.format, source.stride, destination.stride, source.records,
+		    destination.records, source.swizzle, destination.swizzle, group_x));
+	}
+	return path != nullptr;
 }
 
 bool RenderExecutor::TryConsumeComputeImageClear(const ShaderComputeInputInfo& input,
@@ -7303,7 +7367,9 @@ void RenderExecutor::DispatchDirect(uint64_t submit_id, CommandBuffer& buffer,
 		if(DemonsPcRenderParity::ConsumeMetaDispatch(DemonsPcRenderParity::Enabled(),meta_cleared,keep_meta_dispatch)) {
 			ResetBindings();return;
 		}
-		if (TryConsumeComputeImageClear(input_info, buffer, thread_group_x, thread_group_y,
+		if (TryConsumeComputeBufferCopy(input_info, buffer, thread_group_x, thread_group_y,
+		                               thread_group_z, mode) ||
+		    TryConsumeComputeImageClear(input_info, buffer, thread_group_x, thread_group_y,
 		                               thread_group_z, mode)) {
 			ResetBindings();
 			return;

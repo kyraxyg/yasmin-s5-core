@@ -188,7 +188,9 @@ object LaunchArgs {
             // No full CPU profiler, clock probe, GPU readback or forced submission.
             (if (titleId.equals("PPSA21564", ignoreCase = true) ||
                  titleId.equals("PPSA21567", ignoreCase = true))
-                arrayOf("--env", "KYTY_ASTRO_PERF=1") else emptyArray()) +
+                arrayOf("--env", "KYTY_ASTRO_PERF=1",
+                    // Draws that only toggle depth writes keep one render pass.
+                    "--layout-mode", "1") else emptyArray()) +
             // UFC 6 (PPSA23566) uses persistent depth and stencil state across
             // dependent graphics passes. Asynchronous shader translation skips a
             // draw whenever a shader/pipeline is still being built; that draw is

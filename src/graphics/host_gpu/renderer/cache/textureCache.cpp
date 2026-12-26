@@ -3562,6 +3562,58 @@ bool TextureCache::ClearImageFromBuffer(CommandBuffer& command, uint64_t address
 	return true;
 }
 
+bool TextureCache::CopyWholeImage(uint64_t destination, uint64_t source, uint64_t size) {
+	destination = Kernel::AddressFold::Fold(destination); // guest -> host (kernel/addressFold.h)
+	source      = Kernel::AddressFold::Fold(source);
+	if (!GuestRange {destination, size}.Valid() || !GuestRange {source, size}.Valid()) {
+		return false;
+	}
+	std::scoped_lock lock {m_lock};
+	const auto       find = [&](uint64_t address, const auto& accept) {
+		ImageId found {};
+		for (const auto id: FindImagesInRegion(address, size, false)) {
+			const auto* image = m_slot_images.try_get(id);
+			if (image == nullptr || !image->registered || !image->Overlaps(address, size)) {
+				continue;
+			}
+			if (!found && image->info.data == GuestRange {address, size} && accept(*image)) {
+				found = id;
+			} else if (image->IsGpuModified()) {
+				return ImageId {}; // another image may hold newer bytes of the range
+			}
+		}
+		return found;
+	};
+	const auto source_id = find(source, [](const Image& image) {
+		return !image.depth_id && image.stencil_ids.empty() && image.backing.image != nullptr &&
+		       !image.info.IsDepth() && !image.info.HasStencil() && image.info.samples == 1 &&
+		       image.info.resources.levels == 1 && image.SafeToDownload() &&
+		       image.info.metadata.compression == VideoOutCompression::Uncompressed;
+	});
+	if (!source_id) {
+		return false;
+	}
+	const auto destination_id = find(destination, [&](const Image& image) {
+		const auto& from = m_slot_images[source_id];
+		return !image.depth_id && image.stencil_ids.empty() && image.backing.image != nullptr &&
+		       image.info.metadata.compression == VideoOutCompression::Uncompressed &&
+		       image.info.pitch == from.info.pitch &&
+		       image.info.resources == from.info.resources &&
+		       image.backing.format == from.backing.format &&
+		       image.info.extent == from.info.extent && image.info.type == from.info.type &&
+		       image.info.samples == from.info.samples &&
+		       image.info.tile_mode == from.info.tile_mode &&
+		       image.info.bytes_per_block == from.info.bytes_per_block &&
+		       image.info.GetColorTransform() == from.info.GetColorTransform();
+	});
+	if (!destination_id || destination_id == source_id) {
+		return false;
+	}
+	CopyImage(destination_id, source_id);
+	CommitGpuWrite(m_slot_images[destination_id]);
+	return true;
+}
+
 void TextureCache::ClearImage(CommandBuffer& command, ImageId id, vk::Format format,
                               const vk::ImageSubresourceRange& range, const vk::ClearValue& clear) {
 	auto& image = m_slot_images[id];

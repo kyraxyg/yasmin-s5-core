@@ -701,6 +701,7 @@ jobs:
             thread_prime_preference_test
             descriptor_pool_policy_test
             compute_uncached_fill_policy_test
+            astro_pass_and_copy_policy_test
             process_watchdog_packet_batch_test
             srt_clean_replay_test
             srt_invariant_guard_test

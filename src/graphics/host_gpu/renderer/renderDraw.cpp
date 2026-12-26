@@ -3191,6 +3191,90 @@ void RenderExecutor::ExecutePreparedDraw(uint64_t submit_id, CommandBuffer& buff
 	                              primitive_restart_enable, indirect);
 }
 
+// KYTY_ATOMIC_PASS=0/1 overrides the default (Astro Bot, whose material vertex shaders all raise
+// the counters of one small buffer).
+static bool MergeAtomicDraws() {
+	static const bool enabled = [] {
+		const char* value = std::getenv("KYTY_ATOMIC_PASS");
+		return value != nullptr && value[0] != '\0' ? value[0] != '0' : UfcPerf::AstroEnabled();
+	}();
+	return enabled;
+}
+
+// Calls use(program, resource, descriptor) for the buffers of every stage until it returns false.
+static bool ForEachDrawBuffer(std::span<const ShaderVertexInputInfo> vertex_stages,
+                              const DrawRenderState& state, const auto& use) {
+	const auto visit = [&](const ShaderStageRuntime& stage) {
+		const auto& program   = *stage.program;
+		const auto& resources = *stage.resources;
+		for (uint32_t i = 0; i < program.info.buffers.size(); i++) {
+			ShaderBufferResource descriptor;
+			std::memcpy(descriptor.fields, resources.buffers[i].dwords.data(),
+			            sizeof(descriptor.fields));
+			if (!use(program.info.buffers[i], descriptor)) {
+				return false;
+			}
+		}
+		return true;
+	};
+	for (const auto& stage: vertex_stages) {
+		if (!visit(stage.stage)) {
+			return false;
+		}
+	}
+	return !state.ps_active || visit(state.ps_input_info.stage);
+}
+
+// Whether the draw could observe what earlier draws of the pass wrote.
+static bool ReadsPassAtomics(const AtomicPassWrites&                writes,
+                             std::span<const ShaderVertexInputInfo> vertex_stages,
+                             const DrawRenderState& state, const DrawIndexBufferSource& index_source,
+                             bool indexed) {
+	const auto reads_addresses = [](const ShaderStageRuntime& stage) {
+		return stage.program->info.uses_dma || stage.program->has_address_writes;
+	};
+	for (const auto& stage: vertex_stages) {
+		if (reads_addresses(stage.stage)) {
+			return true;
+		}
+		for (int i = 0; i < stage.buffers_num; i++) {
+			if (writes.Overlaps(stage.buffers[i].addr, VertexBufferDescriptorSize(i, stage))) {
+				return true;
+			}
+		}
+	}
+	if ((state.ps_active && reads_addresses(state.ps_input_info.stage)) ||
+	    (indexed && writes.Overlaps(index_source.address, index_source.size))) {
+		return true;
+	}
+	return !ForEachDrawBuffer(vertex_stages, state, [&](const auto& resource, const auto& buffer) {
+		return !resource.ordered_access || !writes.Overlaps(buffer.Base48(), buffer.GetSize());
+	});
+}
+
+// Collects the buffers the draw writes; false if any write needs its barriers around the draw.
+static bool CollectDrawAtomics(std::span<const ShaderVertexInputInfo> vertex_stages,
+                               const DrawRenderState& state, AtomicPassWrites& writes) {
+	const auto writes_addresses = [](const ShaderStageRuntime& stage) {
+		return stage.program->has_address_writes || stage.program->info.uses_dma;
+	};
+	if (std::ranges::any_of(vertex_stages,
+	                        [&](const auto& stage) { return writes_addresses(stage.stage); }) ||
+	    (state.ps_active && writes_addresses(state.ps_input_info.stage)) ||
+	    !ForEachDrawBuffer(vertex_stages, state, [&](const auto& resource, const auto& buffer) {
+		    return !resource.written || buffer.Base48() == 0 || buffer.NumRecords() == 0 ||
+		           (!resource.ordered_access && writes.Add(buffer.Base48(), buffer.GetSize()));
+	    })) {
+		return false;
+	}
+	// A buffer the draw also reads through another binding is ordered after all.
+	return !writes.Empty() &&
+	       ForEachDrawBuffer(vertex_stages, state, [&](const auto& resource, const auto& buffer) {
+		       return !resource.ordered_access ||
+		              !writes.Overlaps(buffer.Base48(), buffer.GetSize());
+	       });
+}
+
 void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& buffer,
                                              const DrawCallInfo& draw, DrawRenderState& state,
                                              vk::PrimitiveTopology topology,
@@ -3452,7 +3536,23 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	if (state.ps_active && HasShaderBufferWrites(state.ps_input_info.stage)) {
 		shader_write_stages |= vk::PipelineStageFlagBits::eFragmentShader;
 	}
-	if (shader_write_stages) {
+	// Draws whose only buffer writes are unordered atomics into the same buffers share a pass.
+	auto&            pass_atomics = buffer.PassAtomicWrites();
+	AtomicPassWrites draw_atomics;
+	bool             keep_pass = false;
+	if (MergeAtomicDraws() && (shader_write_stages || !pass_atomics.Empty())) {
+		const bool reads_pass_writes =
+		    !pass_atomics.Empty() &&
+		    (indirect != nullptr || mesh_active ||
+		     ReadsPassAtomics(pass_atomics, vertex_stages, state, index_source, draw.IsIndexed()));
+		if (reads_pass_writes) {
+			m_context.GetCommandScheduler().EndRendering(PassEnd::ShaderWrite);
+		}
+		keep_pass = shader_write_stages && indirect == nullptr && !mesh_active &&
+		            CollectDrawAtomics(vertex_stages, state, draw_atomics);
+	}
+	if (shader_write_stages &&
+	    !(keep_pass && !pass_atomics.Empty() && pass_atomics.Covers(draw_atomics))) {
 		m_context.GetCommandScheduler().EndRendering(PassEnd::ShaderWrite);
 		ShaderWriteHazardBarrier(buffer.Handle(), shader_write_stages);
 	}
@@ -3626,7 +3726,9 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	if (!draw.IsIndexed()) {
 		SetDrawDebugPhase(buffer, submit_id, draw, 0x600u);
 	}
-	if (shader_write_stages) {
+	if (keep_pass && buffer.IsRendering() && pass_atomics.Add(draw_atomics)) {
+		buffer.NotePassAtomicStages(shader_write_stages);
+	} else if (shader_write_stages) {
 		m_context.GetCommandScheduler().EndRendering(PassEnd::ShaderWrite);
 		ShaderWriteBarrier(buffer.Handle(), shader_write_stages);
 	}

@@ -6,6 +6,7 @@
 #include "common/abi.h"
 #include "common/assert.h"
 #include "common/common.h"
+#include "graphics/host_gpu/renderer/atomicPassWrites.h"
 #include "graphics/host_gpu/renderer/colorTargetMemo.h"
 #include "graphics/host_gpu/renderer/cache/meshMergeTable.h"
 #include "graphics/host_gpu/renderer/pipeline/textureDescMemo.h"
@@ -239,6 +240,12 @@ public:
 			else unbounded_read = true;
 		}
 	};
+	// The buffers that draws of the open pass wrote with unordered atomics. Their write barrier is
+	// recorded when the pass ends, whatever ends it.
+	[[nodiscard]] AtomicPassWrites& PassAtomicWrites() const noexcept { return m_atomic_writes; }
+	void NotePassAtomicStages(vk::PipelineStageFlags stages) const noexcept {
+		m_atomic_write_stages |= stages;
+	}
 	void FlushPendingComputeBarrier() const;
 	void ClearPendingComputeBarrier() const noexcept;
 	[[nodiscard]] bool HasPendingComputeBarrier() const noexcept { return m_cs_barrier_pending; }
@@ -335,6 +342,8 @@ private:
 	AstroCrashEvidence::Ops m_crash_ops{};
 	mutable RenderState m_render_state;
 	mutable bool        m_rendering           = false;
+	mutable AtomicPassWrites       m_atomic_writes;
+	mutable vk::PipelineStageFlags m_atomic_write_stages {};
 	mutable bool        m_indirect_args_dirty = true;
 	mutable uint64_t    m_pass_shader  = 0;
     mutable uint64_t    m_pass_aux=0;
@@ -576,6 +585,10 @@ private:
 	void                      ResetBindings();
 	bool                     UpdateComputeMetaClears(const ShaderComputeInputInfo& input,
 	                                                 const CommandBuffer&          buffer);
+	// Runs a compute shader that only copies one buffer to another without its dispatch.
+	[[nodiscard]] bool TryConsumeComputeBufferCopy(const ShaderComputeInputInfo& input,
+	                                              CommandBuffer& command, uint32_t group_x,
+	                                              uint32_t group_y, uint32_t group_z, uint32_t mode);
 	[[nodiscard]] bool TryConsumeComputeImageClear(const ShaderComputeInputInfo& input,
 	                                              CommandBuffer& command, uint32_t group_x,
 	                                              uint32_t group_y, uint32_t group_z, uint32_t mode);

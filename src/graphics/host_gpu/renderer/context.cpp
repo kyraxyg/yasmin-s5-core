@@ -26,6 +26,7 @@
 #include <bit>
 #include <cstring>
 #include <cstdlib>
+#include <utility>
 #include "graphics/host_gpu/renderer/ufcPerf.h"
 #include "graphics/presentation/window/vulkanDriver.h"
 namespace Libs::Graphics {
@@ -530,6 +531,11 @@ void CommandBuffer::EndRendering(PassEnd reason) const {
 	m_pass_pipeline = nullptr;
 	m_rendering    = false;
 	m_render_state = {};
+	if (!m_atomic_writes.Empty()) {
+		ShaderWriteBarrier(Handle(), std::exchange(m_atomic_write_stages, {}));
+		m_atomic_writes.Clear();
+		m_indirect_args_dirty = true;
+	}
 	OrderPassBeforeLaterWork();
 }
 

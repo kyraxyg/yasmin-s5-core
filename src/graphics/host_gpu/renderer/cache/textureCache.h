@@ -86,6 +86,9 @@ public:
 
 	[[nodiscard]] bool ClearImageFromBuffer(CommandBuffer& command, uint64_t address, uint64_t size,
 	                                        uint32_t packed_clear);
+	// Copies the image that is exactly the guest range at `source` to the image that is exactly
+	// the range at `destination`, if both have the same layout, so that their guest bytes match.
+	[[nodiscard]] bool CopyWholeImage(uint64_t destination, uint64_t source, uint64_t size);
 	// Never consume a uniform compute fill if its destination overlaps a cached
 	// image: UFC6 aliases a live storage image with a stencil plane.
 	[[nodiscard]] bool HasCachedImageOverlap(uint64_t address, uint64_t size);

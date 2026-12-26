@@ -175,6 +175,9 @@ struct BufferResource {
 	bool                   read               = false;
 	bool                   written            = false;
 	bool                   atomic             = false;
+	// Accessed by something other than an unsigned atomic maximum whose result is unused. Without
+	// such accesses, the order of the draws that write the buffer cannot be observed.
+	bool                   ordered_access     = false;
 	bool                   formatted          = false;
 	bool                   scalar             = false;
 	// Accessed by something other than ReadConstBuffer (vector loads/stores, atomics).
