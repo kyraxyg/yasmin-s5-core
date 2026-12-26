@@ -49544,6 +49544,17 @@ void CheckFoliageWindVariant() {
               FoliageWind::FindProgram(0xc18db2d7bbaea234ull, 1).alias_dst[2] == 10 &&
               !FoliageWind::FindProgram(0x1234ull, 2).Any() && !FoliageWind::FindProgram(0, 2).Any(),
           "lookup by content");
+  const auto kept = [](u32 indices, u32 keep, u32 chunk) {
+    std::vector<std::pair<u32, u32>> ranges;
+    FoliageWind::ForEachKeptRange(indices, keep, chunk, [&](u32 first, u32 count) { ranges.emplace_back(first, count); });
+    return ranges;
+  };
+  using Ranges = std::vector<std::pair<u32, u32>>;
+  Require(name, "thinned mesh",
+          kept(31, 100, 4) == Ranges{{0, 31}} && kept(30, 50, 4) == Ranges{{0, 6}, {12, 6}, {24, 6}} &&
+              kept(27, 50, 4) == Ranges{{0, 6}, {12, 6}, {24, 3}} && kept(3, 1, 4) == Ranges{{0, 3}} &&
+              kept(0, 50, 4) == Ranges{{0, 0}},
+          "kept triangles");
   Require(name, "stepped programs",
           FoliageWind::HasSteps(0x663ef8a1a281b3fcull) && FoliageWind::HasSteps(0x3b721d1612f461f9ull) &&
               FoliageWind::HasSteps(0xfa8977f74901fd90ull) && !FoliageWind::HasSteps(0x1234ull) &&

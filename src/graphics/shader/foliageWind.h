@@ -158,6 +158,23 @@ constexpr bool IsPlantProgram(uint64_t program_hash) {
 	return program_hash == DepthProgram || std::ranges::binary_search(Programs, program_hash, {}, &Program::hash);
 }
 
+// The triangles left of a plant mesh drawn at `keep` percent: the first part of every chunk of
+// `chunk` triangles, so what is missing is spread over the mesh. Calls draw(first index, indices).
+// The choice depends on the mesh alone: depth, shadow and color passes keep the same triangles.
+template <typename Draw>
+constexpr void ForEachKeptRange(uint32_t indices, uint32_t keep, uint32_t chunk, Draw&& draw) {
+	const uint32_t triangles = indices / 3u;
+	if (keep >= 100u || chunk == 0u || triangles <= 1u) {
+		draw(0u, indices);
+		return;
+	}
+	const auto kept = static_cast<uint32_t>(std::max<uint64_t>(uint64_t {chunk} * keep / 100u, 1u));
+	for (uint64_t first = 0; first < triangles; first += chunk) {
+		const auto count = static_cast<uint32_t>(std::min<uint64_t>(kept, triangles - first));
+		draw(static_cast<uint32_t>(first * 3u), count * 3u);
+	}
+}
+
 [[nodiscard]] constexpr ShaderWindVariant FindProgram(uint64_t program_hash, uint32_t level,
                                                       bool drop_previous = true) {
 	const auto row = std::ranges::lower_bound(Programs, program_hash, {}, &Program::hash);

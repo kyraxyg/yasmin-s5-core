@@ -2973,15 +2973,36 @@ static void LogIndirectDrawSample(const DrawRenderState& state, const IndirectDr
 	Common::PerfStats::EmitLine(line);
 }
 
-// Live knob plant_keep=<percent>: instanced plant draws of Astro Bot leave out their last instances
-// (at least one stays). A measuring aid; without the knob every instance is drawn.
-static DrawCallInfo ThinPlantInstances(DrawCallInfo draw, uint64_t vertex_hash) {
-	if (draw.instance_count > 1 && FoliageWind::IsPlantProgram(vertex_hash)) {
-		const auto keep = std::clamp<int64_t>(LiveKnobs::Int("plant_keep", 100), 0, 100);
-		draw.instance_count = std::max<uint32_t>(
-		    1u, static_cast<uint32_t>(uint64_t {draw.instance_count} * static_cast<uint64_t>(keep) / 100u));
+static void EmitDrawPrimitives(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer,
+                               const DrawCallInfo& draw, const DrawEmitInfo& emit);
+
+// KYTY_ASTRO_FOLIAGE_KEEP=<percent> (live knob plant_keep): Astro Bot's plant meshes are drawn with
+// that share of their triangles, cut in chunks of plant_chunk triangles. 100, the default, draws all.
+static void EmitDraw(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer, const DrawCallInfo& draw,
+                     const DrawEmitInfo& emit, uint64_t vertex_hash) {
+	if (FoliageWind::HasSteps(vertex_hash) && draw.IsIndexed() &&
+	    ucfg.GetPrimType() == Prospero::PrimitiveType::kTriList) {
+		static const int64_t fallback = [] {
+			const char* text = std::getenv("KYTY_ASTRO_FOLIAGE_KEEP");
+			return text != nullptr ? std::strtoll(text, nullptr, 10) : 100;
+		}();
+		static std::atomic<uint32_t> logged {0};
+		if (logged.load(std::memory_order_relaxed) < 64u &&
+		    logged.fetch_add(1, std::memory_order_relaxed) < 64u) {
+			Log::PrintfAlways("[ASTRO_FOLIAGE] draw vs=0x%016" PRIx64 " indices=%u instances=%u\n",
+			                  vertex_hash, draw.index_count, draw.instance_count);
+		}
+		const auto keep = std::clamp<int64_t>(LiveKnobs::Int("plant_keep", fallback), 1, 100);
+		if (keep < 100) {
+			const auto chunk = std::clamp<int64_t>(LiveKnobs::Int("plant_chunk", 512), 1, 1 << 20);
+			FoliageWind::ForEachKeptRange(draw.index_count, static_cast<uint32_t>(keep),
+			                              static_cast<uint32_t>(chunk), [&](uint32_t first, uint32_t count) {
+				vk_buffer.drawIndexed(count, draw.instance_count, first, emit.vertex_offset, emit.first_instance);
+			});
+			return;
+		}
 	}
-	return draw;
+	EmitDrawPrimitives(ucfg, vk_buffer, draw, emit);
 }
 
 static void EmitDrawPrimitives(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer,
@@ -3726,7 +3747,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		} else if (mesh_active) {
 			vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
 		} else {
-			EmitDrawPrimitives(ucfg, vk_buffer, ThinPlantInstances(draw, label_vs != nullptr ? label_vs->shader_hash : 0), emit);
+			EmitDraw(ucfg, vk_buffer, draw, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
 		}
 	}
 
@@ -5948,7 +5969,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 			} else if (mesh_active) {
 				vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
 			} else {
-				EmitDrawPrimitives(ucfg, vk_buffer, ThinPlantInstances(draw, label_vs != nullptr ? label_vs->shader_hash : 0), emit);
+				EmitDraw(ucfg, vk_buffer, draw, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
 			}
 		};
 		if (geometry_replay_first != UINT32_MAX) {
