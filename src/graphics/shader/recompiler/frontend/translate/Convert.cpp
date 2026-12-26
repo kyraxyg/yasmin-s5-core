@@ -51,8 +51,11 @@ void Translator::V_CVT_F32_U32(const Decoder::Instruction& inst) {
 }
 
 void Translator::V_CVT_F32_I32(const Decoder::Instruction& inst) {
-	WriteOperand(DestinationOperand(inst),
-	             ir.Emit(IR::ValueOpcode::ConvertF32S32, {ReadU32(SourceAt(inst, 0))}));
+	IR::Value value = ReadU32(SourceAt(inst, 0));
+	if (wind.steps != 0) {
+		value = ir.Emit(IR::ValueOpcode::SMin32, {value, IR::Value(uint32_t {wind.steps})});
+	}
+	WriteOperand(DestinationOperand(inst), ir.Emit(IR::ValueOpcode::ConvertF32S32, {value}));
 }
 
 void Translator::V_CVT_U32_F32(const Decoder::Instruction& inst) {

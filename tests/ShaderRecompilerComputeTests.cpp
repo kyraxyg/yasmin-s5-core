@@ -49434,7 +49434,7 @@ void CheckFoliageWindVariant() {
   code.push_back(EncodeSmem0(0x08, LiveValue, ConstBuffer / 2));
   code.push_back(EncodeSmem1(192, 125));
   code.push_back(EncodeVop1(0x01, 1, PinnedValue));
-  code.push_back(EncodeVop1(0x01, 2, LiveValue));
+  code.push_back(EncodeVop1(0x05, 2, LiveValue)); // v_cvt_f32_i32
   code.push_back(EncodeMubuf0(0x32, 0, false, false)); // buffer_atomic_add, returns nothing
   code.push_back(EncodeMubuf1(5, FeedbackBuffer / 4, 0));
   code.push_back(EncodeExp0(0x20, 0xf, false)); // param 0
@@ -49456,7 +49456,7 @@ void CheckFoliageWindVariant() {
         BufferFormat(Prospero::BufferFormat::k32Float) << 12u | DstSel(4, 5, 6, 7);
   }
   struct Outcome {
-    size_t atomics = 0, loads = 0, buffers = 0, written = 0;
+    size_t atomics = 0, loads = 0, limits = 0, buffers = 0, written = 0;
     bool aliased = false;
     std::vector<u32> key;
   };
@@ -49493,6 +49493,7 @@ void CheckFoliageWindVariant() {
       for (const auto &inst : *block) {
         using Op = ShaderRecompiler::IR::ValueOpcode;
         out.loads += inst.GetOpcode() == Op::ReadConstBuffer;
+        out.limits += inst.GetOpcode() == Op::SMin32 && inst.Arg(1).Resolve() == ShaderRecompiler::IR::Value(3u);
         if (inst.GetOpcode() != Op::SetAttribute) continue;
         const auto &info = result.program.export_info.at(inst.Flags<ShaderRecompiler::IR::ExportFlags>().index);
         if (info.kind == ShaderRecompiler::IR::ExportTargetKind::Parameter) {
@@ -49508,6 +49509,10 @@ void CheckFoliageWindVariant() {
   const auto no_store = compile({.no_store = true});
   const auto still = compile({.no_store = true, .pin_count = 1, .alias_count = 1,
                               .pins = {196}, .alias_dst = {7}, .alias_src = {0}});
+  const auto coarse = compile({.no_store = true, .steps = 3});
+  Require(name, "steps", coarse.limits == 1 && no_store.limits == 0 && stock.limits == 0 &&
+              coarse.key != no_store.key && coarse.key.size() == no_store.key.size(),
+          "only the step count gets a limit");
   Require(name, "stock", stock.atomics == 1 && stock.loads == 2 && !stock.aliased,
           "the game's program changed");
   Require(name, "no_store", no_store.atomics == 0 && no_store.loads == 2 && !no_store.aliased,
@@ -49539,6 +49544,12 @@ void CheckFoliageWindVariant() {
               FoliageWind::FindProgram(0xc18db2d7bbaea234ull, 1).alias_dst[2] == 10 &&
               !FoliageWind::FindProgram(0x1234ull, 2).Any() && !FoliageWind::FindProgram(0, 2).Any(),
           "lookup by content");
+  Require(name, "stepped programs",
+          FoliageWind::HasSteps(0x663ef8a1a281b3fcull) && FoliageWind::HasSteps(0x3b721d1612f461f9ull) &&
+              FoliageWind::HasSteps(0xfa8977f74901fd90ull) && !FoliageWind::HasSteps(0x1234ull) &&
+              FoliageWind::ClampSteps(-1) == 0 && FoliageWind::ClampSteps(2) == 2 &&
+              FoliageWind::ClampSteps(1000) == FoliageWind::MaxSteps,
+          "table or limit");
   std::vector<u32> marked(12);
   marked[0] = 0xBEEB03FFu;
   marked[1] = 1; // (1 + 1) * 2 = word 4

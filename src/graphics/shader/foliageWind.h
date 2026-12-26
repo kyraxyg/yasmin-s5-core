@@ -117,17 +117,42 @@ struct Program {
 	uint64_t hash;
 	uint8_t  previous; // first of the three export words that hold the previous position
 };
-inline constexpr std::array<Program, 6> Programs {{
+inline constexpr std::array<Program, 8> Programs {{
     {0x663ef8a1a281b3fcull, 7},
     {0x6a73dda331f01e70ull, 7},
     {0x6ebaccb3efcd0b96ull, 7},
     {0xc18db2d7bbaea234ull, 8},
     {0xe0f545de2e6bc1e9ull, 8},
+    {0xeb0a03062d26ca0dull, 7},
     {0xecce0483f6d15742ull, 7},
+    {0xfa8977f74901fd90ull, 7},
 }};
 static_assert(std::ranges::is_sorted(Programs, {}, &Program::hash));
 
 inline constexpr uint64_t DepthProgram = 0x3b721d1612f461f9ull;
+
+// The plants' programs that draw only depth or a shadow map: one pose, no motion vector.
+inline constexpr std::array<uint64_t, 4> DepthPrograms {{
+    0x0c92ce694fc4b830ull,
+    DepthProgram,
+    0x62379ec29d4d3f6aull,
+    0xa498e8b44f215f3cull,
+}};
+static_assert(std::ranges::is_sorted(DepthPrograms));
+
+// Every program above bends a plant by integrating the wind along each segment in N equal steps. N
+// comes from the material, and one v_cvt_f32_i32 (the only one in each program) turns it into the
+// step 1/N, so a smaller N there is a coarser integral of the same bend.
+// KYTY_ASTRO_FOLIAGE_STEPS=<n> (live knob plant_steps) limits N; 0 leaves it to the material. All
+// programs get the same limit: depth and color passes must place a plant at the same spot.
+inline constexpr uint32_t MaxSteps = 64;
+[[nodiscard]] constexpr bool HasSteps(uint64_t program_hash) {
+	return std::ranges::binary_search(DepthPrograms, program_hash) ||
+	       std::ranges::binary_search(Programs, program_hash, {}, &Program::hash);
+}
+[[nodiscard]] constexpr uint8_t ClampSteps(int64_t steps) {
+	return static_cast<uint8_t>(std::clamp<int64_t>(steps, 0, MaxSteps));
+}
 
 constexpr bool IsPlantProgram(uint64_t program_hash) {
 	return program_hash == DepthProgram || std::ranges::binary_search(Programs, program_hash, {}, &Program::hash);

@@ -176,8 +176,9 @@ struct ShaderWindVariant {
 	uint16_t pins[2] {};      // constant-buffer byte offsets that read zero
 	uint8_t  alias_dst[3] {}; // export words (parameter * 4 + component) that export ...
 	uint8_t  alias_src[3] {}; // ... what this word exported before
+	uint8_t  steps = 0;       // upper limit of every v_cvt_f32_i32 operand; 0: none
 
-	[[nodiscard]] constexpr bool Any() const { return no_store || pin_count != 0 || alias_count != 0; }
+	[[nodiscard]] constexpr bool Any() const { return no_store || pin_count != 0 || alias_count != 0 || steps != 0; }
 	bool operator==(const ShaderWindVariant&) const = default;
 };
 

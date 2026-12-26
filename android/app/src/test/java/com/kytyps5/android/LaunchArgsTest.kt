@@ -426,7 +426,9 @@ class LaunchArgsTest {
         for (title in listOf("PPSA21567", "ppsa21567")) {
             assertEquals(listOf("KYTY_RECENT_HLE_RING=0"),
                 env(title).filter { e -> keys.any { e.startsWith(it) } })
+            assertEquals(1, env(title).count { it == "KYTY_DS_LOOKUP_FAST=1" })
         }
+        assertEquals(0, env("PPSA21564").count { it.startsWith("KYTY_DS_LOOKUP_FAST=") })
         assertEquals(0, env("PPSA21564").count { e -> keys.any { e.startsWith(it) } })
         assertEquals(1, env("PPSA01341").count { it == "KYTY_GPU_FAN=0" })
         assertEquals(0, env("PPSA01341").count { it.startsWith("KYTY_FAN_AUTO") })

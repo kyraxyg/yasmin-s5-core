@@ -204,8 +204,10 @@ object LaunchArgs {
             // KYTY_GPU_FAN stays automatic: with walks on workers while the first level loaded, its sky was dark
             // blue (versionCode 122) and stayed so after switching them off. The gain was about 4 %.
             // The HLE ring formats two records per guest call, 13 % of the process CPU in a profile.
+            // Lookup fast: resource walks read guest memory without the shared map lock (5.4 -> 6.5 fps at the first
+            // level's start with the plants left out of the GPU's work, versionCode 124).
             (if (titleId.equals("PPSA21567", ignoreCase = true))
-                arrayOf("--env", "KYTY_RECENT_HLE_RING=0") else emptyArray()) +
+                arrayOf("--env", "KYTY_RECENT_HLE_RING=0", "--env", "KYTY_DS_LOOKUP_FAST=1") else emptyArray()) +
             (if (ShaderPreparation.supports(titleId)) arrayOf(FLAG_PREPARED_SHADERS, "1") else emptyArray()) +
             // UFC 6 (PPSA23566) uses persistent depth and stencil state across
             // dependent graphics passes. Asynchronous shader translation skips a

@@ -55,6 +55,7 @@ struct ShaderMapData: ShaderMappedData {
 	ShaderVertexMetadata vertex;
 	const char*          vertex_error = nullptr;
 	ShaderWindVariant    wind;
+	bool                 wind_steps = false; // the program takes a step limit (FoliageWind::HasSteps)
 };
 
 struct ShaderMapEntry {
@@ -111,7 +112,8 @@ void ShaderMapUserData(uint64_t addr, const ShaderMappedData& data) {
 			}();
 			mapped.wind = FoliageWind::FindProgram(hash, level, drop_previous);
 		}
-		if (mapped.wind.Any()) {
+		mapped.wind_steps = FoliageWind::HasSteps(hash);
+		if (mapped.wind.Any() || mapped.wind_steps) {
 			Log::WriteToConsoleAndLog(fmt::format("[ASTRO_FOLIAGE] level={} program=0x{:016x} hash=0x{:016x}\n",
 			                                      level, declared, hash));
 		}
@@ -582,7 +584,8 @@ void BuildStageStaticKey(const ShaderVertexInputInfo& info, std::vector<uint32_t
 	}
 	if (const auto& wind = info.wind; wind.Any()) {
 		key.push_back(0x3d000000u | static_cast<uint32_t>(wind.no_store) |
-		              (uint32_t {wind.pin_count} << 8u) | (uint32_t {wind.alias_count} << 16u));
+		              (uint32_t {wind.steps} << 1u) | (uint32_t {wind.pin_count} << 8u) |
+		              (uint32_t {wind.alias_count} << 16u));
 		key.push_back(wind.pins[0] | (uint32_t {wind.pins[1]} << 16u));
 		for (uint32_t i = 0; i < wind.alias_count; i++) {
 			key.push_back(wind.alias_dst[i] | (uint32_t {wind.alias_src[i]} << 8u));
@@ -689,6 +692,13 @@ ShaderParams PrepareProgram(const HW::VertexShaderInfo& regs, const HW::Context&
 		// synthesize the guest SGPR from gl_BaseInstance in the prologue.
 		info.start_instance_sgpr = info.fetch_embedded ? start_instance_sgpr : -1;
 		info.wind = data.wind;
+		if (data.wind_steps) {
+			static const int64_t steps = [] {
+				const char* text = std::getenv("KYTY_ASTRO_FOLIAGE_STEPS");
+				return text != nullptr ? std::strtoll(text, nullptr, 10) : 0;
+			}();
+			info.wind.steps = FoliageWind::ClampSteps(LiveKnobs::Int("plant_steps", steps));
+		}
 		return params;
 	}
 	// NGG user SGPRs start at s8; a separately compiled GS back half also receives
