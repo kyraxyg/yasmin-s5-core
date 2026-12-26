@@ -25,9 +25,12 @@ static size_t Count(const char* path, const std::string& call) {
 
 int main() {
 	Check(!Policy::Wanted(nullptr) && !Policy::Wanted("") && !Policy::Wanted("0") && Policy::Wanted("1"), "opt-in");
+	for (const double fps: {60.0, 8.0, 1.0}) {
+	Policy policy;
 	uint32_t flips = 0, shots = 0, last = 0;
 	for (uint64_t flip = 0; flip < 100'000; flip++) {
-		const auto shot = Policy::Shot(flip);
+		const auto shot = policy.Shot(flip, static_cast<double>(flip) / fps);
+		if (last == 0) Check((shot != 0) == (flip >= Policy::FirstFlip), "first flip");
 		flips += shot != 0;
 		if (shot != 0 && shot != last) {
 			Check(shot == last + 1, "shots are in order");
@@ -36,7 +39,9 @@ int main() {
 		}
 	}
 	Check(shots == Policy::MaxShots && flips == Policy::MaxShots * Policy::FlipsPerShot, "eight shots of four flips");
-	Check(Policy::Shot(Policy::FirstFlip - 1) == 0 && Policy::Shot(Policy::FirstFlip) == 1, "first flip");
+	}
+	Policy slow; // the hub of Astro Bot ran at 8 fps: 350 flips are more than one interval there
+	Check(slow.Shot(1000, 100.0) == 1 && slow.Shot(1004, 100.5) == 0 && slow.Shot(1350, 141.0) == 2, "slow scene");
 	Check(Policy::MayWritePass(0, 0, 1000), "small pass");
 	Check(!Policy::MayWritePass(Policy::MaxShotBytes, 0, 1), "one shot cannot take the others' room");
 	Check(!Policy::MayWritePass(0, Policy::MaxShotsBytes, 1) && Policy::MayWriteCode(Policy::MaxShotsBytes, 100'000),

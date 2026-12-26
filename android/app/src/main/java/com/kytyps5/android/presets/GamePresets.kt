@@ -47,7 +47,7 @@ class GamePresets(context: Context, private val settings: LauncherSettings) {
         private val exclusivePresets = mapOf(
             "PPSA02721" to listOf("shadow50", "shadow25"),
             // Each one patches the same resolution code of the game.
-            "PPSA21567" to listOf("stability", "astrohybrid", "astro720"),
+            "PPSA21567" to listOf("stability", "astrolight", "astrohybrid", "astro720"),
         )
 
         /** One alternative at a time; prefer the newly selected choice. */

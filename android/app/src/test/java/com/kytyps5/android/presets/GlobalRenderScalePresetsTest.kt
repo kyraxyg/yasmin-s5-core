@@ -63,7 +63,7 @@ class GlobalRenderScalePresetsTest {
     }
 
     @Test fun astroPatternPresetsShipAndExcludeEachOther() {
-        val ids = setOf("stability", "astrohybrid", "astro720")
+        val ids = setOf("stability", "astrolight", "astrohybrid", "astro720")
         val shipped = GamePresets.activePerformancePresets("PPSA21567", catalog.forTitle("PPSA21567"))
         assertEquals(ids + "perf720", shipped.map { it.id }.toSet())
         for (preset in shipped.filter { it.id in ids }) {

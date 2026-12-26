@@ -3,6 +3,9 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <thread>
@@ -61,6 +64,10 @@ int main() {
     view[4096 * 7 + 19] = 0xb6;
     Check(Read(fd, output.data(), offset + 4096 * 7, 4096, offset + size) && output[19] == 0xb6,
           "missed later mapped write");
+    // The time of a read must not depend on how much of the backing is in use behind it.
+    std::ifstream header("src/kernel/sparseBackingRead.h");
+    const std::string text((std::istreambuf_iterator<char>(header)), {});
+    Check(!text.empty() && text.find(", SEEK_HOLE)") == std::string::npos, "unbounded hole search");
     Check(munmap(view, size) == 0 && close(fd) == 0, "cleanup failed");
     std::printf("Sparse backing: exact bytes, >4GiB offsets, holes, bounds, aliases and concurrent reads passed\n");
 }

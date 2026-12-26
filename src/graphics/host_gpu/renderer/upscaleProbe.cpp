@@ -40,7 +40,6 @@ struct State {
 	size_t     shot_bytes  = 0;
 	size_t     skipped     = 0;
 	uint32_t   ordinal     = 0;
-	std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 	std::unordered_map<uint64_t, std::vector<uint32_t>> code;
 	std::unordered_set<uint64_t> used;    // shaders of recorded passes whose code is not written yet
 	std::unordered_set<uint64_t> written;
@@ -171,7 +170,10 @@ bool Enabled() {
 void OnFlip() {
 	if (!Enabled()) return;
 	const auto flip   = g_flip.fetch_add(1, std::memory_order_relaxed) + 1;
-	const auto shot   = Policy::Shot(flip);
+	static Policy policy; // flips come from one thread
+	static const auto start = std::chrono::steady_clock::now();
+	const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+	const auto shot   = policy.Shot(flip, seconds.count());
 	const auto before = g_shot.load(std::memory_order_relaxed);
 	if (flip != 1 && shot == 0 && before == 0) return;
 
@@ -191,7 +193,6 @@ void OnFlip() {
 	s.draws.clear();
 	if (shot != 0) {
 		if (shot != before) s.shot_bytes = 0;
-		const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - s.start;
 		WritePass(s, fmt::format("== shot {} flip {} t={:.1f}s\n", shot, flip, seconds.count()));
 		s.ordinal = 0;
 	} else if (before != 0) {

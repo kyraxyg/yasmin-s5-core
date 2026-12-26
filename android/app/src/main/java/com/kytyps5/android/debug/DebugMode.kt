@@ -41,6 +41,7 @@ data class DebugConfig(val level: DebugLevel = DebugLevel.OFF, val dumpShaders: 
             add("KYTY_SUBMIT_STATS=1")
             add("KYTY_UPLOAD_STATS=1")
             add("KYTY_RP_STATS=1")
+            add("KYTY_UPSCALE_PROBE=1")
         }
         if (level == DebugLevel.GPU_CRASH) {
             add("KYTY_GPU_TIMER=1")

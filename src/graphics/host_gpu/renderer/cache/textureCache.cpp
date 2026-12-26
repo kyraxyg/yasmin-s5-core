@@ -87,7 +87,7 @@ void NoteDsRadianceCache(uint64_t tick, const Image& image, const char* action,
 }
 
 // --perf-stats: why the cache replaces or drops an image while resolving an overlap (each
-// replacement is a new native image, uploaded again from guest memory). Logs the first 400
+// replacement is a new native image, uploaded again from guest memory). Logs the first 200
 // events with both layouts and a per-reason total every 256 events ([img-recreate]).
 void NoteRecreate(const char* reason, const ImageInfo& requested, const ImageInfo& cached) {
 	if (!Common::PerfStats::Enabled()) {
@@ -98,8 +98,8 @@ void NoteRecreate(const char* reason, const ImageInfo& requested, const ImageInf
 	static uint64_t                                 events = 0;
 	std::lock_guard lock(mutex);
 	counts[reason]++;
-	if (++events <= 400) {
-		LOGF("[img-recreate] %s addr=0x%010" PRIx64 " req=%ux%ux%u %s tile=%u lv=%u ly=%u size=0x%" PRIx64
+	if (++events <= 200) {
+		Log::WriteToConsoleAndLog(fmt::sprintf("[img-recreate] %s addr=0x%010" PRIx64 " req=%ux%ux%u %s tile=%u lv=%u ly=%u size=0x%" PRIx64
 		     " cached=0x%010" PRIx64 " %ux%ux%u %s tile=%u lv=%u ly=%u size=0x%" PRIx64 "\n",
 		     reason, requested.data.address, requested.extent.width, requested.extent.height,
 		     requested.extent.depth, vk::to_string(requested.pixel_format).c_str(),
@@ -107,14 +107,14 @@ void NoteRecreate(const char* reason, const ImageInfo& requested, const ImageInf
 		     requested.resources.layers, requested.data.size, cached.data.address, cached.extent.width,
 		     cached.extent.height, cached.extent.depth, vk::to_string(cached.pixel_format).c_str(),
 		     static_cast<uint32_t>(cached.tile_mode), cached.resources.levels, cached.resources.layers,
-		     cached.data.size);
+		     cached.data.size));
 	}
 	if (events % 256 == 0) {
 		std::string line;
 		for (const auto& [name, count]: counts) {
 			line += fmt::format(" {}={}", name, count);
 		}
-		LOGF("[img-recreate-sum] events=%" PRIu64 "%s\n", events, line.c_str());
+		Log::WriteToConsoleAndLog(fmt::sprintf("[img-recreate-sum] events=%" PRIu64 "%s\n", events, line.c_str()));
 	}
 }
 
@@ -2562,7 +2562,7 @@ void TextureCache::MaterializeColorClear(ImageId id, const ImageDesc& desc,
 }
 
 // --perf-stats: which images are re-uploaded from guest memory, and why. Logs an image on its
-// 1st, 2nd, 4th, 8th, ... refresh (at most 600 lines), so images refreshed every frame stand out.
+// 4th, 8th, 16th, ... refresh (at most 600 lines), so images refreshed every frame stand out.
 // src= / bsrc= name what made the guest bytes newer (RefreshCause). Every 256 refreshes an
 // [img-refresh-sum] line totals the refreshed bytes by source and by image kind.
 static void NoteImageRefresh(const Image& image, bool buffer_modified, bool cpu_dirty) {
@@ -2586,23 +2586,23 @@ static void NoteImageRefresh(const Image& image, bool buffer_modified, bool cpu_
 			line += fmt::format(" {}={}", RefreshCause::Name(static_cast<RefreshCause::Source>(i)),
 			                    bytes_by_source[i] >> 20u);
 		}
-		LOGF("[img-refresh-sum] refreshes=%" PRIu64 " MiB=%" PRIu64 " (target/storage %" PRIu64
+		Log::WriteToConsoleAndLog(fmt::sprintf("[img-refresh-sum] refreshes=%" PRIu64 " MiB=%" PRIu64 " (target/storage %" PRIu64
 		     ") by source:%s\n",
-		     refreshes, total_bytes >> 20u, rt_bytes >> 20u, line.c_str());
+		     refreshes, total_bytes >> 20u, rt_bytes >> 20u, line.c_str()));
 	}
 	const auto      n = ++counts[image.info.data.address];
-	if (!std::has_single_bit(n) || logged >= 600) {
+	if (n < 4 || !std::has_single_bit(n) || logged >= 600) {
 		return;
 	}
 	logged++;
-	LOGF("[img-refresh] addr=0x%010" PRIx64 " size=0x%" PRIx64 " %ux%ux%u fmt=%s tile=%u n=%u"
+	Log::WriteToConsoleAndLog(fmt::sprintf("[img-refresh] addr=0x%010" PRIx64 " size=0x%" PRIx64 " %ux%ux%u fmt=%s tile=%u n=%u"
 	     " buffer_modified=%d cpu_dirty=%d src=%s bsrc=%s rt=%d storage=%d\n",
 	     image.info.data.address, image.info.data.size, image.info.extent.width,
 	     image.info.extent.height, image.info.extent.depth,
 	     vk::to_string(image.info.pixel_format).c_str(),
 	     static_cast<uint32_t>(image.info.tile_mode), n, buffer_modified ? 1 : 0, cpu_dirty ? 1 : 0,
 	     RefreshCause::Name(image.dirty_source), RefreshCause::Name(image.buffer_source),
-	     image.usage.render_target ? 1 : 0, image.usage.storage ? 1 : 0);
+	     image.usage.render_target ? 1 : 0, image.usage.storage ? 1 : 0));
 }
 
 void TextureCache::RefreshImage(ImageId id) {

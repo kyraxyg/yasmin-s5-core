@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "id": "astrolight",
+  "name": "Astro: faster lighting (keeps Snapdragon GSR 2)",
+  "description": "Simpler lighting without the game's indirect light, a scene locked to 1080p before the render scale, crash guards and real-time speed below 60 fps. The output size stays, so Snapdragon GSR 2 still enlarges the picture. Shadows and light look different. Patches are found by their bytes and skipped with a log line when this game version differs. Based on the AstroHybrid project.",
+  "launch": {
+    "env": {
+      "KYTY_GAME_SPEED": "1"
+    },
+    "gamePatch": "astro_light.json"
+  }
+}

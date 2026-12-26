@@ -1376,3 +1376,19 @@ Delivery: Actions run 51934123849, revision 7ce6af77a4933218d4443a96df4e76ab22ff
 versionCode 111, APK SHA-256 81e3d6140947353831c6a33b866116b8402b3370c29e65d48a0ac556eec0e2cb. Signature (same
 certificate as versionCode 110), package audit and the revision inside `libmain.so` verified. The same revision also
 built on `main` (run 51934709685). Awaiting a device run: frame rate, memory and picture are unconfirmed.
+
+## YasminS5: Astro Bot level load and hub, second GSR 2 run (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: two sessions of versionCode 111 (hub, level entry; hub only). Both ended without a low-memory kill or a GPU error.
+- Confirmed: the correction of versionCode 111. Scenes of 3328x1872 and 2432x1368 are drawn at 1109x624 and 811x456 again.
+- Level entry, 0 to 2 FPS: the GPU is under half busy while the PM4 thread uploads 0.5 to 1.9 GB of textures per second. In the
+  last 5 s, 1.1 s of its time was `lseek` and 0.9 s `pread`, both under TextureCache::FindTexture.
+- Cause of the `lseek` share: SEEK_HOLE on the guest backing walks every page up to the next hole, however far behind the
+  read. Reproduced on Linux: with 3 GiB in use, 10 MiB took 22 ms instead of 1.4 ms. Correction: no hole search; 1.7 ms.
+- Open: why the same textures are uploaded again. Evictions explain only a small part. The refresh and recreate totals now
+  reach the performance log, with the cause and address of each repeated image.
+- Hub, 8 to 9 FPS: GPU 97 % busy at 640x360, so the scene size is not the limit. The shaders of its most expensive passes were
+  never recorded: the recording was opt-in and counted flips. It is now part of the performance level and runs by time.
+- New option `astrolight`: the lighting, resolution-lock and guard patches of `astrohybrid` without its output sizes, so that
+  GSR 2 keeps an output larger than the scene. Its effect on this game version is unmeasured.
