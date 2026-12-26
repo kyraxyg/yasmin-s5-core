@@ -1412,3 +1412,19 @@ builds a separate app, `com.yasmins5.app.perf` ("YasminS5 perf"), to be installe
 Delivery: Actions run 51945508264 (attempt 2; the first met HTTP 503 from GitHub), revision
 949932ea, native core 71d2dc41 unchanged, artifact 17911526112, versionCode 116, APK SHA-256
 c90996b1c968da8d2c4ad83f388163f709c01fb839b1752a640368d7057a9f4d. Package name, label, signature and audit are from the CI log.
+
+## YasminS5: first device runs of Astro Bot shader preparation (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: three sessions of versionCode 116, texture memory "reduced", plants "fast".
+- Turnip T30 (custom-fnv64:beb62fc7244a5a13:11fee98): device lost after about 3 minutes, twice, near the same place. The command
+  at fault is not known. Native mesh variants b03c8ebafcaca8b9, 70a39b35346a6a4c and 813fb24fd0290127 were in flight.
+- Mesa 27.0.0-devel (git-e35f657209): 16 minutes without a device loss, same settings. So neither the texture setting nor the
+  shader store is enough by itself to cause it. Submitting cost about 10 ms per second instead of about 800.
+- Shader preparation finished twice with 266 programs, 516 pipelines, 0 failed. "(0 failed)" was read as an error: now left out.
+- Exit status 66 is every `_Exit(322)`, not only a lost device. The 16 minute session ended with it: "PageManager fatal:
+  address-space protection failed at 0x502002000, mode 3", while the user left through the menu. Cause open. The line now has
+  errno and the number of mappings.
+- Resident memory grew by about 147 MiB per minute in an unchanging scene; device memory did not. Open. `--perf-stats` now logs
+  `[perf-memory]` once a minute: resident and swapped memory by kind of mapping.
+- `[ASTRO_FOLIAGE]` went to the log that is silent on Android, so these sessions do not show whether the variant was used.

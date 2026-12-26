@@ -105,7 +105,8 @@ void ShaderMapUserData(uint64_t addr, const ShaderMappedData& data) {
 		const auto declared = FoliageWind::DeclaredHash(binary, data.code_size_bytes);
 		mapped.wind         = FoliageWind::Find(declared, level);
 		if (mapped.wind.Any()) {
-			LOGF("[ASTRO_FOLIAGE] level=%u program=0x%016" PRIx64 " hash=0x%016" PRIx64 "\n", level, declared, hash);
+			Log::WriteToConsoleAndLog(fmt::format("[ASTRO_FOLIAGE] level={} program=0x{:016x} hash=0x{:016x}\n",
+			                                      level, declared, hash));
 		}
 	}
 	std::scoped_lock lock(g_shader_map_mutex);
