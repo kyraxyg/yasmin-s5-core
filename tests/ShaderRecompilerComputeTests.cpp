@@ -49532,8 +49532,11 @@ void CheckFoliageWindVariant() {
           "lookup");
   Require(name, "program table",
           FoliageWind::FindProgram(0x663ef8a1a281b3fcull, 0) == ShaderWindVariant{} &&
-              FoliageWind::FindProgram(0x663ef8a1a281b3fcull, 1) == ShaderWindVariant{.no_store = true} &&
-              FoliageWind::FindProgram(0xecce0483f6d15742ull, 2) == ShaderWindVariant{.no_store = true} &&
+              FoliageWind::FindProgram(0x663ef8a1a281b3fcull, 1, false) == ShaderWindVariant{.no_store = true} &&
+              FoliageWind::FindProgram(0xecce0483f6d15742ull, 2) ==
+                  ShaderWindVariant{.no_store = true, .alias_count = 3,
+                                    .alias_dst = {7, 8, 9}, .alias_src = {0, 1, 2}} &&
+              FoliageWind::FindProgram(0xc18db2d7bbaea234ull, 1).alias_dst[2] == 10 &&
               !FoliageWind::FindProgram(0x1234ull, 2).Any() && !FoliageWind::FindProgram(0, 2).Any(),
           "lookup by content");
   std::vector<u32> marked(12);

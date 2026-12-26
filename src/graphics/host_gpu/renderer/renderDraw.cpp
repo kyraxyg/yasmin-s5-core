@@ -58,6 +58,7 @@
 #include "graphics/host_gpu/renderer/renderContext.h"
 #include "graphics/host_gpu/renderer/renderIndirect.h"
 #include "graphics/host_gpu/vulkanCommon.h"
+#include "graphics/shader/foliageWind.h"
 #include "graphics/shader/recompiler/BufferFormat.h"
 #include "graphics/shader/recompiler/ir/ShaderIR.h"
 #include "graphics/shader/recompiler/ir/passes/ResourceMaterialization.h"
@@ -2972,6 +2973,17 @@ static void LogIndirectDrawSample(const DrawRenderState& state, const IndirectDr
 	Common::PerfStats::EmitLine(line);
 }
 
+// Live knob plant_keep=<percent>: instanced plant draws of Astro Bot leave out their last instances
+// (at least one stays). A measuring aid; without the knob every instance is drawn.
+static DrawCallInfo ThinPlantInstances(DrawCallInfo draw, uint64_t vertex_hash) {
+	if (draw.instance_count > 1 && FoliageWind::IsPlantProgram(vertex_hash)) {
+		const auto keep = std::clamp<int64_t>(LiveKnobs::Int("plant_keep", 100), 0, 100);
+		draw.instance_count = std::max<uint32_t>(
+		    1u, static_cast<uint32_t>(uint64_t {draw.instance_count} * static_cast<uint64_t>(keep) / 100u));
+	}
+	return draw;
+}
+
 static void EmitDrawPrimitives(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer,
                                const DrawCallInfo& draw, const DrawEmitInfo& emit) {
 	switch (ucfg.GetPrimType()) {
@@ -3714,7 +3726,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		} else if (mesh_active) {
 			vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
 		} else {
-			EmitDrawPrimitives(ucfg, vk_buffer, draw, emit);
+			EmitDrawPrimitives(ucfg, vk_buffer, ThinPlantInstances(draw, label_vs != nullptr ? label_vs->shader_hash : 0), emit);
 		}
 	}
 
@@ -5936,7 +5948,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 			} else if (mesh_active) {
 				vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
 			} else {
-				EmitDrawPrimitives(ucfg, vk_buffer, draw, emit);
+				EmitDrawPrimitives(ucfg, vk_buffer, ThinPlantInstances(draw, label_vs != nullptr ? label_vs->shader_hash : 0), emit);
 			}
 		};
 		if (geometry_replay_first != UINT32_MAX) {

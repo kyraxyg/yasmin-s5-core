@@ -42,6 +42,7 @@ inline constexpr const char* TranslationEnvironment[] = {
 // logging): results do not depend on them.
 inline constexpr const char* RunTimeEnvironment[] = {
     "KYTY_ASTRO_FOLIAGE", // a program's variant is part of its recorded inputs
+    "KYTY_ASTRO_FOLIAGE_PREV",
     "KYTY_ASTRO_PERF",
     "KYTY_ASTRO_SRT_ARITHMETIC",
     "KYTY_DS_LOOKUP_FAST",

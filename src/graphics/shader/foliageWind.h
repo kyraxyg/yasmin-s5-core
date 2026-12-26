@@ -95,6 +95,9 @@ static_assert(std::ranges::is_sorted(Rows, {}, &Row::hash));
 	return {.no_store = row->still.no_store};
 }
 
+// The plants' programs of that file, their depth-only one included.
+[[nodiscard]] constexpr bool IsPlantProgram(uint64_t program_hash);
+
 // KYTY_ASTRO_FOLIAGE, 0 for anything unknown.
 [[nodiscard]] inline uint32_t ParseLevel(const char* text) {
 	return text != nullptr && text[0] >= '0' && text[0] <= '2' && text[1] == '\0' ? text[0] - '0' : 0;
@@ -103,19 +106,46 @@ static_assert(std::ranges::is_sorted(Rows, {}, &Row::hash));
 // Programs of a game file without that marker, where no row above can match. They are named by the
 // emulator's own hash of code and literals (XXH3, ShaderMapUserData). Each ends in one
 // buffer_atomic_umax without glc, and the program reads no result of it: level 1 leaves it out.
-// Their wind inputs are not mapped, so level 2 does the same as level 1.
-inline constexpr std::array<uint64_t, 6> NoStorePrograms {{
-    0x663ef8a1a281b3fcull,
-    0x6a73dda331f01e70ull,
-    0x6ebaccb3efcd0b96ull,
-    0xc18db2d7bbaea234ull,
-    0xe0f545de2e6bc1e9ull,
-    0xecce0483f6d15742ull,
+//
+// Each also integrates the whole wind twice (eight loops): once for this frame and once for the
+// previous frame's world position, whose only use is the pixel shader's motion vector. From level 1
+// that position exports this frame's instead, so the second half has no reader and goes away. The
+// plants still sway and the camera's part of the motion vector stays; the sway's part is lost.
+// KYTY_ASTRO_FOLIAGE_PREV=0 keeps the second half. The wind inputs of these programs are not mapped,
+// so level 2 does the same as level 1.
+struct Program {
+	uint64_t hash;
+	uint8_t  previous; // first of the three export words that hold the previous position
+};
+inline constexpr std::array<Program, 6> Programs {{
+    {0x663ef8a1a281b3fcull, 7},
+    {0x6a73dda331f01e70ull, 7},
+    {0x6ebaccb3efcd0b96ull, 7},
+    {0xc18db2d7bbaea234ull, 8},
+    {0xe0f545de2e6bc1e9ull, 8},
+    {0xecce0483f6d15742ull, 7},
 }};
-static_assert(std::ranges::is_sorted(NoStorePrograms));
+static_assert(std::ranges::is_sorted(Programs, {}, &Program::hash));
 
-[[nodiscard]] constexpr ShaderWindVariant FindProgram(uint64_t program_hash, uint32_t level) {
-	return {.no_store = level != 0 && std::ranges::binary_search(NoStorePrograms, program_hash)};
+inline constexpr uint64_t DepthProgram = 0x3b721d1612f461f9ull;
+
+constexpr bool IsPlantProgram(uint64_t program_hash) {
+	return program_hash == DepthProgram || std::ranges::binary_search(Programs, program_hash, {}, &Program::hash);
+}
+
+[[nodiscard]] constexpr ShaderWindVariant FindProgram(uint64_t program_hash, uint32_t level,
+                                                      bool drop_previous = true) {
+	const auto row = std::ranges::lower_bound(Programs, program_hash, {}, &Program::hash);
+	if (level == 0 || row == Programs.end() || row->hash != program_hash) return {};
+	ShaderWindVariant variant {.no_store = true};
+	if (drop_previous) {
+		variant.alias_count = 3;
+		for (uint8_t i = 0; i < 3; i++) {
+			variant.alias_dst[i] = static_cast<uint8_t>(row->previous + i);
+			variant.alias_src[i] = i;
+		}
+	}
+	return variant;
 }
 
 // The hash the game's shader compiler left in the program, 0 without one: s_mov_b32 vcc_hi,

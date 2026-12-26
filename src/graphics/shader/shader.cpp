@@ -104,7 +104,13 @@ void ShaderMapUserData(uint64_t addr, const ShaderMappedData& data) {
 	if (static const auto level = FoliageWind::ParseLevel(std::getenv("KYTY_ASTRO_FOLIAGE")); level != 0) {
 		const auto declared = FoliageWind::DeclaredHash(binary, data.code_size_bytes);
 		mapped.wind         = FoliageWind::Find(declared, level);
-		if (!mapped.wind.Any()) mapped.wind = FoliageWind::FindProgram(hash, level);
+		if (!mapped.wind.Any()) {
+			static const bool drop_previous = [] {
+				const char* text = std::getenv("KYTY_ASTRO_FOLIAGE_PREV");
+				return text == nullptr || std::strcmp(text, "0") != 0;
+			}();
+			mapped.wind = FoliageWind::FindProgram(hash, level, drop_previous);
+		}
 		if (mapped.wind.Any()) {
 			Log::WriteToConsoleAndLog(fmt::format("[ASTRO_FOLIAGE] level={} program=0x{:016x} hash=0x{:016x}\n",
 			                                      level, declared, hash));
