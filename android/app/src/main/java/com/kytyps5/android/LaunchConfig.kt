@@ -202,11 +202,11 @@ object LaunchArgs {
                     // Draws that only toggle depth writes keep one render pass.
                     "--layout-mode", "1") else emptyArray()) +
             // Measured on versionCode 119 (Adreno 830, first level, same GPU clock): shader-input walks on
-            // worker threads gave 4 to 10 % more frames; the automatic mode leaves them off because one walk is
-            // cheap here. KYTY_PIPE_BATCH is what the automatic mode, and so the measurement, used.
+            // worker threads gave 4 to 10 % more frames. One walk costs 6 to 7 us here, so the automatic mode
+            // with its default limits (25 and 18 us) leaves them off; only its limits change for this game.
             // The HLE ring formats two records per guest call, 13 % of the process CPU in a profile.
             (if (titleId.equals("PPSA21567", ignoreCase = true))
-                arrayOf("--env", "KYTY_GPU_FAN=1", "--env", "KYTY_PIPE_BATCH=1",
+                arrayOf("--env", "KYTY_FAN_AUTO_ON_US=4", "--env", "KYTY_FAN_AUTO_OFF_US=2",
                     "--env", "KYTY_RECENT_HLE_RING=0") else emptyArray()) +
             (if (ShaderPreparation.supports(titleId)) arrayOf(FLAG_PREPARED_SHADERS, "1") else emptyArray()) +
             // UFC 6 (PPSA23566) uses persistent depth and stencil state across

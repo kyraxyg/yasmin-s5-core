@@ -1479,7 +1479,8 @@ Device: AYN Odin 3, Astro Bot (PPSA21567), first level, GPU probe 4.55 ms (full 
   buffer_atomic_umax without glc, are now named by the hash of their code (FoliageWind::NoStorePrograms).
   Skipping four of them took about 76 ms of GPU time off a frame; that is an upper limit, not the gain of this change.
 - Live A/B, order ABBA, three runs: gpu_fan=1 gave 4.30 to 4.73, 4.80 to 4.98 and 4.67 to 5.05 fps, at about 390 instead of
-  270 % CPU. It is now on for PPSA21567 only, with KYTY_PIPE_BATCH=1 as in the measurement. Heat was not measured.
+  270 % CPU. The automatic mode left it off (6 to 7 us per walk, limits 25 and 18);
+  its limits are now 4 and 2 us for PPSA21567 only. Heat was not measured.
 - The HLE ring took 13 % of the process CPU in a profile; it is now off for PPSA21567. Effect on the frame rate not measured.
 - Mesh merge never merged a dispatch in any session. Cause not proven, nothing changed.
 - Handheld gyro: SDL now gives the device sensors to pads without their own. Axes checked on the host only.
