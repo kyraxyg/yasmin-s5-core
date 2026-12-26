@@ -243,8 +243,65 @@ void VerifyLevels(const ImageInfo &info, uint32_t first) {
   }
 }
 
+// Textures of a game that streams them (Astro Bot): the memory after the present levels belongs to
+// the next texture, and the descriptor still has the whole size.
+void VerifyAbsentLevels(Prospero::BufferFormat format, uint32_t width, uint32_t height,
+                        uint32_t levels) {
+  const auto whole = Make(format, Prospero::TileMode::kStandard64KB, width, height, levels, 1);
+  Check(!whole.WithoutLevels(0), "nothing to leave out");
+  for (uint32_t absent = 1; absent < levels; ++absent) {
+    const auto part = whole.WithoutLevels(absent);
+    if (!part) {
+      Check(std::min(absent, whole.first_tail_level) + 2 > levels || whole.first_tail_level == 0,
+            "a streamed texture kept its absent levels");
+      continue;
+    }
+    const auto first = levels - part->resources.levels;
+    Check(first == std::min(absent, whole.first_tail_level), "wrong levels left out");
+    // The same as a smaller texture of its own, which another descriptor can name.
+    const auto small = Make(format, Prospero::TileMode::kStandard64KB, width >> first,
+                            height >> first, levels - first, 1);
+    Check(part->data == small.data && part->extent == small.extent && part->pitch == small.pitch &&
+              part->resources == small.resources &&
+              part->first_tail_level == small.first_tail_level,
+          "the present levels are not a texture of their own");
+    // The data ends before the first byte of the smallest absent level.
+    Check(part->data.size <= whole.mip_layout[first - 1].offset, "an absent level is covered");
+    VerifyLevels(whole, first);
+    Check(part->FirstLevelIn(whole, first) == static_cast<int32_t>(first) &&
+              part->FirstLevelIn(whole, first - 1) == -1 && whole.FirstLevelIn(*part, 16) == -1 &&
+              part->FirstLevelIn(*part, 16) == -1,
+          "the present levels were not found in the whole texture");
+    auto moved = whole;
+    moved.data.address += 0x10000;
+    Check(part->FirstLevelIn(moved, first) == -1, "another texture was taken for the same one");
+  }
+}
+
 int main() {
   using namespace GpuBudget;
+  for (auto format : {Prospero::BufferFormat::kBc1UNorm, Prospero::BufferFormat::kBc4UNorm,
+                      Prospero::BufferFormat::kBc5UNorm, Prospero::BufferFormat::kBc7Srgb}) {
+    VerifyAbsentLevels(format, 4096, 4096, 13);
+    VerifyAbsentLevels(format, 2048, 2048, 12);
+    VerifyAbsentLevels(format, 2048, 1024, 12);
+    VerifyAbsentLevels(format, 512, 512, 10);
+    VerifyAbsentLevels(format, 64, 64, 7);
+  }
+  {
+    // Seen in Astro Bot: 4096x4096 BC7 with a minimum LOD of 1, the next texture 0x570000 later.
+    const auto whole = Make(Prospero::BufferFormat::kBc7Srgb, Prospero::TileMode::kStandard64KB,
+                            4096, 4096, 13, 1);
+    Check(whole.data.size == 0x1560000 && whole.WithoutLevels(1)->data.size == 0x560000,
+          "sizes of the recorded texture");
+  }
+  Check(!Make(Prospero::BufferFormat::kBc7Srgb, Prospero::TileMode::kStandard64KB, 1000, 1000, 10, 1)
+             .WithoutLevels(1) &&
+            !Make(Prospero::BufferFormat::kBc7Srgb, Prospero::TileMode::kStandard64KB, 1024, 1024, 11, 6)
+                 .WithoutLevels(1) &&
+            !Make(Prospero::BufferFormat::k32Float, Prospero::TileMode::kStandard64KB, 1024, 1024, 11, 1)
+                 .WithoutLevels(1),
+        "only single compressed textures with whole halves");
   for (auto mode :
        {Prospero::TileMode::kStandard256B, Prospero::TileMode::kStandard4KB,
         Prospero::TileMode::kStandard64KB, Prospero::TileMode::kPrt,

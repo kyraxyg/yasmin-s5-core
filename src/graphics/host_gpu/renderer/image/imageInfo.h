@@ -120,6 +120,15 @@ struct ImageInfo {
 	[[nodiscard]] std::optional<ImageInfo> Layers(uint32_t first, uint32_t count) const;
 	// A tiled image without its largest levels. Nothing for other images.
 	[[nodiscard]] std::optional<ImageInfo> LevelsFrom(uint32_t first) const;
+	// A compressed texture as the guest describes it once its `first` largest levels are gone: a
+	// smaller texture at the same address. Its data ends where the memory of the missing levels
+	// would begin, which a game that streams textures gives to other textures. At most the levels
+	// before the mip tail are left out. Nothing where the remaining levels would be laid out
+	// differently.
+	[[nodiscard]] std::optional<ImageInfo> WithoutLevels(uint32_t first) const;
+	// The level of `larger` that is this texture's largest one, when `larger` is the same texture
+	// with 1 to `most` more levels. -1 otherwise.
+	[[nodiscard]] int32_t FirstLevelIn(const ImageInfo& larger, uint32_t most) const noexcept;
 	[[nodiscard]] constexpr bool HasStencil() const noexcept { return !stencil.Empty(); }
 	[[nodiscard]] constexpr bool HasMetadata() const noexcept {
 		return metadata.kind != ImageMetadataKind::None;

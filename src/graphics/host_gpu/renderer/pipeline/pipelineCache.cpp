@@ -218,9 +218,19 @@ bool DsCoherentSrtEnabled() {
 		(void)reported;
 		return true;
 	}
-	std::string title;
-	return Loader::SystemContentParamSfoGetString("TITLE_ID", &title) &&
-	       title == "PPSA01341";
+	// The title does not change once it is known. Looking it up for every scalar a shader reads
+	// took a fifth of the PM4 thread in Astro Bot.
+	static std::atomic<int> title_policy {-1};
+	auto                    known = title_policy.load(std::memory_order_relaxed);
+	if (known < 0) {
+		std::string title;
+		if (!Loader::SystemContentParamSfoGetString("TITLE_ID", &title) || title.empty()) {
+			return false;
+		}
+		known = title == "PPSA01341" ? 1 : 0;
+		title_policy.store(known, std::memory_order_relaxed);
+	}
+	return known == 1;
 }
 
 bool DsOptionEnabled(const char* name) {

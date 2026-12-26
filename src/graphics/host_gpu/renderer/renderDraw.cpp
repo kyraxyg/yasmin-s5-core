@@ -656,11 +656,13 @@ void RenderExecutor::NoteAttachmentPassEnd(std::span<const RenderColorInfo>   co
 	}
 	// Log a sample from the steady state (the first events are the title/loading screens).
 	static const auto           started = std::chrono::steady_clock::now();
-	static std::atomic_uint32_t logged  = 0;
-	if (std::chrono::steady_clock::now() - started < std::chrono::seconds(95) ||
-	    logged.fetch_add(1, std::memory_order_relaxed) >= 64) {
+	static uint32_t             logged  = 0;
+	const auto                  now     = std::chrono::steady_clock::now();
+	// Eight in a row every 20 s, so that later scenes are recorded too.
+	if (now - started < std::chrono::seconds(95 + 20 * (logged / 8u)) || logged >= 160) {
 		return;
 	}
+	logged++;
 	auto&       cache = m_context.GetTextureCache();
 	std::string line  = same ? "[attach-end] same images:" : "[attach-end] old=[";
 	if (!same) {
@@ -682,7 +684,7 @@ void RenderExecutor::NoteAttachmentPassEnd(std::span<const RenderColorInfo>   co
 		                        ? static_cast<uint64_t>(image->backing.state.access_mask)
 		                        : 0);
 	}
-	LOGF("%s\n", line.c_str());
+	Log::WriteToConsoleAndLog(line + "\n");
 }
 
 void RenderExecutor::MarkPassImages(const CommandBuffer&               buffer,

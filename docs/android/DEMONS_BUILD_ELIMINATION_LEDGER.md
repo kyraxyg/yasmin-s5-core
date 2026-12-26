@@ -1397,3 +1397,20 @@ Delivery: Actions run 51938072026, revision fbb9624a69e1e51c9700fb29766dafac9779
 versionCode 113, APK SHA-256 6c11c59873d6d9c880cbed026f0c6f16ff0492e72889531c2f6447596df36af6. Signature (same
 certificate as versionCode 111), package audit, the new option and the revision inside `libmain.so` verified.
 Awaiting a device run: load time, frame rate and picture are unconfirmed.
+
+## YasminS5: Astro Bot streamed textures (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined and its V4 contract is unchanged.
+Input: two sessions of versionCode 113, same route, without and with `astrolight`. No crash.
+- Hub: 9 to 11 FPS without the option, 14 to 16 with it. Level: 2 to 3 FPS in both, about 367 ms per frame.
+- Cause of the repeated uploads, closed: about 25000 textures were freed and inserted again in 95 s because their guest ranges
+  overlapped. The game streams textures: the T# has the full size and MIN_LOD says which levels are loaded; PS5 mip chains
+  start with the small levels, so the memory after the loaded ones belongs to the next texture. The size ignored MIN_LOD.
+- Evidence: of the recorded single-layer BC textures per shot, all 215 pairs that overlap have MIN_LOD >= 1. With the size of
+  the loaded levels none of them overlaps. The 557 pairs with MIN_LOD 0 never overlap.
+- Correction (Astro Bot only, KYTY_PRESENT_LEVELS overrides): such a texture is cached as the smaller texture that its loaded
+  levels are, when the mip layout is proved identical. Explicit LODs then count from the first loaded level; the recorded
+  material shaders use implicit LODs.
+- Correction: the title was looked up for every scalar a shader read, 773 of 4061 ms of the PM4 thread in the last 5 s.
+- Open: render passes are split about 330 times per frame on unchanged attachments and about 580 times by pixel shaders that
+  write buffers. The first kind is now recorded with the image and its layouts; nothing was changed without that.

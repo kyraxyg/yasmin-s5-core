@@ -53,6 +53,8 @@ public:
 		ImageInfo     info;
 		ImageViewInfo view_info;
 		BindingType   type = BindingType::Texture;
+		// Levels above info that the guest's texture has, but not in memory (ImageInfo::WithoutLevels).
+		uint32_t      absent_levels = 0;
 	};
 	// Owned by an exact descriptor slot. Clear when that slot's input changes.
 	struct UniqueImageHint {

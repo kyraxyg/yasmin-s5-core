@@ -319,6 +319,60 @@ std::optional<ImageInfo> ImageInfo::LevelsFrom(uint32_t first) const {
 	return part;
 }
 
+// Whether the levels of `part` are those of `whole` from `first` on, at the same places.
+static bool SameLevelsFrom(const ImageInfo& part, const ImageInfo& whole, uint32_t first) noexcept {
+	if (part.resources.levels + first != whole.resources.levels) {
+		return false;
+	}
+	for (uint32_t level = 0; level < part.resources.levels; level++) {
+		const auto& left  = part.mip_layout[level];
+		const auto& right = whole.mip_layout[first + level];
+		if (left.offset != right.offset || left.size != right.size || left.pitch != right.pitch ||
+		    left.height != right.height || left.tail_x != right.tail_x ||
+		    left.tail_y != right.tail_y || left.surface_z != right.surface_z ||
+		    part.MipExtent(level) != whole.MipExtent(first + level) ||
+		    (level >= part.first_tail_level) != (first + level >= whole.first_tail_level)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+std::optional<ImageInfo> ImageInfo::WithoutLevels(uint32_t first) const {
+	if (!IsBlock() || !IsTiled() || IsVolume() || samples != 1 || resources.layers != 1 ||
+	    HasMetadata() || HasStencil() || !std::has_single_bit(extent.width) ||
+	    !std::has_single_bit(extent.height)) {
+		return std::nullopt;
+	}
+	first = std::min(first, first_tail_level);
+	// A texture of one level can have another layout (CompactMipSize).
+	if (first == 0 || first + 2 > resources.levels) {
+		return std::nullopt;
+	}
+	auto part             = *this;
+	part.data.size        = 0;
+	part.pitch            = 0;
+	part.resources.levels = resources.levels - first;
+	part.extent           = MipExtent(first);
+	part.UpdateSize();
+	if (part.data.size >= data.size || !SameLevelsFrom(part, *this, first)) {
+		return std::nullopt;
+	}
+	return part;
+}
+
+int32_t ImageInfo::FirstLevelIn(const ImageInfo& larger, uint32_t most) const noexcept {
+	if (larger.data.address != data.address || larger.resources.levels <= resources.levels ||
+	    larger.resources.levels - resources.levels > most || larger.type != type ||
+	    larger.tile_mode != tile_mode || larger.samples != samples ||
+	    larger.bytes_per_block != bytes_per_block || larger.resources.layers != 1 ||
+	    resources.layers != 1 || larger.HasMetadata()) {
+		return -1;
+	}
+	const auto first = larger.resources.levels - resources.levels;
+	return SameLevelsFrom(*this, larger, first) ? static_cast<int32_t>(first) : -1;
+}
+
 void ImageInfo::UpdateSize() {
 	EXIT_IF(guest_format == Prospero::BufferFormat::kInvalid || extent.width == 0 ||
 	        extent.height == 0 || extent.depth == 0 || resources.levels == 0 ||

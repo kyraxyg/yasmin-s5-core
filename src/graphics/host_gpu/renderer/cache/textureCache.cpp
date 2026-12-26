@@ -2562,7 +2562,7 @@ void TextureCache::MaterializeColorClear(ImageId id, const ImageDesc& desc,
 }
 
 // --perf-stats: which images are re-uploaded from guest memory, and why. Logs an image on its
-// 4th, 8th, 16th, ... refresh (at most 600 lines), so images refreshed every frame stand out.
+// 4th, 8th, 16th, ... refresh (at most 700 lines), so images refreshed every frame stand out.
 // src= / bsrc= name what made the guest bytes newer (RefreshCause). Every 256 refreshes an
 // [img-refresh-sum] line totals the refreshed bytes by source and by image kind.
 static void NoteImageRefresh(const Image& image, bool buffer_modified, bool cpu_dirty) {
@@ -2591,7 +2591,8 @@ static void NoteImageRefresh(const Image& image, bool buffer_modified, bool cpu_
 		     refreshes, total_bytes >> 20u, rt_bytes >> 20u, line.c_str()));
 	}
 	const auto      n = ++counts[image.info.data.address];
-	if (n < 4 || !std::has_single_bit(n) || logged >= 600) {
+	// Images refreshed very often keep some lines of their own.
+	if (n < 4 || !std::has_single_bit(n) || logged >= (n < 32 ? 400u : 700u)) {
 		return;
 	}
 	logged++;
@@ -2880,6 +2881,23 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageH
 
 		int32_t view_mip   = -1;
 		int32_t view_layer = -1;
+		if (!result && desc.absent_levels != 0) {
+			// Another descriptor of this texture still names more levels. Use its image: two images
+			// at one address would replace each other in turn.
+			for (const auto id: candidates) {
+				const auto& image = m_slot_images[id];
+				if (!image.registered || image.depth_id ||
+				    !ImageViewOps::FormatsCompatible(image.info.pixel_format, desc.info.pixel_format) ||
+				    (exact_format && image.info.pixel_format != desc.info.pixel_format)) {
+					continue;
+				}
+				if (const auto level = desc.info.FirstLevelIn(image.info, desc.absent_levels); level > 0) {
+					result   = id;
+					view_mip = level;
+					break;
+				}
+			}
+		}
 		const bool placement = ViewPlacementEnabled();
 		if (!result) {
 			ImageId placed_in {};

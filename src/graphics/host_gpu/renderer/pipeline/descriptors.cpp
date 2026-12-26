@@ -43,6 +43,7 @@
 #include "graphics/shader/shader.h"
 #include "kernel/addressFold.h"
 #include "kernel/memory.h"
+#include "loader/systemContent.h"
 
 #include <algorithm>
 #include <array>
@@ -611,6 +612,44 @@ static bool ResolveTextureMipView(ImageInfo& info, uint32_t physical_levels, boo
 	return false;
 }
 
+// Astro Bot streams its textures: the descriptor has the size and levels of the whole texture, and
+// its minimum LOD says which levels are loaded. The memory of the others belongs to other textures,
+// so an image over the whole size makes neighbours replace each other all the time.
+// KYTY_PRESENT_LEVELS=0/1 overrides the choice by title.
+static bool OnlyPresentLevels() {
+	static const bool enabled = [] {
+		if (const char* value = std::getenv("KYTY_PRESENT_LEVELS"); value != nullptr && value[0] != '\0') {
+			return value[0] == '1';
+		}
+		std::string title;
+		return Loader::SystemContentParamSfoGetString("TITLE_ID", &title) &&
+		       (title == "PPSA21567" || title == "PPSA21564");
+	}();
+	return enabled;
+}
+
+static void LeaveOutAbsentLevels(TextureCache::ImageDesc& desc) {
+	auto&      view   = desc.view_info;
+	const auto absent = view.min_lod / 256u;
+	if (absent == 0 || absent >= view.level_count) {
+		return;
+	}
+	auto part = desc.info.WithoutLevels(view.base_level + absent);
+	if (!part) {
+		return;
+	}
+	const auto first = desc.info.resources.levels - part->resources.levels;
+	if (first < view.base_level) {
+		return;
+	}
+	const auto skipped = first - view.base_level;
+	desc.info          = std::move(*part);
+	desc.absent_levels = first;
+	view.base_level    = 0;
+	view.level_count -= skipped;
+	view.min_lod -= skipped * 256u;
+}
+
 // The descriptor -> ImageDesc half of ResolveTexture: a pure function of the image resource and
 // its descriptor value (TextureDescMemo, bind-memo bit TextureDesc, caches it by exactly those).
 static TextureDescEntry ComputeTextureDesc(const ShaderRecompiler::IR::ImageResource& resource,
@@ -765,6 +804,11 @@ static TextureDescEntry ComputeTextureDesc(const ShaderRecompiler::IR::ImageReso
 	                                 view_levels, desc.info.resources.layers);
 	desc.view_info.base_level = view_base;
 	desc.type = storage ? TextureCache::BindingType::Storage : TextureCache::BindingType::Texture;
+	// A shader that selects levels itself needs them all in the view.
+	if (!storage && desc.view_info.min_lod >= 256u &&
+	    resource.mip_mode != ShaderRecompiler::IR::ImageMipMode::Dynamic && OnlyPresentLevels()) {
+		LeaveOutAbsentLevels(desc);
+	}
 	return {.desc = std::move(desc), .shader_conversion = shader_conversion,
 	        .pixel_format = pixel_format, .view_format = view_format};
 }
