@@ -107,6 +107,14 @@ bool Shadow() {
 	return LiveKnobs::Int("fan_shadow", 0) != 0;
 }
 
+bool ComputeEnabled() {
+	static const bool fallback = [] {
+		const char* value = std::getenv("KYTY_FAN_COMPUTE");
+		return value == nullptr || std::strcmp(value, "0") != 0;
+	}();
+	return LiveKnobs::Int("fan_compute", fallback ? 1 : 0) != 0;
+}
+
 void PollWorkers() {
 	const auto workers = LiveKnobs::Int("fan_workers", 0);
 	if (workers > 0) {

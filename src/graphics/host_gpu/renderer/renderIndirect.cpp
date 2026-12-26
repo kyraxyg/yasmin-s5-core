@@ -147,7 +147,7 @@ void IndirectDrawFixup::RecordDsBufferClear(CommandBuffer& buffer, vk::DeviceAdd
 	                        {}, 1, &before, 0, nullptr, 0, nullptr);
 	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_pipeline);
 	command.pushConstants(m_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(params), &params);
-	buffer.MarkGpu("misc");
+	buffer.MarkGpu("misc-indirect");
 	command.dispatch(groups, 1, 1);
 	vk::MemoryBarrier after {};
 	after.srcAccessMask = vk::AccessFlagBits::eShaderWrite;
@@ -262,7 +262,7 @@ IndirectDrawFixup::Output IndirectDrawFixup::Dispatch(CommandBuffer& buffer, uin
 	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_pipeline);
 	command.pushConstants(m_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(FixupParams),
 	                      params);
-	buffer.MarkGpu("misc");
+	buffer.MarkGpu("misc-indirect");
 	command.dispatch(groups, 1, 1);
 	buffer.MarkGpu("indirect-fixup");
 	// Draws and dispatches read the commands; emulated mesh stages read their record.

@@ -457,7 +457,7 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordMergedMesh(
 		vk_buffer.pushConstants(pipeline.pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0,
 		                        sizeof(push), push.data());
 		vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
-		buffer.MarkGpu("misc");
+		buffer.MarkGpu("misc-mesh");
 		if (!LiveKnobs::SkipMeshDispatch(mesh_input.stage.program->shader_hash)) {
 			const ScopedDebugLabel label(vk_buffer, "mesh-cs", mesh_input.stage.program->shader_hash);
 			vk_buffer.dispatch(group_capacity, 1, 1);
@@ -572,7 +572,7 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordEmulatedMesh(
 	vk_buffer.pushConstants(pipeline.pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0,
 	                        sizeof(push), push.data());
 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
-	buffer.MarkGpu("misc");
+	buffer.MarkGpu("misc-mesh");
 	// KYTY_LIVE_KNOBS mesh-skip-cs=: the draw reads what the range already holds.
 	const bool skip_dispatch = LiveKnobs::SkipMeshDispatch(mesh_input.stage.program->shader_hash);
 	if (!skip_dispatch) {

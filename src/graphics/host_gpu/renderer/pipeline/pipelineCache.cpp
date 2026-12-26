@@ -2037,6 +2037,12 @@ struct PipelineCache::ProgramCache {
 			sink.Push(nullptr, WalkFan::Outcome::Memo);
 			return;
 		}
+		if constexpr (std::is_same_v<InputInfo, ShaderComputeInputInfo>) {
+			if (!WalkFan::ComputeEnabled()) {
+				sink.Push(nullptr, WalkFan::Outcome::Compute);
+				return;
+			}
+		}
 		thread_local ProgramKey key;
 		key.stage           = stage;
 		key.hash            = params.hash;

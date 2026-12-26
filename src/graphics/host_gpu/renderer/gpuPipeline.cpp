@@ -99,9 +99,9 @@ void AppendReport(std::string& out, double per_frame) {
 	              take(Outcome::RefusedGpuModified), take(Outcome::RefusedNoBacking),
 	              take(Outcome::RefusedInvalid), take(Outcome::Invalidated));
 	out += part;
-	std::snprintf(part, sizeof(part), " failed=%.1f no_entry=%.1f call=%.1f memo=%.1f no_ctx=%.1f mismatch=%.1f rereq=%.1f",
+	std::snprintf(part, sizeof(part), " failed=%.1f no_entry=%.1f call=%.1f memo=%.1f no_ctx=%.1f compute=%.1f mismatch=%.1f rereq=%.1f",
 	              take(Outcome::Failed), take(Outcome::NoEntry), take(Outcome::CallSource),
-	              take(Outcome::Memo), take(Outcome::NoContext), take(Outcome::Mismatch),
+	              take(Outcome::Memo), take(Outcome::NoContext), take(Outcome::Compute), take(Outcome::Mismatch),
 	              take(Outcome::Rerequest));
 	out += part;
 	std::snprintf(part, sizeof(part), " reused=%.1f stolen=%.1f shadow_diff=%.1f workers=%u",

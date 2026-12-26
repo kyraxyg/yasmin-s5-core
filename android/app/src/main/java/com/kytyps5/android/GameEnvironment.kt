@@ -43,7 +43,7 @@ object GameEnvironment {
     // Astro Bot --env presets (GamePresets) and the debug levels: same reason.
     internal val astroPresetKeys = setOf(
         "KYTY_GAME_SPEED", "KYTY_FRAMEGEN", "KYTY_FRAMEGEN_MAX", "KYTY_MESH_MERGE",
-        "KYTY_GPU_FAN_WORKERS", "KYTY_RT_HALF",
+        "KYTY_GPU_FAN_WORKERS", "KYTY_FAN_COMPUTE", "KYTY_RT_HALF",
     )
 
     internal val demonsSoulsPresetKeys = setOf(

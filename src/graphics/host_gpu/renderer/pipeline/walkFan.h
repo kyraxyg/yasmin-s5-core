@@ -60,6 +60,7 @@ enum class Outcome : uint8_t {
 	CallSource,        // a source that calls other code (its plan can change per draw)
 	Memo,              // KYTY_SRT_MEMO is on (the memo walks on the recorder)
 	NoContext,         // no WalkContext installed
+	Compute,           // a dispatch with KYTY_FAN_COMPUTE=0
 	Mismatch,          // the recorder's request did not match the front's (other entry or stage)
 	Rerequest,         // a second request for the same draw (mesh path switch, packed varyings)
 	Reused,            // ...of an entry this item already materialized: no walk at all
@@ -336,6 +337,9 @@ WalkPool& Pool();
 [[nodiscard]] bool MemoEnabled();
 // Live fan_shadow=1: the recorder also walks every accepted job itself and compares.
 [[nodiscard]] bool Shadow();
+// KYTY_FAN_COMPUTE=0 (live fan_compute=0): dispatches walk on the recorder, only draws fan out. What
+// a dispatch computes often lives on for the rest of a level; a draw is redone the next frame.
+[[nodiscard]] bool ComputeEnabled();
 // Applies live fan_workers to the pool (front, at submission boundaries).
 void PollWorkers();
 

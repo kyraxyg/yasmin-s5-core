@@ -7715,7 +7715,7 @@ void RenderExecutor::DispatchDirect(uint64_t submit_id, CommandBuffer& buffer,
 
 	const auto ufc_recorded_tick=m_context.GetCommandScheduler().CurrentTick();
 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
-	buffer.MarkGpu("misc");
+	buffer.MarkGpu("misc-cs");
 	{
         p8_hzb_use=DemonsP8Reference::MarkUse(vk_buffer,std::move(p8_use));
 		const ScopedDebugLabel label(vk_buffer, "cs", program.shader_hash);
@@ -8585,7 +8585,7 @@ void RenderExecutor::DispatchIndirect(uint64_t submit_id, CommandBuffer& buffer,
 		buffer.NoteComputeIndirectDrained();
 	}
 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
-	buffer.MarkGpu("misc");
+	buffer.MarkGpu("misc-cs");
 	{
 		p8_v4_use=DemonsP8Reference::MarkUse(vk_buffer,std::move(p8_use));
 		const ScopedDebugLabel label(vk_buffer, "cs-indirect", program.shader_hash);

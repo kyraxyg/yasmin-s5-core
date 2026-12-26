@@ -298,7 +298,7 @@ void CommandBuffer::BeginRendering(const RenderState& state) const {
 		// (Not unconditionally: opening a pass is not "something else recorded", PrimaryEpoch.)
 		EndRendering(PassEnd::State);
 	}
-	MarkGpu("misc");
+	MarkGpu("misc-pass");
 	if (DefersRenderPasses()) {
 		BeginPassBuffer(state);
 	} else {
