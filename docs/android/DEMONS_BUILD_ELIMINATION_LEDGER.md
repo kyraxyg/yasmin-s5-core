@@ -1400,7 +1400,15 @@ All three changes run only for PPSA21567 and each can be compared against the pr
 
 Delivery: Actions run 51940878952, revision 71d2dc41769f9d09c0b2fd2c90503e27a6fb666d, artifact 17908804501,
 versionCode 114, APK SHA-256 2a1646fc3eeb074049e1932197c1920a2b87d4d844a88a092af8292188e25804. The CI log shows the pinned
-signature (same certificate), the package audit, the app's unit tests and the native source revision; the file itself was not
+signature, the package audit, the app's unit tests and the native source revision; the file itself was not
 opened here. The opt-in native regression job stopped before the new tests, at `completed_shader_read_test.py`, which fails
 to compile in the same way on 953449fa; the new tests ran locally instead. Built from 953449fa: versionCode 113 of the other
 branch (lighting option, bounded sparse reads) is not included. Awaiting a device run.
+
+Correction: versionCode 114 does not install over 113. The fork's signing key lives in the Actions cache, which is separate
+per branch: claude/zen-fermi-km6yrb signs with 19032774..., main (112) made its own key, c397fb9f..., and other branches
+inherit that one. The signer check only compares an APK with the key of its own run. At the user's request this branch now
+builds a separate app, `com.yasmins5.app.perf` ("YasminS5 perf"), to be installed next to the normal one.
+Delivery: Actions run 51945508264 (attempt 2; the first met HTTP 503 from GitHub), revision
+949932ea, native core 71d2dc41 unchanged, artifact 17911526112, versionCode 116, APK SHA-256
+c90996b1c968da8d2c4ad83f388163f709c01fb839b1752a640368d7057a9f4d. Package name, label, signature and audit are from the CI log.
