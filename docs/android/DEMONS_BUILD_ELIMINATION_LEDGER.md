@@ -172,6 +172,18 @@ faixa. Se ficar espera residual, usar endereço, tick, motivo e ISA do
 mesmo caso antes de mudar a implementação. Nenhum corte de gameplay
 novo foi medido na revisão candidata.
 
+## 2026-12-27: versionCode 133-135, Astro Bot diagnostics, profile and shader loads
+
+No Demon's Souls branch was cut by these builds, and none was tested on them.
+- 133: revision d5014ca5, run 52022348792, artifact 17940613700, APK SHA-256
+  8d8ebe88837c44d9b62a9df7422334b915e651e97d19c33c3a956b78d69e97d9. Live knobs diag_indices and diag_instances.
+- 134: revision cba9c742, run 52025024520, artifact 17942324124, APK SHA-256
+  420c44b3747bb379c6eec8ef96722aeb3fce701d285e983624669a73469095ff. Instrumented, only to collect a profile; not for play.
+- 135: the renderer is built with that profile (android/pgo/renderer.profdata: about 70 s at the start of the first level
+  on an AYN Odin 3). Raw 2-4 dword buffer loads use one address (KYTY_WIDE_LOADS), constant reads that stay storage
+  buffers have no bounds branch (KYTY_ROBUST_CONST). SegmentedBufferTests passed on the device. Frame time not measured
+  when this was written.
+
 ## Captura #907 (20261203-131946) — identidade nativa versus reconstrução CPU
 
 Nas seis janelas finais de alta carga, #907: 236,99 ms/flip, PM4 ativo 192,81, download 17,77, página 0x208880000 16,34, write-fault 8,69. #904: 291,90, 248,85, 18,75, 16,16, 2,90 respectivamente; #902: 210,17 ms/flip. Testemunha #907: leitor aff9c7ef505c6253, 0x2088800d0, 4 bytes, escritor 22e0328668b00aa3 e tick 23072, intervalo 0x208880010+3184, 65.692.292 ns em três cobranças da janela. O produtor também registra source_not_authoritative para 796 palavras no tick 1128; a recusa específica do tick 23072 não foi gravada.

@@ -1277,7 +1277,7 @@ if(KYTY_ANDROID)
 	option(KYTY_ANDROID_LTO "ThinLTO for the renderer" ON)
 	# generate: an instrumented build that writes counters when the live knob pgo_dump changes.
 	# use: optimise with android/pgo/renderer.profdata.
-	set(KYTY_ANDROID_PGO "generate" CACHE STRING "off, generate or use")
+	set(KYTY_ANDROID_PGO "use" CACHE STRING "off, generate or use")
 	set(kyty_renderer_options "")
 	if(KYTY_ANDROID_LTO)
 		list(APPEND kyty_renderer_options "-flto=thin")
