@@ -3011,6 +3011,17 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
 // that share of their triangles, cut in chunks of plant_chunk triangles. 100, the default, draws all.
 static void EmitDraw(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer, const DrawCallInfo& draw,
                      const DrawEmitInfo& emit, uint64_t vertex_hash) {
+	// Diagnostics: what a draw costs without its geometry. diag_indices and diag_instances are upper
+	// limits for triangle lists; the picture is wrong while they are set.
+	const auto most_indices   = LiveKnobs::Int("diag_indices", 0);
+	const auto most_instances = LiveKnobs::Int("diag_instances", 0);
+	if ((most_indices > 0 || most_instances > 0) && ucfg.GetPrimType() == Prospero::PrimitiveType::kTriList) {
+		auto cut = draw;
+		if (most_indices > 0) cut.index_count = std::min(cut.index_count, static_cast<uint32_t>(most_indices));
+		if (most_instances > 0) cut.instance_count = std::min(cut.instance_count, static_cast<uint32_t>(most_instances));
+		EmitDrawPrimitives(ucfg, vk_buffer, cut, emit);
+		return;
+	}
 	if (FoliageWind::HasSteps(vertex_hash) && draw.IsIndexed() &&
 	    ucfg.GetPrimType() == Prospero::PrimitiveType::kTriList) {
 		static const int64_t fallback = [] {
