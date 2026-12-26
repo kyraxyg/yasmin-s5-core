@@ -1,5 +1,6 @@
 #include "common/perfStats.h"
 
+#include "common/memoryBreakdown.h"
 #include "common/perfWaits.h"
 
 #include <atomic>
@@ -779,6 +780,12 @@ void Reporter() {
 		}
 		Emit(line);
 		Emit(TakeWaitSummary(dt, flips - last_flips));
+		// Once a minute: walking all mappings takes this thread some time.
+		static uint32_t reports = 0;
+		if (reports++ % 60 == 30) {
+			std::ifstream smaps("/proc/self/smaps");
+			Emit("[perf-memory] " + MemoryBreakdown::Format(MemoryBreakdown::Read(smaps)));
+		}
 		Emit(TakeReadbackSummary(dt, flips - last_flips));
 
 		last_hle    = hle;

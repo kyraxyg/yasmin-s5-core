@@ -69,8 +69,10 @@ object ShaderPreparation {
         stopFile(context).delete()
         return when (progress.state) {
             State.DONE -> if (progress.done == 0) context.tr(NOTHING) else
+                // "(0 failed)" reads like an error.
                 context.tr("Shaders ready: %1\$s programs, %2\$s pipelines (%3\$s failed).",
                     progress.done, progress.total, progress.failed)
+                    .let { if (progress.failed == 0) it.replace(Regex("\\s*[(（][^()（）]*[)）]"), "") else it }
             State.STOPPED -> context.tr("Preparation stopped. What is ready stays; the rest continues next time.")
             State.OFF -> context.tr("Shaders cannot be prepared for this game.")
             // The app was closed or the emulator ended early.

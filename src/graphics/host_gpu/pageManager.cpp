@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -207,8 +208,19 @@ struct PageManager::Impl {
 
 	void Protect(uint64_t vaddr, uint64_t size, Common::VirtualMemory::Mode mode) noexcept {
 		if (!Libs::LibKernel::Memory::ProtectGuestHostMemory(vaddr, size, mode)) {
-			Fatal("address-space protection failed at 0x%016" PRIx64 ", mode=0x%08" PRIx32, vaddr,
-			      static_cast<uint32_t>(mode));
+			// ENOMEM: an unmapped page, or more mappings than the kernel allows (vm.max_map_count).
+			const int error    = errno;
+			uint64_t  mappings = 0;
+#if KYTY_PLATFORM == KYTY_PLATFORM_LINUX
+			if (auto* maps = std::fopen("/proc/self/maps", "r"); maps != nullptr) {
+				for (int c = std::fgetc(maps); c != EOF; c = std::fgetc(maps)) {
+					mappings += c == '\n' ? 1 : 0;
+				}
+				std::fclose(maps);
+			}
+#endif
+			Fatal("address-space protection failed at 0x%016" PRIx64 " size=0x%" PRIx64 ", mode=0x%08" PRIx32
+			      " errno=%d mappings=%" PRIu64, vaddr, size, static_cast<uint32_t>(mode), error, mappings);
 		}
 	}
 
