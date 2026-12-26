@@ -1270,6 +1270,38 @@ if(KYTY_ANDROID)
 	add_library(kyty_emulator SHARED "${KYTY_SOURCE_DIR}/main.cpp" ${kyty_emulator_src})
 	set_target_properties(kyty_emulator PROPERTIES OUTPUT_NAME main)
 	add_dependencies(kyty_emulator ${KYTY_ADRENOTOOLS_HOOKS})
+	# The renderer's time is spread over many small functions in many files: link-time inlining,
+	# and direct calls instead of the dynamic symbol table. Only the renderer and common/; the
+	# guest threads switch fibers, where an inlined thread-local address would go stale.
+	target_link_options(kyty_emulator PRIVATE "-Wl,-Bsymbolic-functions")
+	option(KYTY_ANDROID_LTO "ThinLTO for the renderer" ON)
+	# generate: an instrumented build that writes counters when the live knob pgo_dump changes.
+	# use: optimise with android/pgo/renderer.profdata.
+	set(KYTY_ANDROID_PGO "off" CACHE STRING "off, generate or use")
+	set(kyty_renderer_options "")
+	if(KYTY_ANDROID_LTO)
+		list(APPEND kyty_renderer_options "-flto=thin")
+		target_link_options(kyty_emulator PRIVATE "-flto=thin" "-Wl,--lto-O3"
+			"-Wl,--thinlto-cache-dir=${CMAKE_CURRENT_BINARY_DIR}/thinlto-cache")
+	endif()
+	if(KYTY_ANDROID_PGO STREQUAL "generate")
+		list(APPEND kyty_renderer_options "-fprofile-generate")
+		target_link_options(kyty_emulator PRIVATE "-fprofile-generate")
+		target_compile_definitions(kyty_emulator PRIVATE KYTY_PGO_GENERATE=1)
+	elseif(KYTY_ANDROID_PGO STREQUAL "use")
+		set(kyty_profile "${CMAKE_CURRENT_SOURCE_DIR}/android/pgo/renderer.profdata")
+		list(APPEND kyty_renderer_options "-fprofile-use=${kyty_profile}"
+			"-Wno-profile-instr-out-of-date" "-Wno-profile-instr-unprofiled" "-Wno-backend-plugin")
+	endif()
+	set(kyty_renderer_src ${kyty_emulator_src})
+	list(FILTER kyty_renderer_src INCLUDE REGEX "/src/graphics/.*\\.cpp$")
+	set_property(SOURCE ${kyty_renderer_src} APPEND PROPERTY COMPILE_OPTIONS ${kyty_renderer_options})
+	if(KYTY_ANDROID_PGO STREQUAL "use")
+		set_property(SOURCE ${kyty_renderer_src} APPEND PROPERTY OBJECT_DEPENDS "${kyty_profile}")
+	endif()
+	if(KYTY_ANDROID_LTO)
+		target_compile_options(common PRIVATE "-flto=thin")
+	endif()
 else()
 	add_executable(kyty_emulator "${KYTY_SOURCE_DIR}/main.cpp" ${kyty_emulator_src})
 endif()

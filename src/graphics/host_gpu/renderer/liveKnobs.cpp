@@ -19,6 +19,14 @@
 #include <fmt/format.h>
 #include <sys/stat.h>
 
+#if defined(KYTY_PGO_GENERATE)
+extern "C" {
+void __llvm_profile_set_filename(const char* name);
+int  __llvm_profile_write_file(void);
+void __llvm_profile_reset_counters(void);
+}
+#endif
+
 namespace Libs::Graphics::LiveKnobs {
 
 namespace {
@@ -161,6 +169,23 @@ void Poll() {
 	for (const auto& [name, number]: snapshot->ints) {
 		ints += fmt::format(" {}={}", name, number);
 	}
+#if defined(KYTY_PGO_GENERATE)
+	// KYTY_ANDROID_PGO=generate (CMakeLists.txt): pgo_dump=1 clears the counters, a larger number
+	// writes them; tools/yasmin-adb.sh pulls the file.
+	static int64_t written = 0;
+	const auto     wanted  = std::find_if(snapshot->ints.begin(), snapshot->ints.end(),
+	                                      [](const auto& entry) { return entry.first == "pgo_dump"; });
+	if (wanted != snapshot->ints.end() && wanted->second != written) {
+		written = wanted->second;
+		if (written == 1) {
+			__llvm_profile_reset_counters();
+		} else {
+			const char* path = std::getenv("KYTY_PGO_FILE");
+			__llvm_profile_set_filename(path != nullptr ? path : "renderer.profraw");
+			Log::PrintfAlways("[PGO] write %s\n", __llvm_profile_write_file() == 0 ? "ok" : "failed");
+		}
+	}
+#endif
 	LOGF("Live knobs: skip=[%s] mesh-skip-draw=[%s] mesh-skip-cs=[%s] marks=%d shake=%d%s\n", skip.c_str(),
 	     skip_draw.c_str(), skip_cs.c_str(), snapshot->draw_marks ? 1 : 0, snapshot->shake_seconds, ints.c_str());
 	std::fprintf(stderr, "[live-knobs] skip=[%s] mesh-skip-draw=[%s] mesh-skip-cs=[%s] marks=%d shake=%d%s\n",
