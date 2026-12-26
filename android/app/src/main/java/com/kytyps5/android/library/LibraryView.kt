@@ -18,6 +18,7 @@ import com.kytyps5.android.CardGrid
 import com.kytyps5.android.GameEntry
 import com.kytyps5.android.GameLibrary
 import com.kytyps5.android.Palette
+import com.kytyps5.android.ShaderPreparation
 import com.kytyps5.android.SquareLayout
 import com.kytyps5.android.YasminUi
 import com.kytyps5.android.tr
@@ -34,6 +35,7 @@ class LibraryView(
     private val onPlay: (GameEntry) -> Unit,
     private val onSettings: (GameEntry) -> Unit,
     private val onDriver: (GameEntry) -> Unit,
+    private val onPrepareShaders: (GameEntry) -> Unit,
     private val onSelected: (GameEntry) -> Unit,
     /** Stays above everything else, e.g. a running installation. */
     top: View,
@@ -65,6 +67,7 @@ class LibraryView(
         setSingleLine()
         ellipsize = TextUtils.TruncateAt.END
     }
+    private val prepareShaders: Button = ui.button(context.tr("Prepare shaders")) { selected?.let(onPrepareShaders) }
     private val hero: View = BackdropLayout(context).apply {
         background = ui.rounded(Palette.SURFACE, YasminUi.PANEL_RADIUS)
         clipToOutline = true
@@ -81,6 +84,7 @@ class LibraryView(
                     ui.button(context.tr("▶ Jogar"), YasminUi.Kind.PRIMARY) { selected?.let(onPlay) }
                         .apply { minWidth = ui.dp(130) },
                     ui.button(context.tr("Configurações do jogo")) { selected?.let(onSettings) },
+                    prepareShaders,
                     driver,
                 ),
             ), LinearLayout.LayoutParams(0, -2, 1f))
@@ -140,6 +144,7 @@ class LibraryView(
         title.text = game.title
         titleId.text = game.titleId.orEmpty()
         titleId.visibility = if (game.titleId == null) View.GONE else View.VISIBLE
+        prepareShaders.visibility = if (ShaderPreparation.supports(game.titleId)) View.VISIBLE else View.GONE
         kind.text = if (game.folder.isFile) GameLibrary.imageLabel(game.folder) else "PS5"
         fillCover(cover, game, 40f)
         scrim.visibility = View.VISIBLE

@@ -57,6 +57,9 @@
 #include "libs/dialog.h"
 #include "libs/errno.h"
 #include "loader/symbolDatabase.h"
+#include "graphics/shader/foliageWind.h"
+#include "loader/systemContent.h"
+#include "ProgramCodecShim.h" // plans here also take the prepared-shader round trip
 #include "spirv-tools/libspirv.hpp"
 
 #if __has_include("graphics/host_gpu/renderer/renderTargetBarriers.h")
@@ -1008,6 +1011,15 @@ std::string Hex(u32 value) {
 void Require(const char *shader_name, const char *stage, bool value,
              const std::string &message);
 
+// KYTY_TEST_SOFTWARE_DEVICE=1: also accept Mesa's llvmpipe, which has no fragment barycentrics and
+// no image view minimum LOD. Cases that need them fail there.
+bool SoftwareDevice() {
+  static const bool value = std::getenv("KYTY_TEST_SOFTWARE_DEVICE") != nullptr;
+  return value;
+}
+
+// KYTY_TEST_PREPARED_SHADERS=<dir>: run with --prepared-shaders as the title of <dir>/param.json
+// and with <dir> as the working directory (tests/prepared_shaders_test.sh).
 void EnsureConfigInitialized() {
   static bool config_initialized = false;
   if (!config_initialized) {
@@ -1016,8 +1028,14 @@ void EnsureConfigInitialized() {
     subsystems.Initialize<Config::Lifecycle>();
     Config::ConfigOptions options;
     options.printf_direction = Config::LogDirection::Silent;
+    const char *prepared = std::getenv("KYTY_TEST_PREPARED_SHADERS");
+    options.prepared_shaders = prepared != nullptr;
     Config::Load(options);
     subsystems.Initialize<Log::Lifecycle>();
+    if (prepared != nullptr) {
+      std::filesystem::current_path(prepared);
+      Loader::SystemContentLoadParamSfo("param.json");
+    }
     subsystems.Initialize<Libs::LibKernel::Memory::Lifecycle>();
     ShaderInit();
     config_initialized = true;
@@ -17745,8 +17763,11 @@ public:
 
   void CheckRasterization(
       bool depth_feedback,
-      Prospero::BufferFormat color_format = Prospero::BufferFormat::k32_32_32_32Float) {
-    const char *name = depth_feedback ? "DepthAttachmentFeedback" : "PolygonModeRasterization";
+      Prospero::BufferFormat color_format = Prospero::BufferFormat::k32_32_32_32Float,
+      bool guest_programs = false) {
+    const char *name = depth_feedback   ? "DepthAttachmentFeedback"
+                       : guest_programs ? "GuestProgramRasterization"
+                                        : "PolygonModeRasterization";
     uint32_t packed_color = 0;
     std::array<float, 4> packed_expected{};
     switch (color_format) {
@@ -18009,8 +18030,8 @@ public:
         set_stencil(vk::StencilFaceFlagBits::eBack, depth.stencil_back);
       }
       const vk::Bool32 write = true;
-      cmd.setColorWriteEnableEXT(1, &write);
-      cmd.setAttachmentFeedbackLoopEnableEXT(feedback_aspects);
+      if (!SoftwareDevice()) cmd.setColorWriteEnableEXT(1, &write);
+      if (!SoftwareDevice()) cmd.setAttachmentFeedbackLoopEnableEXT(feedback_aspects);
       const vk::DeviceSize offset = 0;
       cmd.bindVertexBuffers(0, 1, &buffer.buffer, &offset);
       cmd.draw(vertex_count, 1, 0, 0);
@@ -18022,7 +18043,69 @@ public:
     };
     draw(filled);
     const auto solid_pixels = read_color();
-    if (packed_vertex_color) {
+    if (guest_programs) {
+      // Guest programs through the program cache, two colours in two polygon modes: what
+      // --prepared-shaders keeps of a draw.
+      static const auto vertex_code = [] {
+        std::vector<u32> code;
+        AppendVMovLiteral(&code, 1, 0xbf800000u);
+        AppendVMovLiteral(&code, 2, 0x40400000u);
+        code.push_back(EncodeVopc(0xc2, InlineU32(1), 5));
+        code.push_back(EncodeVop2(0x01, 3, Vgpr(1), 2));
+        code.push_back(EncodeVopc(0xc2, InlineU32(2), 5));
+        code.push_back(EncodeVop2(0x01, 4, Vgpr(1), 2));
+        AppendVMovU32(&code, 0, 0);
+        AppendVMovLiteral(&code, 6, 0x3f800000u);
+        code.push_back(EncodeExp0(0x0c, 0xf));
+        code.push_back(EncodeExp1(3, 4, 0, 6));
+        AppendEnd(&code);
+        return code;
+      }();
+      constexpr std::array<u32, 2> colors{0x3e800000u, 0x3f000000u};
+      static const auto pixel_codes = [&] {
+        std::array<std::vector<u32>, 2> codes;
+        for (size_t i = 0; i < codes.size(); i++) {
+          AppendVMovLiteral(&codes[i], 1, colors[i]);
+          codes[i].push_back(EncodeExp0(0x00, 0xf));
+          codes[i].push_back(EncodeExp1(1, 1, 1, 1));
+          AppendEnd(&codes[i]);
+        }
+        return codes;
+      }();
+      static ShaderUserData user_data{};
+      HW::VertexShaderInfo vertex_regs{};
+      vertex_regs.es_regs.data_addr = reinterpret_cast<uint64_t>(vertex_code.data());
+      ShaderMapUserData(vertex_regs.es_regs.data_addr,
+          {.type = Prospero::ShaderBinaryType::kGs, .user_data = &user_data,
+           .code_size_bytes = static_cast<u32>(vertex_code.size() * sizeof(u32))});
+      registers.SetViewportTransformControl(0x300);
+      user_config.SetPrimitiveType(Prospero::PrimitiveType::kTriList);
+      const auto owned = std::pair{vertex_shader, pixel_shader};
+      for (size_t i = 0; i < pixel_codes.size(); i++) {
+        HW::PixelShaderInfo pixel_regs{};
+        pixel_regs.ps_regs.data_addr = reinterpret_cast<uint64_t>(pixel_codes[i].data());
+        ShaderMapUserData(pixel_regs.ps_regs.data_addr,
+            {.type = Prospero::ShaderBinaryType::kPs,
+             .code_size_bytes = static_cast<u32>(pixel_codes[i].size() * sizeof(u32))});
+        std::array<Prospero::ColorComponentMapping, 8> mapping{};
+        std::array<ShaderVertexInputInfo, 3> infos{};
+        const auto programs = context.GetPipelineCache().GetGraphicsPrograms(
+            vertex_regs, pixel_regs, registers.GetShaderRegisters(), registers, user_config,
+            mapping, true, infos, pixel);
+        vertex_shader = programs.vertex[0];
+        pixel_shader = programs.pixel;
+        vertex = infos[0];
+        for (const uint8_t mode : {2, 1}) {
+          draw(pipeline(true, mode, mode));
+          const auto pixels = read_color();
+          const auto interior = 4 * (16 * extent + 16);
+          Require(name, "colour and coverage",
+                  pixels[interior] == (mode == 2 ? colors[i] : 0u), // the edges are off screen
+                  "the draw did not show the guest pixel program in this polygon mode");
+        }
+      }
+      std::tie(vertex_shader, pixel_shader) = owned;
+    } else if (packed_vertex_color) {
       const auto center = 4 * ((extent / 2) * extent + extent / 2);
       for (uint32_t component = 0; component < packed_expected.size(); component++) {
         Require(name, "packed vertex fetch and coverage",
@@ -20767,7 +20850,7 @@ private:
           features.sType = vk::StructureType::ePhysicalDeviceFeatures2;
           features.pNext = &barycentric;
           physical.getFeatures2(&features);
-          if (barycentric.fragmentShaderBarycentric != true ||
+          if ((barycentric.fragmentShaderBarycentric != true && !SoftwareDevice()) ||
               features.features.shaderInt64 != true ||
               features11.storageBuffer16BitAccess != true ||
               features12.storageBuffer8BitAccess != true ||
@@ -20870,7 +20953,7 @@ private:
     Require("VulkanHarness", "dispatch",
             available_features12.shaderStorageImageArrayNonUniformIndexing == true,
             "nonuniform storage image indexing is not supported");
-    Require("VulkanHarness", "dispatch", available_min_lod.minLod == true,
+    Require("VulkanHarness", "dispatch", available_min_lod.minLod == true || SoftwareDevice(),
             "image view minimum LOD is not supported");
     Require("VulkanHarness", "dispatch", available_maintenance8.maintenance8 == true,
             "maintenance8 dynamic image offsets are not supported");
@@ -20919,7 +21002,7 @@ private:
     vk::PhysicalDeviceVulkan13Features device_features13{};
     device_features13.sType =
         vk::StructureType::ePhysicalDeviceVulkan13Features;
-    device_features13.pNext = &barycentric;
+    device_features13.pNext = SoftwareDevice() ? barycentric.pNext : static_cast<void *>(&barycentric);
     device_features13.dynamicRendering = true;
     device_features13.synchronization2 = true;
     vk::PhysicalDeviceComputeShaderDerivativesFeaturesKHR derivatives{};
@@ -20954,7 +21037,7 @@ private:
                         : static_cast<void *>(&derivatives);
     vk::PhysicalDeviceMaintenance8FeaturesKHR maintenance8{};
     maintenance8.maintenance8 = true;
-    maintenance8.pNext = &min_lod;
+    maintenance8.pNext = SoftwareDevice() ? min_lod.pNext : static_cast<void *>(&min_lod);
     vk::PhysicalDeviceRobustness2FeaturesEXT robustness2{};
     robustness2.nullDescriptor = true;
     robustness2.pNext = &maintenance8;
@@ -20978,6 +21061,12 @@ private:
         VK_EXT_ROBUSTNESS_2_EXTENSION_NAME,
         VK_KHR_MAINTENANCE_8_EXTENSION_NAME,
         VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME};
+    if (SoftwareDevice()) {
+      std::erase_if(device_extensions, [](std::string_view extension) {
+        return extension == VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME ||
+               extension == VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME;
+      });
+    }
     if (m_rasterization_supported) {
       device_extensions.push_back(VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME);
       device_extensions.push_back(VK_EXT_DEPTH_CLIP_CONTROL_EXTENSION_NAME);
@@ -49334,6 +49423,130 @@ void CompileAllCases(bool fast_paths) {
               fast_paths ? "fast paths" : "defaults");
 }
 
+// ShaderVertexInputInfo::wind (foliageWind.h): what each part of a variant changes, and that the
+// resources stay bound as in the game's own program.
+void CheckFoliageWindVariant() {
+  const char *name = "FoliageWindVariant";
+  constexpr u32 ConstBuffer = 8, FeedbackBuffer = 12, PinnedValue = 20, LiveValue = 21;
+  std::vector<u32> code;
+  code.push_back(EncodeSmem0(0x08, PinnedValue, ConstBuffer / 2)); // s_buffer_load_dword
+  code.push_back(EncodeSmem1(196, 125));
+  code.push_back(EncodeSmem0(0x08, LiveValue, ConstBuffer / 2));
+  code.push_back(EncodeSmem1(192, 125));
+  code.push_back(EncodeVop1(0x01, 1, PinnedValue));
+  code.push_back(EncodeVop1(0x01, 2, LiveValue));
+  code.push_back(EncodeMubuf0(0x32, 0, false, false)); // buffer_atomic_add, returns nothing
+  code.push_back(EncodeMubuf1(5, FeedbackBuffer / 4, 0));
+  code.push_back(EncodeExp0(0x20, 0xf, false)); // param 0
+  code.push_back(EncodeExp1(2, 1, 5, 5));
+  code.push_back(EncodeExp0(0x21, 0xf, false)); // param 1
+  code.push_back(EncodeExp1(5, 5, 5, 5));
+  code.push_back(EncodeExp0(0x0c, 0xf));
+  code.push_back(EncodeExp1(5, 5, 5, 5));
+  AppendEnd(&code);
+
+  alignas(16) static std::array<u32, 64> memory{};
+  const auto address = reinterpret_cast<uint64_t>(memory.data());
+  std::array<u32, 8> user_data{};
+  for (u32 i = 0; i < 2; i++) {
+    user_data[i * 4] = static_cast<u32>(address);
+    user_data[i * 4 + 1] = static_cast<u32>(address >> 32u) & 0xffffu;
+    user_data[i * 4 + 2] = sizeof(memory);
+    user_data[i * 4 + 3] =
+        BufferFormat(Prospero::BufferFormat::k32Float) << 12u | DstSel(4, 5, 6, 7);
+  }
+  struct Outcome {
+    size_t atomics = 0, loads = 0, buffers = 0, written = 0;
+    bool aliased = false;
+    std::vector<u32> key;
+  };
+  const auto compile = [&](const ShaderWindVariant &wind) {
+    ShaderVertexInputInfo vertex;
+    vertex.wind = wind;
+    ShaderRecompiler::CompileOptions options;
+    options.stage = ShaderType::Vertex;
+    options.user_data_base = ConstBuffer;
+    options.user_data = user_data;
+    options.input_info.vertex = &vertex;
+    auto translated = ShaderRecompiler::TranslateProgram(code, options);
+    auto plan = ShaderRecompiler::IR::ExtractResourcePlan(translated.program);
+    ShaderRecompiler::IR::ResourceSnapshot resources;
+    ShaderRecompiler::IR::ResourceSpecialization specialization;
+    const ShaderRecompiler::IR::SrtRuntime runtime{
+        .user_data = options.user_data, .shader_base = reinterpret_cast<uint64_t>(code.data())};
+    Require(name, "resource materialization",
+            ShaderRecompiler::IR::MaterializeResources(plan, runtime, resources, specialization),
+            "failed");
+    auto result = ShaderRecompiler::CompileProgram(std::move(translated), options, specialization);
+    ValidateSpirv(name, result.spirv);
+    Outcome out;
+    BuildStageStaticKey(vertex, out.key);
+    for (size_t at = 5; at < result.spirv.size(); at += std::max(result.spirv[at] >> 16u, 1u)) {
+      out.atomics += (result.spirv[at] & 0xffffu) == spv::OpAtomicIAdd;
+    }
+    for (const auto &buffer : result.program.info.buffers) {
+      out.buffers++;
+      out.written += buffer.written;
+    }
+    std::array<ShaderRecompiler::IR::Value, 2> parameters;
+    for (const auto *block : result.program.blocks) {
+      for (const auto &inst : *block) {
+        using Op = ShaderRecompiler::IR::ValueOpcode;
+        out.loads += inst.GetOpcode() == Op::ReadConstBuffer;
+        if (inst.GetOpcode() != Op::SetAttribute) continue;
+        const auto &info = result.program.export_info.at(inst.Flags<ShaderRecompiler::IR::ExportFlags>().index);
+        if (info.kind == ShaderRecompiler::IR::ExportTargetKind::Parameter) {
+          parameters.at(info.index) = inst.Arg(0).Resolve();
+        }
+      }
+    }
+    out.aliased = parameters[1].Instruction()->Arg(3).Resolve() ==
+                  parameters[0].Instruction()->Arg(0).Resolve();
+    return out;
+  };
+  const auto stock = compile({});
+  const auto no_store = compile({.no_store = true});
+  const auto still = compile({.no_store = true, .pin_count = 1, .alias_count = 1,
+                              .pins = {196}, .alias_dst = {7}, .alias_src = {0}});
+  Require(name, "stock", stock.atomics == 1 && stock.loads == 2 && !stock.aliased,
+          "the game's program changed");
+  Require(name, "no_store", no_store.atomics == 0 && no_store.loads == 2 && !no_store.aliased,
+          "only the atomic may go");
+  Require(name, "still", still.atomics == 0 && still.loads == 1 && still.aliased,
+          "pinned load or export alias missing");
+  for (const auto *variant : {&no_store, &still}) {
+    Require(name, "bindings",
+            variant->buffers == stock.buffers && variant->written == stock.written &&
+                stock.written == 1,
+            "a variant must bind the same resources");
+  }
+  Require(name, "static keys",
+          stock.key != no_store.key && no_store.key != still.key && stock.key != still.key,
+          "variants share a key");
+
+  Require(name, "table", FoliageWind::Find(0x3a12b9a535b6126aull, 0) == ShaderWindVariant{} &&
+              FoliageWind::Find(0x3a12b9a535b6126aull, 1) == ShaderWindVariant{.no_store = true} &&
+              FoliageWind::Find(0x3a12b9a535b6126aull, 2).pin_count == 2 &&
+              !FoliageWind::Find(0x02a7b585424acbceull, 1).Any() &&
+              !FoliageWind::Find(0x1234ull, 2).Any() && !FoliageWind::Find(0, 2).Any(),
+          "lookup");
+  std::vector<u32> marked(12);
+  marked[0] = 0xBEEB03FFu;
+  marked[1] = 1; // (1 + 1) * 2 = word 4
+  std::memcpy(&marked[4], "OrbShdr", 7);
+  marked[8] = 0x35b6126au;
+  marked[9] = 0x3a12b9a5u;
+  const auto size = static_cast<u32>(marked.size() * 4);
+  Require(name, "declared hash",
+          FoliageWind::DeclaredHash(marked.data(), size) == 0x3a12b9a535b6126aull &&
+              FoliageWind::DeclaredHash(marked.data(), 40) == 0 &&
+              FoliageWind::DeclaredHash(&marked[1], size - 4) == 0,
+          "marker block");
+  marked[1] = 0xffffffffu;
+  Require(name, "marker outside", FoliageWind::DeclaredHash(marked.data(), size) == 0, "range");
+  std::printf("[host]    %-32s ok\n", name);
+}
+
 } // namespace Libs::Graphics
 
 int main(int argc, char **argv) {
@@ -49346,8 +49559,26 @@ int main(int argc, char **argv) {
                     std::strcmp(argv[1], "--compile-only-fast-paths") == 0)) {
     CheckConstantLaneBroadcast();
     CheckFirstLaneMoveRel();
+    CheckFoliageWindVariant();
     CompileAllCases(std::strcmp(argv[1], "--compile-only-fast-paths") == 0);
     return 0;
+  }
+  if (argc == 2 && std::strcmp(argv[1], "--foliage-wind-only") == 0) {
+    CheckFoliageWindVariant();
+    return 0;
+  }
+  if (argc == 2 && std::strcmp(argv[1], "--prepare-shaders") == 0) {
+    VulkanHarness vulkan;
+    PipelineCache::PrepareProgress last[2];
+    RenderContext context(vulkan.RuntimeContext());
+    const bool prepared = context.GetPipelineCache().PrepareShaders(
+        [&](const PipelineCache::PrepareProgress &now) {
+          last[static_cast<int>(now.stage)] = now;
+          return true;
+        });
+    std::printf("prepared=%d programs=%u/%u pipelines=%u/%u failed=%u\n", prepared, last[0].done,
+                last[0].total, last[1].done, last[1].total, last[1].failed);
+    return prepared ? 0 : 1;
   }
   if (argc == 2 && std::strcmp(argv[1], "--pack-only") == 0) {
     VulkanHarness vulkan;
@@ -50217,6 +50448,11 @@ int main(int argc, char **argv) {
     CheckDepthAttachmentWrites();
     CheckDepthFeedbackAspects();
     CheckDynamicRenderingState();
+    return 0;
+  }
+  if (argc == 2 && std::strcmp(argv[1], "--guest-programs-only") == 0) {
+    VulkanHarness vulkan;
+    vulkan.CheckRasterization(false, Prospero::BufferFormat::k32_32_32_32Float, true);
     return 0;
   }
   if (argc == 2 && std::strcmp(argv[1], "--polygon-mode-only") == 0) {

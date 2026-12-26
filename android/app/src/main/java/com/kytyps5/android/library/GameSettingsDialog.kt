@@ -1,6 +1,7 @@
 package com.kytyps5.android.library
 
 import android.app.Activity
+import com.kytyps5.android.AstroTuning
 import com.kytyps5.android.LauncherText
 import com.kytyps5.android.open
 import com.kytyps5.android.tr
@@ -147,10 +148,19 @@ class GameSettingsDialog(
             ui.dim(activity.tr("Variáveis personalizadas do driver; otimizações internas fixas são gerenciadas pelo emulador.")),
             env,errors,ui.flow(presetsButton(env))))
 
+        var astro=current.astro
+        val astroRows=if(!AstroTuning.supports(game.titleId)) emptyArray<View>() else arrayOf<View>(
+            row("Plants and grass",ui.segments(listOf(0 to activity.tr("Original do jogo"),1 to activity.tr("Fast"),
+                2 to activity.tr("Still")),astro.foliage,Palette.GAME_ACCENT) { astro=astro.copy(foliage=it) },
+                activity.tr("Fast looks the same and leaves out work the picture does not need. Still also stops plants from swaying.")),
+            row("Texture memory",ui.segments(listOf(0 to activity.tr("Original do jogo"),1 to activity.tr("Reduced"),
+                2 to activity.tr("Lowest")),astro.textures,Palette.GAME_ACCENT) { astro=astro.copy(textures=it) },
+                activity.tr("Leaves out the finest detail of large textures. Helps when Android closes the game for lack of memory.")),
+        )
         val pages=listOf(
             graphics,
             ui.panel(null,*presentationRows(PresentationOptions.Group.POST)),
-            ui.panel(null,row("Driver Vulkan",driverButton),gpuTurbo.first,*presentationRows(PresentationOptions.Group.PERFORMANCE)),
+            ui.panel(null,row("Driver Vulkan",driverButton),gpuTurbo.first,*astroRows,*presentationRows(PresentationOptions.Group.PERFORMANCE)),
             controls,
             advanced,
         )
@@ -211,6 +221,7 @@ class GameSettingsDialog(
                     shadowScale = if (isDs) null else shadowScale.selectedItemPosition.takeIf { it > 0 }?.let { ShadowScale.entries[it - 1] },
                     envVars = parsed.vars,
                     presentationOverrides = PresentationOptions.normalize(overrides),
+                    astro = astro,
                     hud = hud.second(),
                     hudMode = hudMode.selectedItemPosition.takeIf { it > 0 }?.let { HudMode.entries[it - 1] },
                     touchControls = touch.second(),

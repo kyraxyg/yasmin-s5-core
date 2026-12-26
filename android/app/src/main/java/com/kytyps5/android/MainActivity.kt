@@ -158,6 +158,10 @@ class MainActivity : Activity() {
         PkgInstallService.listener = ::renderPkgState
         renderPkgState(PkgInstallService.state)
         if (DebugSession.takePendingExport(this)) saveDebugReport()
+        ShaderPreparation.takeResult(this)?.let { result ->
+            AlertDialog.Builder(this).setTitle(tr("Prepare shaders")).setMessage(result)
+                .setPositiveButton("OK", null).open()
+        }
         if (Environment.isExternalStorageManager()) {
             ensureDefaultGamesFolder()
             scanGames(settings.gamesRoot)
@@ -307,9 +311,10 @@ class MainActivity : Activity() {
             ), gapDp = 14).apply { setPadding(0, 20.dp, 0, 20.dp) }
         library = LibraryView(this, ui, covers,
             driverText = { drivers.gameButtonText(it.path) },
-            onPlay = ::launch,
+            onPlay = { launch(it) },
             onSettings = { gameSettings.show(it) },
             onDriver = { drivers.chooseForGame(it) { library.refreshDriver() } },
+            onPrepareShaders = ::confirmPrepareShaders,
             onSelected = { settings.lastGame = it.path },
             top = installPanel,
             header = ui.header(tr("Meus jogos"),
@@ -731,7 +736,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun launch(game: GameEntry) {
+    private fun confirmPrepareShaders(game: GameEntry) {
+        AlertDialog.Builder(this)
+            .setTitle(tr("Prepare shaders"))
+            .setMessage(tr("Translates the shaders recorded in earlier play in advance, so the game does not have to do it while you play. The first time this can take several minutes; keep the device charged and cool. Repeat it after an app or driver update."))
+            .setPositiveButton(tr("Prepare")) { _, _ ->
+                ShaderPreparation.begin(this)
+                launch(game, prepareShaders = true)
+            }
+            .setNegativeButton(tr("Cancel"), null)
+            .open()
+    }
+
+    private fun launch(game: GameEntry, prepareShaders: Boolean = false) {
         val perGame = settings.gameSettings(game.path).forTitle(game.titleId)
         var dsPatchFile: File? = null
         // Host graphics defaults remain unchanged. The only modification is a
@@ -862,7 +879,8 @@ class MainActivity : Activity() {
                 .putExtra(LaunchArgs.EXTRA_ENV, (settings.presentationEnv(perGame.presentationOverrides) + options.env.map { it.toString() }).toTypedArray())
                 .putExtra(LaunchArgs.EXTRA_HUD, options.hud)
                 .putExtra(LaunchArgs.EXTRA_HUD_MODE, options.hudMode.storageValue)
-                .putExtra(LaunchArgs.EXTRA_TOUCH_CONTROLS, options.touchControls),
+                .putExtra(LaunchArgs.EXTRA_TOUCH_CONTROLS, options.touchControls)
+                .putExtra(LaunchArgs.EXTRA_PREPARE_SHADERS, prepareShaders),
         )
     }
 

@@ -1,3 +1,4 @@
+#include "graphics/shader/foliageWind.h"
 #include "graphics/shader/shader.h"
 #include "graphics/shader/halfRateTiles.h"
 
@@ -53,6 +54,7 @@ namespace Libs::Graphics {
 struct ShaderMapData: ShaderMappedData {
 	ShaderVertexMetadata vertex;
 	const char*          vertex_error = nullptr;
+	ShaderWindVariant    wind;
 };
 
 struct ShaderMapEntry {
@@ -99,6 +101,13 @@ void ShaderMapUserData(uint64_t addr, const ShaderMappedData& data) {
 	const auto hash = XXH3_64bits(binary, mapped.code_size_bytes);
 	mapped.vertex_error =
 	    ShaderReadVertexMetadata(data, HW::UserSgprInfo::SGPRS_MAX, mapped.vertex);
+	if (static const auto level = FoliageWind::ParseLevel(std::getenv("KYTY_ASTRO_FOLIAGE")); level != 0) {
+		const auto declared = FoliageWind::DeclaredHash(binary, data.code_size_bytes);
+		mapped.wind         = FoliageWind::Find(declared, level);
+		if (mapped.wind.Any()) {
+			LOGF("[ASTRO_FOLIAGE] level=%u program=0x%016" PRIx64 " hash=0x%016" PRIx64 "\n", level, declared, hash);
+		}
+	}
 	std::scoped_lock lock(g_shader_map_mutex);
 	(*g_shader_map)[addr] = {mapped, hash};
 	g_shader_map_epoch.fetch_add(1, std::memory_order_release);
@@ -563,6 +572,14 @@ void BuildStageStaticKey(const ShaderVertexInputInfo& info, std::vector<uint32_t
 	if (info.start_instance_sgpr >= 0) {
 		key.push_back(0xd5000000u | static_cast<uint32_t>(info.start_instance_sgpr));
 	}
+	if (const auto& wind = info.wind; wind.Any()) {
+		key.push_back(0x3d000000u | static_cast<uint32_t>(wind.no_store) |
+		              (uint32_t {wind.pin_count} << 8u) | (uint32_t {wind.alias_count} << 16u));
+		key.push_back(wind.pins[0] | (uint32_t {wind.pins[1]} << 16u));
+		for (uint32_t i = 0; i < wind.alias_count; i++) {
+			key.push_back(wind.alias_dst[i] | (uint32_t {wind.alias_src[i]} << 8u));
+		}
+	}
 }
 
 void BuildStageStaticKey(const ShaderPixelInputInfo& info, std::vector<uint32_t>& key) {
@@ -663,6 +680,7 @@ ShaderParams PrepareProgram(const HW::VertexShaderInfo& regs, const HW::Context&
 		// vertex fetch uses Vulkan's nonzero firstInstance and needs to
 		// synthesize the guest SGPR from gl_BaseInstance in the prologue.
 		info.start_instance_sgpr = info.fetch_embedded ? start_instance_sgpr : -1;
+		info.wind = data.wind;
 		return params;
 	}
 	// NGG user SGPRs start at s8; a separately compiled GS back half also receives

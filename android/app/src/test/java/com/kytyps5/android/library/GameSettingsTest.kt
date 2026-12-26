@@ -1,5 +1,6 @@
 package com.kytyps5.android.library
 
+import com.kytyps5.android.AstroTuning
 import com.kytyps5.android.Resolution
 import com.kytyps5.android.PresentationOptions
 import org.junit.Assert.assertFalse
@@ -9,6 +10,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GameSettingsTest {
+    @Test
+    fun astroTuningIsStoredPerGameAndReachesOnlyAstroBot() {
+        val stored = GameSettings.fromJson(GameSettings(astro = AstroTuning(2, 0)).toJson())
+        assertEquals(AstroTuning(2, 0), stored.astro)
+        assertEquals(AstroTuning(1, 1), GameSettings.fromJson("{}").astro)
+        assertEquals(AstroTuning(2, 0), GameSettings.fromJson("""{"astroFoliage":9,"astroTextures":-1}""").astro)
+        assertEquals(listOf("--env", "KYTY_ASTRO_FOLIAGE=2", "--env", "KYTY_TEX_MIP_SKIP=0"),
+            stored.astro.args("ppsa21567").toList())
+        for (other in listOf(null, "PPSA21564", "PPSA01341")) assertEquals(0, stored.astro.args(other).size)
+    }
+
     @Test
     fun perGamePresentationInheritsOverridesAndRestores() {
         val global: (String,String)->String={key, fallback -> if(key=="upscaler")"gsr" else fallback}

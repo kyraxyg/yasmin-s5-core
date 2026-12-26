@@ -29,6 +29,7 @@
 #include "graphics/host_gpu/graphicContext.h"
 #include "graphics/host_gpu/renderer/cache/bufferCache.h"
 #include "graphics/host_gpu/renderer/commandScheduler.h"
+#include "graphics/host_gpu/renderer/image/mipSkip.h"
 #include "graphics/host_gpu/renderer/image/imageView.h"
 #include "graphics/host_gpu/renderer/image/viewPlacementPolicy.h"
 #include "graphics/host_gpu/renderer/image/textureCommon.h"
@@ -334,6 +335,19 @@ static bool PartialLevels(const ImageInfo& info) {
 	return info.IsBlock() && info.type == Prospero::ImageType::kColor2D && info.resources.levels > 1 &&
 	       info.metadata.compression == VideoOutCompression::Uncompressed && !PartialArray(info) &&
 	       info.LevelsFrom(0).has_value();
+}
+
+// The first level that needs memory for a view that starts at this one.
+static uint32_t FirstUsedLevel(const TextureCache::ImageDesc& desc, const ImageInfo& image) {
+	if (desc.type != TextureCache::BindingType::Texture) {
+		return 0;
+	}
+	const auto skip = MipSkip::Requested();
+	return skip == 0 || !PartialLevels(image)
+	           ? desc.view_info.base_level
+	           : std::max(desc.view_info.base_level,
+	                      MipSkip::Levels(skip, image.extent.width, image.extent.height,
+	                                      image.resources.levels));
 }
 
 ImageId TextureCache::InsertImage(const ImageInfo& info, ImageId keep, bool scaled,
@@ -2983,7 +2997,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageH
 			const bool target = desc.type == BindingType::RenderTarget ||
 			                    desc.type == BindingType::DepthTarget;
 			result         = InsertImage(desc.info, {}, target,
-			                             desc.type == BindingType::Texture ? desc.view_info.base_level : 0);
+			                             FirstUsedLevel(desc, desc.info));
 			m_slot_images[result].level_tick = m_gc_tick;
 			auto& inserted = m_slot_images[result];
 			if (Common::PerfStats::Enabled()) {
@@ -3100,7 +3114,7 @@ vk::ImageView TextureCache::FindTexture(ImageId id, const ImageDesc& desc) {
 		image.MarkGpuModified();
 	}
 	if (!image.info.data.Empty()) {
-		UseLevel(id, desc.type == BindingType::Texture ? desc.view_info.base_level : 0);
+		UseLevel(id, FirstUsedLevel(desc, image.info));
 		RefreshImage(id);
 		// PC parity: a pending uniform HTile depth clear must be applied
 		// before the image is sampled (not only on a depth target bind).

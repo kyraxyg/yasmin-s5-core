@@ -753,6 +753,7 @@ void AnalyzePureWorkgroupBarriers(EmitterState& state) {
 			case Op::BufferAtomicUMax32: case Op::BufferAtomicAnd32: case Op::BufferAtomicAnd64:
 			case Op::BufferAtomicOr32: case Op::BufferAtomicOr64: case Op::BufferAtomicXor32:
 			case Op::BufferAtomicFMin32: case Op::BufferAtomicFMax32:
+				return !program.memory_info.at(inst.Flags<IR::MemoryFlags>().index).elided;
 			case Op::ImageWrite:
 			case Op::ImageAtomicCompareSwap32: case Op::ImageAtomicSwap32: case Op::ImageAtomicSwap64:
 			case Op::ImageAtomicIAdd32: case Op::ImageAtomicIAdd64:

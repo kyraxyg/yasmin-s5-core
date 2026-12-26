@@ -411,7 +411,14 @@ void Translator::S_LOAD(const Decoder::Instruction& inst, bool raw) {
 		scalar.offset += component * sizeof(uint32_t);
 		scalar.data_dwords     = 1u;
 		scalar.component_index = component;
-		if (!raw) {
+		const auto pins = std::span(wind.pins).first(wind.pin_count);
+		if (!raw && std::ranges::find(pins, scalar.offset) != pins.end() &&
+		    (inst.src1.kind == Decoder::OperandKind::Null ||
+		     ((inst.src1.kind == Decoder::OperandKind::IntegerInlineConstant ||
+		       inst.src1.kind == Decoder::OperandKind::LiteralConstant) &&
+		      inst.src1.value == 0u))) {
+			loaded[component] = IR::Value(0u);
+		} else if (!raw) {
 			loaded[component] = ir.Emit(IR::ValueOpcode::ReadConstBuffer, {resource, offset},
 			                            AddMemoryInfo(scalar, inst.pc));
 		} else {
@@ -528,7 +535,8 @@ void Translator::BUFFER_STORE(const Decoder::Instruction& inst) {
 }
 
 void Translator::BUFFER_ATOMIC(const Decoder::Instruction& inst, IR::ValueOpcode opcode) {
-	const auto memory   = MemoryInfoFromDecoded(inst);
+	auto memory         = MemoryInfoFromDecoded(inst);
+	memory.elided       = wind.no_store && !inst.glc;
 	const auto resource = GetBufferResource(memory);
 	const auto address  = ReadBufferAddress(inst, 1);
 	const auto data_src = MemorySourceAt(inst, 0);

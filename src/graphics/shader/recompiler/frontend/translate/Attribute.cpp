@@ -118,6 +118,20 @@ void Translator::EXP(const Decoder::Instruction& inst) {
 	for (uint32_t source = 0; source < std::min(inst.src_count, 4u); source++) {
 		components[source] = ReadRawU32(PlainOperand(SourceAt(inst, source)));
 	}
+	if (wind.alias_count != 0 && !inst.exp.compr && index < exported_words.size() / 4 &&
+	    ExportTargetKindFromTarget(inst.exp.target, index) == IR::ExportTargetKind::Parameter) {
+		for (uint32_t i = 0; i < wind.alias_count; i++) {
+			const uint32_t dst = wind.alias_dst[i];
+			const uint32_t src = wind.alias_src[i];
+			if (dst / 4u == index && src < exported_words.size() && ((exported_mask >> src) & 1u) != 0) {
+				components[dst % 4u] = exported_words[src];
+			}
+		}
+		for (uint32_t c = 0; c < 4u; c++) {
+			exported_words[index * 4u + c] = components[c];
+			exported_mask |= 1u << (index * 4u + c);
+		}
+	}
 	const auto data = ir.Emit(IR::ValueOpcode::CompositeConstructU32x4,
 	                          {components[0], components[1], components[2], components[3]});
 	ir.Emit(IR::ValueOpcode::SetAttribute, {data, ir.GetExec()}, AddExportInfo(inst));

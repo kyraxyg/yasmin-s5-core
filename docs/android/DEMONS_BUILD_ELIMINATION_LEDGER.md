@@ -1376,3 +1376,24 @@ Delivery: Actions run 51934123849, revision 7ce6af77a4933218d4443a96df4e76ab22ff
 versionCode 111, APK SHA-256 81e3d6140947353831c6a33b866116b8402b3370c29e65d48a0ac556eec0e2cb. Signature (same
 certificate as versionCode 110), package audit and the revision inside `libmain.so` verified. The same revision also
 built on `main` (run 51934709685). Awaiting a device run: frame rate, memory and picture are unconfirmed.
+## YasminS5: Astro Bot shader preparation, plant shaders and texture memory (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined, and the prepared store is refused for PPSA01341.
+Input: the earlier reports (hub 8 to 9 FPS, low-memory exit at 10.3 GB) and the measurements of nativeps5-kyty v1.5.2 (GPL-2.0).
+All three changes run only for PPSA21567 and each can be compared against the previous behaviour.
+- "Prepare shaders" in the library. While the game is played, the inputs of every shader translation are recorded
+  (`_ShaderCache/*.recipes`). The button translates them and builds their pipelines without starting the game. Starting the
+  game loads nothing extra: a result is read when it is first needed. A new app version or option set needs a new
+  preparation; the recipes stay valid. Shaders never seen in play cannot be prepared. `--prepared-shaders 0` turns it off.
+  An item that ended the emulator twice is left out.
+- `KYTY_ASTRO_FOLIAGE` (per-game setting "Plants and grass"): 0 original, 1 without the buffer atomic whose result nothing
+  reads (default), 2 also without sway. The table of 54 vertex programs is for game version 01.019; others are unchanged.
+  Upstream measured 43.1 to 30.5 ms per frame with level 1 on an Apple M5. Nothing is known yet about Adreno.
+- `KYTY_TEX_MIP_SKIP` (per-game setting "Texture memory"): block-compressed 2D textures of 1024 texels or more that are only
+  sampled get no memory for their finest 0, 1 (default) or 2 levels. Upstream saved 0.8 to 1.3 GB with 2 in one level.
+  A view's minimum LOD is corrected for the missing levels.
+- Before the build: codec, record file, environment and mip rules as host tests; the plant variants as compiled shaders
+  (validated SPIR-V, same bindings, separate cache keys); the store end to end on llvmpipe (`tests/prepared_shaders_test.sh`):
+  translate, run again without translating, delete the results, prepare, run without translating.
+- Unconfirmed until a device run: every effect on speed and memory, the picture with both settings, and the preparation itself
+  with the game's own shaders. The log lines to look for: `Prepared shaders:` and `[ASTRO_FOLIAGE]`.

@@ -383,4 +383,26 @@
     <string name="ui_381" formatted="false">"Memoria GPU esaurita"</string>
     <string name="ui_382" formatted="false">"Per trovare la causa: Impostazioni → Debug → Arresto della GPU, poi riavvia il gioco."</string>
     <string name="ui_383" formatted="false">"Pochi giochi usano questo valore; l'immagine riempie sempre lo schermo. La nitidezza dipende dalla risoluzione interna qui sotto."</string>
+    <string name="ui_384" formatted="false">"Prepara gli shader"</string>
+    <string name="ui_385" formatted="false">"Prepara"</string>
+    <string name="ui_386" formatted="false">"Ferma"</string>
+    <string name="ui_387" formatted="false">"Avvio…"</string>
+    <string name="ui_388" formatted="false">"Completamento del passaggio in corso…"</string>
+    <string name="ui_389" formatted="false">"Passaggio 1 di 2 · shader %1$s / %2$s"</string>
+    <string name="ui_390" formatted="false">"Passaggio 2 di 2 · pipeline %1$s / %2$s"</string>
+    <string name="ui_391" formatted="false">"Il gioco non si avvia. Puoi fermare in qualsiasi momento; il lavoro completato resta salvato."</string>
+    <string name="ui_392" formatted="false">"Traduce in anticipo gli shader registrati nelle partite precedenti, così il gioco non deve farlo mentre giochi. La prima volta può richiedere diversi minuti; tieni il dispositivo carico e fresco. Ripeti dopo un aggiornamento dell'app o del driver."</string>
+    <string name="ui_393" formatted="false">"Non c'è ancora nulla da preparare. Gioca una volta: gli shader vengono registrati mentre giochi."</string>
+    <string name="ui_394" formatted="false">"Shader pronti: %1$s programmi, %2$s pipeline (%3$s non riusciti)."</string>
+    <string name="ui_395" formatted="false">"Preparazione fermata. Ciò che è pronto resta; il resto continua la prossima volta."</string>
+    <string name="ui_396" formatted="false">"Impossibile preparare gli shader per questo gioco."</string>
+    <string name="ui_397" formatted="false">"La preparazione è terminata in anticipo. Premi di nuovo il pulsante per continuare."</string>
+    <string name="ui_398" formatted="false">"Piante ed erba"</string>
+    <string name="ui_399" formatted="false">"Veloce"</string>
+    <string name="ui_400" formatted="false">"Immobile"</string>
+    <string name="ui_401" formatted="false">"Veloce ha lo stesso aspetto ed evita lavoro inutile per l’immagine. Immobile ferma anche l’ondeggiare delle piante."</string>
+    <string name="ui_402" formatted="false">"Memoria delle texture"</string>
+    <string name="ui_403" formatted="false">"Ridotta"</string>
+    <string name="ui_404" formatted="false">"Minima"</string>
+    <string name="ui_405" formatted="false">"Non carica il dettaglio più fine delle texture grandi. Utile quando Android chiude il gioco per mancanza di memoria."</string>
 </resources>

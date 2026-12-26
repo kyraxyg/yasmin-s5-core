@@ -196,6 +196,8 @@ struct ConfigOptions {
 	// and translate them on background workers from the next boot on.
 	// Off until measured on device (cold vs warm run).
 	bool                   shader_disk_cache           = false;
+	// --prepared-shaders: keep translated shaders between runs (pipeline/preparedShaders.h).
+	bool                   prepared_shaders            = false;
 	uint32_t               console_language            = DEFAULT_CONSOLE_LANGUAGE;
 	bool                   vulkan_validation_enabled   = false;
 	bool                   shader_validation_enabled   = false;
@@ -268,6 +270,7 @@ bool     GpuEvictWrittenEnabled();
 uint32_t GetVmaBlockSizeMb();
 bool     GpuFatalDialogEnabled();
 bool     ShaderDiskCacheEnabled();
+bool     PreparedShadersEnabled();
 constexpr uint32_t MAX_GPU_FRAMES_IN_FLIGHT = 4;
 uint32_t GetConsoleLanguage();
 bool     VulkanValidationEnabled();

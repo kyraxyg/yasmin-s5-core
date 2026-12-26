@@ -179,6 +179,10 @@ bool ShaderDiskCacheEnabled() {
 	return g_config->shader_disk_cache;
 }
 
+bool PreparedShadersEnabled() {
+	return g_config->prepared_shaders;
+}
+
 uint32_t GetVideoDecoderThreads() {
 	return std::min(g_config->video_decoder_threads, 16u);
 }

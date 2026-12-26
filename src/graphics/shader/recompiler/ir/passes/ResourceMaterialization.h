@@ -61,6 +61,10 @@ struct ResourceSpecialization {
 // its values and is independent of the translated shader CFG.
 ResourcePlan ExtractResourcePlan(const Program& program);
 
+// Rebuilds everything a plan derives from its own values (SRT walker, direct reads, evaluation
+// slots) after ProgramCodec decoded the persisted part.
+void RestoreResourcePlan(ResourcePlan& plan);
+
 // Refreshes cached resources and specialization in place. A failed refresh must not be used.
 // Call only on a plan with a single guest-visible write destination. All
 // callbacks used for the trial must be non-publishing and must never wait.
