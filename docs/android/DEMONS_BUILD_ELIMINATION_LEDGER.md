@@ -1414,3 +1414,8 @@ Input: two sessions of versionCode 113, same route, without and with `astrolight
 - Correction: the title was looked up for every scalar a shader read, 773 of 4061 ms of the PM4 thread in the last 5 s.
 - Open: render passes are split about 330 times per frame on unchanged attachments and about 580 times by pixel shaders that
   write buffers. The first kind is now recorded with the image and its layouts; nothing was changed without that.
+
+Delivery: versionCode 115, run 51943265520, revision 2e60f480e80d9033aee58779e4d00275a113727a, artifact 17910032716,
+APK SHA-256 794d5cd13e5d9ce071019dadf7d20e6a33dd1906c0b1eacec45fd7fa2229256c, signer SHA-256 190327749d51...bb.
+Audit passed; the revision and KYTY_PRESENT_LEVELS were found in libmain.so. Not run on the device yet: the effect on
+the frame rate, memory use and texture sharpness awaits the next report.
