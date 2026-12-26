@@ -1441,3 +1441,7 @@ Input: two sessions of versionCode 115. Intro about 40 FPS, hub 10 to 16, level 
   part of it; this is a guess until the next report. Also open: a pass of 39 ms (395ddad8309249ab), and 100 to 270 MB per
   frame of render-target uploads, of which the copies explain only a part.
 - ResourceTrackingTests stops at "untrackable sampler border word" with and without this change; the new case passes.
+
+Delivery: versionCode 117, run 51961675222, revision 06e34c5160999f1733b9840605f04ef51a9000ae, artifact 17917842168,
+APK SHA-256 a60488413bcaa3515b803ede6515a89c80145dc0a51ddae9987f664af87ac200, signer SHA-256 190327749d51...bb.
+Audit passed; the revision, KYTY_COMPUTE_COPY and KYTY_ATOMIC_PASS were found in libmain.so. Not run on the device yet.
