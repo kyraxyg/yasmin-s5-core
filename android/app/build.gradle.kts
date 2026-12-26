@@ -166,6 +166,12 @@ android {
         versionCode = providers.gradleProperty("kytyVersionCode").getOrElse("1").toInt()
         versionName = providers.gradleProperty("kytyVersionName").getOrElse("0.2.0")
 
+        // -PkytyVariant=perf: a build with its own package and name, installed next to the normal app.
+        val variant = providers.gradleProperty("kytyVariant").getOrElse("")
+        require(variant.matches(Regex("[a-z]*"))) { "kytyVariant takes lower-case letters only" }
+        if (variant.isNotEmpty()) applicationIdSuffix = ".$variant"
+        manifestPlaceholders["appLabel"] = if (variant.isEmpty()) "@string/app_name" else "YasminS5 $variant"
+
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

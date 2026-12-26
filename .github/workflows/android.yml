@@ -448,8 +448,12 @@ jobs:
           if [ "$GITHUB_REF_NAME" = investigate/ds-htile-origin-apk-20261125 ]; then
             P8_CAPTURE_LAYER_ARG="-PkytyP8CaptureLayer=$RUNNER_TEMP/p8-layer/libVkLayer_gfxreconstruct.so"
           fi
+          # This branch's app is installed next to the normal one, to compare the two.
+          variant=""
+          if [ "$GITHUB_REF_NAME" = claude/astro-perf ]; then variant=perf; fi
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           bash ci/gradle-network-retry.sh --no-daemon testDebugUnitTest assembleRelease \
+            -PkytyVariant="$variant" \
             -PkytyNativeDir="$RUNNER_TEMP/native" \
             ${P8_CAPTURE_LAYER_ARG:-} \
             -PkytyDebuggable=${{ inputs.debuggable || false }} \
@@ -457,7 +461,8 @@ jobs:
             -PkytyVersionName=${{ steps.version.outputs.name }}
           out=app/build/outputs/apk/release
           apk=$(ls $out/*.apk | head -1)
-          mv "$apk" "$GITHUB_WORKSPACE/YasminS5-${{ steps.version.outputs.name }}.apk"
+          "$ANDROID_SDK_ROOT/build-tools/$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)/aapt2" dump badging "$apk" | grep -E "^(package|application-label):"
+          mv "$apk" "$GITHUB_WORKSPACE/YasminS5-${variant:+$variant-}${{ steps.version.outputs.name }}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Audit packaged native dependencies

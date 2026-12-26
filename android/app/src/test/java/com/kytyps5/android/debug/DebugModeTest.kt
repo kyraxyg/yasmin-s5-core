@@ -7,6 +7,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DebugModeTest {
+    @Test fun variantAppKeepsItsOwnReportFolder() {
+        assertEquals("debug", DebugSession.folderName("com.yasmins5.app"))
+        assertEquals("debug-perf", DebugSession.folderName("com.yasmins5.app.perf"))
+    }
+
     @Test fun offAddsNothing() {
         val off = DebugConfig(DebugLevel.OFF, dumpShaders = true)
         assertEquals(emptyList<String>(), off.env())

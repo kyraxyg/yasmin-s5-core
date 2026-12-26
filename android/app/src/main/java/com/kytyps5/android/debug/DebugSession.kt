@@ -50,8 +50,14 @@ object DebugSession {
         prefs(context).edit().putString(KEY_KNOBS, text.trim().take(DebugCommand.MAX_LIVE)).commit()
     }
 
+    /** An app installed next to the normal one (-PkytyVariant=perf) does not mix its reports with it. */
+    fun folderName(packageName: String): String {
+        val variant = packageName.substringAfter("com.yasmins5.app.", "")
+        return if (variant.isEmpty()) "debug" else "debug-$variant"
+    }
+
     fun folder(context: Context): File {
-        val shared = File(Environment.getExternalStorageDirectory(), "YasminS5/debug")
+        val shared = File(Environment.getExternalStorageDirectory(), "YasminS5/" + folderName(context.packageName))
         if (Environment.isExternalStorageManager() && (shared.isDirectory || shared.mkdirs())) return shared
         return File(context.getExternalFilesDir(null) ?: context.filesDir, "debug").apply { mkdirs() }
     }
