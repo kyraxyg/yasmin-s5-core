@@ -25,6 +25,7 @@
 #include "common/file.h"
 #include "common/logging/log.h"
 #include "common/perfWaits.h"
+#include "graphics/host_gpu/renderer/autoLod.h"
 #include "graphics/host_gpu/renderer/gpuPipeline.h"
 #include "graphics/host_gpu/renderer/gpuPipelineItems.h"
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
@@ -2976,6 +2977,36 @@ static void LogIndirectDrawSample(const DrawRenderState& state, const IndirectDr
 static void EmitDrawPrimitives(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer,
                                const DrawCallInfo& draw, const DrawEmitInfo& emit);
 
+// KYTY_AUTO_LOD: a reduced index list for the draw, or a count of zero (autoLod.h).
+static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext& context,
+                                           Prospero::PrimitiveType primitive, const DrawCallInfo& draw,
+                                           const DrawEmitInfo& emit, const DrawRenderState& state,
+                                           const DrawIndexBufferSource& source) {
+	const auto& vertex = state.vertex_info[0];
+	if (!AutoLod::Enabled() || primitive != Prospero::PrimitiveType::kTriList || !draw.IsIndexed() ||
+	    source.host_data != nullptr || source.address == 0 || vertex.resources_num == 0 ||
+	    vertex.stage.program->stage != ShaderType::Vertex ||
+	    (state.ps_active && state.ps_input_info.object_primitive_id)) {
+		return {};
+	}
+	const auto& position = vertex.resources[0];
+	const auto  format   = position.Format();
+	if (vertex.resources_dst[0].fetch_index != 0 || (format != Prospero::BufferFormat::k32_32_32Float &&
+	                                                 format != Prospero::BufferFormat::k32_32_32_32Float)) {
+		return {};
+	}
+	const bool depth_only = state.color_count == 0 && state.depth_info.image_id;
+	const auto extent     = state.depth_info.desc.info.extent;
+	return cache.Find(context, {.index_address    = source.address,
+	                            .index_count      = draw.index_count,
+	                            .index_type       = source.type,
+	                            .position_address = position.Base48(),
+	                            .position_stride  = position.Stride(),
+	                            .position_count   = position.NumRecords(),
+	                            .vertex_offset    = emit.vertex_offset,
+	                            .shadow           = depth_only && extent.width == extent.height});
+}
+
 // KYTY_ASTRO_FOLIAGE_KEEP=<percent> (live knob plant_keep): Astro Bot's plant meshes are drawn with
 // that share of their triangles, cut in chunks of plant_chunk triangles. 100, the default, draws all.
 static void EmitDraw(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer, const DrawCallInfo& draw,
@@ -3399,6 +3430,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	UpscaleProbe::OnDraw(stages, std::span {state.color_info, state.color_count}, state.depth_info, draw.index_count);
 	PreparedVertexBuffers vertex_bindings;
 	PreparedIndexBuffer   index_binding;
+	DrawCallInfo          emitted = draw; // with KYTY_AUTO_LOD maybe fewer indices
 	if (!mesh_active) {
 		LogDrawPhase(draw.Name(), "PrepareVertexBuffers");
 		AcquireVertexBuffers(buffer, state.vertex_info[0], vertex_bindings);
@@ -3635,6 +3667,15 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	} else {
 		RecordBindings(vk_buffer, vk::PipelineBindPoint::eGraphics, pipeline, &shadow);
 		if (!mesh_active) {
+			if (indirect == nullptr) {
+				const auto reduced = FindReducedIndices(m_auto_lod, m_context, ucfg.GetPrimType(), draw, emit,
+				                                        state, index_source);
+				if (reduced.count != 0) {
+					index_binding.buffer = reduced.buffer;
+					index_binding.offset = reduced.offset;
+					emitted.index_count  = reduced.count;
+				}
+			}
 			CommitIndexBuffer(shadow, vk_buffer, index_binding);
 		}
 		const auto draw_dwords = ShaderRecompiler::IR::PushData::GraphicsDrawDwords(
@@ -3747,14 +3788,14 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		} else if (mesh_active) {
 			vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
 		} else {
-			EmitDraw(ucfg, vk_buffer, draw, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
+			EmitDraw(ucfg, vk_buffer, emitted, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
 		}
 	}
 
 	if (draw_marks) {
 		MarkDrawForLiveKnobs(buffer, state, vertex_stages, rendering, mesh_emulated,
 		                     mesh_emulated ? uint64_t {emulated_mesh.index_count}
-		                                   : uint64_t {draw.index_count} * draw.instance_count);
+		                                   : uint64_t {emitted.index_count} * draw.instance_count);
 	}
 	if (!draw.IsIndexed()) {
 		SetDrawDebugPhase(buffer, submit_id, draw, 0x600u);
@@ -3929,6 +3970,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 	UpscaleProbe::OnDraw(stages, std::span {state.color_info, state.color_count}, state.depth_info, draw.index_count);
 	PreparedVertexBuffers vertex_bindings;
 	PreparedIndexBuffer   index_binding;
+	DrawCallInfo          emitted = draw; // with KYTY_AUTO_LOD maybe fewer indices
 	if (!mesh_active) {
 		LogDrawPhase(draw.Name(), "PrepareVertexBuffers");
 		AcquireVertexBuffers(buffer, state.vertex_info[0], vertex_bindings);
@@ -5656,6 +5698,15 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 	} else {
 		RecordBindings(vk_buffer, vk::PipelineBindPoint::eGraphics, pipeline, &shadow);
 		if (!mesh_active) {
+			if (indirect == nullptr) {
+				const auto reduced = FindReducedIndices(m_auto_lod, m_context, ucfg.GetPrimType(), draw, emit,
+				                                        state, index_source);
+				if (reduced.count != 0) {
+					index_binding.buffer = reduced.buffer;
+					index_binding.offset = reduced.offset;
+					emitted.index_count  = reduced.count;
+				}
+			}
 			CommitIndexBuffer(shadow, vk_buffer, index_binding);
 		}
 		const auto draw_dwords = ShaderRecompiler::IR::PushData::GraphicsDrawDwords(
@@ -5969,7 +6020,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 			} else if (mesh_active) {
 				vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
 			} else {
-				EmitDraw(ucfg, vk_buffer, draw, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
+				EmitDraw(ucfg, vk_buffer, emitted, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
 			}
 		};
 		if (geometry_replay_first != UINT32_MAX) {
@@ -6119,7 +6170,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 	if (draw_marks) {
 		MarkDrawForLiveKnobs(buffer, state, vertex_stages, rendering, mesh_emulated,
 		                     mesh_emulated ? uint64_t {emulated_mesh.index_count}
-		                                   : uint64_t {draw.index_count} * draw.instance_count);
+		                                   : uint64_t {emitted.index_count} * draw.instance_count);
 	}
     if(ds_vertex_phase>=0){
         const auto viewport=dynamic_state.viewports[0];

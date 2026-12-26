@@ -1,6 +1,7 @@
 #ifndef EMULATOR_INCLUDE_EMULATOR_GRAPHICS_GRAPHICSRENDER_H_
 #define EMULATOR_INCLUDE_EMULATOR_GRAPHICS_GRAPHICSRENDER_H_
 
+#include "graphics/host_gpu/renderer/autoLod.h"
 #include "graphics/host_gpu/renderer/astroCrashEvidence.h"
 #include "graphics/host_gpu/renderer/demonsQueueProbe.h"
 #include "common/abi.h"
@@ -596,6 +597,7 @@ private:
 	uint64_t                              m_rebind_epoch = 0;
 	RenderContext&                        m_context;
 	GraphicsBindings                     m_graphics_bindings;
+	AutoLod::Cache                       m_auto_lod;
 	PreparedBindings                     m_compute_bindings;
 	std::vector<ImageId>                  m_bound_images;
 	TextureDescMemo                       m_texture_desc_memo;

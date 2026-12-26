@@ -1,4 +1,5 @@
 #include "common/PerformanceAdmission.h"
+#include "graphics/host_gpu/renderer/autoLod.h"
 #include "graphics/host_gpu/renderer/demonsMixedPixelPolicy.h"
 #include "graphics/host_gpu/renderer/MeasuredIndirectRead.h"
 #include "graphics/host_gpu/renderer/DsResetFaultHandoff.h"
@@ -747,6 +748,7 @@ bool BufferCache::ConsumeReadbackLead() {
 }
 
 void BufferCache::MarkWritten(uint64_t vaddr, uint64_t size) {
+	AutoLod::NoteWrite(vaddr, size);
     if (m_color_metadata_fills.active) m_color_metadata_fills.Invalidate(vaddr,size);
     if(m_native_input_proofs.Active())m_native_input_proofs.InvalidateWords(vaddr,size);
     if(m_sampler_witness.active)InvalidateHotSamplerWitness(vaddr,size,"gpu_write");
@@ -1206,6 +1208,7 @@ void BufferCache::InvalidateMemory(uint64_t vaddr, uint64_t size) {
 	if (!GuestRange {vaddr, size}.Valid()) {
 		EXIT("BufferCache: invalid memory-invalidation range\n");
 	}
+	AutoLod::NoteWrite(vaddr, size);
 	m_memory_tracker.InvalidateRegion(vaddr, size,
 	                                  [this, vaddr, size] { ReadMemory(vaddr, size, true); });
 	if (m_stream_overlays.MayOverlap(vaddr, size)) {

@@ -1,0 +1,108 @@
+#include "graphics/host_gpu/renderer/meshDecimate.h"
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <numbers>
+
+using namespace Libs::Graphics::MeshDecimate;
+
+namespace {
+
+void Check(bool ok, const char* what) {
+	if (!ok) {
+		std::printf("FAILED: %s\n", what);
+		std::exit(1);
+	}
+}
+
+struct Mesh {
+	std::vector<Position> positions;
+	std::vector<uint32_t> indices;
+};
+
+// side x side quads over [0, 1]^2 with height(x, y); `split` duplicates the column in the middle.
+template <typename Height>
+Mesh Grid(uint32_t side, Height&& height, bool split = false) {
+	Mesh       mesh;
+	const auto row = side + 1 + (split ? 1 : 0);
+	for (uint32_t y = 0; y <= side; y++) {
+		for (uint32_t x = 0; x < row; x++) {
+			const auto  column = split && x > side / 2 ? x - 1 : x;
+			const float fx = static_cast<float>(column) / side, fy = static_cast<float>(y) / side;
+			mesh.positions.push_back({fx, fy, height(fx, fy)});
+		}
+	}
+	for (uint32_t y = 0; y < side; y++) {
+		for (uint32_t x = 0; x < side; x++) {
+			const auto a = y * row + x + (split && x >= side / 2 ? 1 : 0), b = a + 1, c = a + row, d = c + 1;
+			for (const auto i: {a, b, d, a, d, c}) mesh.indices.push_back(i);
+		}
+	}
+	return mesh;
+}
+
+float Area(const Mesh& mesh, const std::vector<uint32_t>& indices, bool projected) {
+	float sum = 0;
+	for (size_t i = 0; i < indices.size(); i += 3) {
+		const auto &a = mesh.positions[indices[i]], &b = mesh.positions[indices[i + 1]], &c = mesh.positions[indices[i + 2]];
+		const auto n = Detail::Cross(Detail::Sub(b, a), Detail::Sub(c, a));
+		sum += projected ? n.z / 2 : Detail::Length(n) / 2;
+	}
+	return sum;
+}
+
+} // namespace
+
+int main() {
+	const auto flat = Grid(64, [](float, float) { return 0.0f; });
+	const auto less = Decimate(flat.indices, flat.positions, {});
+	std::printf("flat: %zu -> %zu indices\n", flat.indices.size(), less.size());
+	Check(!less.empty() && less.size() * 20 < flat.indices.size(), "a plane keeps few triangles");
+	Check(std::abs(Area(flat, less, true) - 1.0f) < 1e-4f, "the plane keeps its outline and has no holes");
+	Check(Decimate(flat.indices, flat.positions, {}) == less, "same input, same result");
+
+	const auto hill = Grid(64, [](float x, float y) {
+		return 0.2f * std::sin(x * std::numbers::pi_v<float>) * std::sin(y * std::numbers::pi_v<float>);
+	});
+	const auto low = Decimate(hill.indices, hill.positions, {});
+	std::printf("hill: %zu -> %zu indices\n", hill.indices.size(), low.size());
+	Check(!low.empty() && low.size() * 3 < hill.indices.size(), "a smooth hill loses most triangles");
+	Check(std::abs(Area(hill, low, true) - 1.0f) < 1e-3f, "the hill has neither holes nor folds");
+	Check(std::abs(Area(hill, low, false) / Area(hill, hill.indices, false) - 1.0f) < 0.01f, "the hill keeps its shape");
+	for (size_t i = 0; i < low.size(); i += 3) {
+		const auto &a = hill.positions[low[i]], &b = hill.positions[low[i + 1]], &c = hill.positions[low[i + 2]];
+		Check(Detail::Cross(Detail::Sub(b, a), Detail::Sub(c, a)).z > 0, "no triangle turned over");
+	}
+	const auto finer = Decimate(hill.indices, hill.positions, {.relative_error = 0.0003f});
+	Check(finer.size() > low.size(), "a smaller error keeps more");
+
+	// A seam: no triangle may mix vertices of both sides, and the seam stays closed.
+	const auto seam = Grid(32, [](float, float) { return 0.0f; }, true);
+	const auto cut  = Decimate(seam.indices, seam.positions, {});
+	Check(!cut.empty() && std::abs(Area(seam, cut, true) - 1.0f) < 1e-4f, "the seam stays closed");
+	const auto left = [&](uint32_t v) { return v % 34 <= 16; };
+	for (size_t i = 0; i < cut.size(); i += 3) {
+		Check(left(cut[i]) == left(cut[i + 1]) && left(cut[i]) == left(cut[i + 2]), "a triangle crosses the seam");
+	}
+
+	// A box: eight corners must stay.
+	const std::vector<Position> box {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}};
+	const std::vector<uint32_t> faces {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
+	                                   1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7};
+	Check(Decimate(faces, box, {}).empty(), "a box has nothing to lose");
+
+	Check(Decimate(std::vector<uint32_t> {0, 1, 9, 0, 1, 2}, box, {}).empty(), "an index past the vertices");
+	Check(Decimate(std::vector<uint32_t> {0, 1, 2}, box, {}).empty(), "too small");
+	auto broken          = flat.positions;
+	broken[70].x         = NAN;
+	Check(Decimate(flat.indices, broken, {}).empty(), "a position that is not a number");
+
+	const auto large = Grid(400, [](float x, float y) { return 0.05f * std::sin(x * 9) * std::cos(y * 7); });
+	const auto start = std::chrono::steady_clock::now();
+	const auto small = Decimate(large.indices, large.positions, {});
+	std::printf("large: %zu -> %zu indices in %.0f ms\n", large.indices.size(), small.size(),
+	            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+	std::printf("MeshDecimateTests: all passed\n");
+	return 0;
+}

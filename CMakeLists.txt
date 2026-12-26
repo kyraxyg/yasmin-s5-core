@@ -853,6 +853,9 @@ add_executable(srt_arithmetic_program_tests EXCLUDE_FROM_ALL
 target_link_libraries(srt_arithmetic_program_tests fmt::fmt xbyak::xbyak)
 target_include_directories(srt_arithmetic_program_tests PRIVATE ${inc_headers})
 
+add_executable(mesh_decimate_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/MeshDecimateTests.cpp")
+target_include_directories(mesh_decimate_tests PRIVATE ${inc_headers})
+
 add_executable(walk_fan_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/StandalonePm4Opcode.cpp"
 	"${KYTY_TESTS_DIR}/WalkFanTests.cpp"
