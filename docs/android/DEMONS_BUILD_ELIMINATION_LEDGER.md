@@ -1,5 +1,34 @@
 # Demon's Souls — registro de eliminação causal por build
 
+## 2026-12-27 — builds 123 to 131: Astro Bot performance on an Odin 3 (no Demon's Souls work)
+
+- **No PPSA01341 branch was cut.** No Demon's Souls capture, operand or comparison was made; the V4 contract is unchanged. SRT fan-out and the pipeline stay off for PPSA01341.
+- Scene for all numbers: PPSA21567, start of the first level on foot, Adreno 830 (SM8750), equal GPU probe (4.5 ms), baseline measured before and after.
+
+Measured on the device:
+
+| Build | Change | Result |
+|---|---|---|
+| 124 | plants without the previous frame's wind pose | in the baseline: 5.4 fps, GPU about 162 ms |
+| 126 | `vary_hint` (packed varyings), plants skipped, fan-out off | 5.3 -> 8.2 fps |
+| 126 | `plant_steps` 4/2/1 | no gain (166-171 ms) |
+| 129 | render pass mode 2 | passes 279 -> 142, GPU time unchanged |
+| 129 | `plant_keep=50` | 5.6 -> 7.3 fps, but gaps in the tree leaves; off |
+| 130 | `plant_arrays` (default on), lossless | 5.7 -> 8.4 fps, GPU 172 -> 114-120 ms |
+| 130 | render scale 0.25 | GPU 108-114 ms: resolution hardly matters |
+| 131 | `auto_lod` (off by default) | 8.3 -> 8.9 fps, 45 % fewer indices with the coarsest setting; black surfaces where depth and colour passes use different index lists |
+
+Not verified: the cause of the dark sky after loading with the fan-out on (seen on 130, not on 127 and 129; right once with `drain_lite=0`), and the gyro directions.
+
+Deliveries, all signed with the certificate 190327749d51061589967d9300abb7350f84b3ecd1b056dd8e98267eb85640bb (versionCode, run, revision, artifact, APK SHA-256):
+
+- 126, 52012170722, 13581a52, 17936514023, 5a06ddd9c77fbe9218f46e106064901c4144066e1429f0c8dec00863923b7a4a
+- 127, 52013660732, 0dffc938, 17938315897, 21dc3d9e754e6c5c6e4cf00aae1e2838656f4cc60b75f1c488b3dbf5fca12fdd
+- 129, 52015279628, b21e5bb0, 17938408642, da72898c54351708d1201f66087fc405f88cd7f0cadda98668703be858ba46d8
+- 130, 52016231290, 9a5c2fee, 17938319543, ceb348e46718236ba8160dcedfc24c35041879194fa04124a95de67bc1943ce3
+- 131, 52020193433, 4a2aa71e, 17940243261, 80e26517325bfd6fd39ea35e09bc6fe19a845ba55959aef4d053f2a592ea4b95
+- 125 and 128 were cancelled by the next push. 132 failed in CI: a test header could not be downloaded (HTTP 503).
+
 ## 2026-12-24 — build de PKG, Astro Bot e depuração (sem investigação de Demon's Souls)
 
 - **Nenhum ramo de PPSA01341 foi cortado.** Causa concreta: esta build não investiga Demon's Souls; não houve captura, operando nem comparação novos. O contrato V4 ativo não muda.
