@@ -201,6 +201,13 @@ object LaunchArgs {
                 arrayOf("--env", "KYTY_ASTRO_PERF=1",
                     // Draws that only toggle depth writes keep one render pass.
                     "--layout-mode", "1") else emptyArray()) +
+            // Measured on versionCode 119 (Adreno 830, first level, same GPU clock): shader-input walks on
+            // worker threads gave 4 to 10 % more frames; the automatic mode leaves them off because one walk is
+            // cheap here. KYTY_PIPE_BATCH is what the automatic mode, and so the measurement, used.
+            // The HLE ring formats two records per guest call, 13 % of the process CPU in a profile.
+            (if (titleId.equals("PPSA21567", ignoreCase = true))
+                arrayOf("--env", "KYTY_GPU_FAN=1", "--env", "KYTY_PIPE_BATCH=1",
+                    "--env", "KYTY_RECENT_HLE_RING=0") else emptyArray()) +
             (if (ShaderPreparation.supports(titleId)) arrayOf(FLAG_PREPARED_SHADERS, "1") else emptyArray()) +
             // UFC 6 (PPSA23566) uses persistent depth and stencil state across
             // dependent graphics passes. Asynchronous shader translation skips a

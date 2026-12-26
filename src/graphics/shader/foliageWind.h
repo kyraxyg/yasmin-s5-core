@@ -100,6 +100,24 @@ static_assert(std::ranges::is_sorted(Rows, {}, &Row::hash));
 	return text != nullptr && text[0] >= '0' && text[0] <= '2' && text[1] == '\0' ? text[0] - '0' : 0;
 }
 
+// Programs of a game file without that marker, where no row above can match. They are named by the
+// emulator's own hash of code and literals (XXH3, ShaderMapUserData). Each ends in one
+// buffer_atomic_umax without glc, and the program reads no result of it: level 1 leaves it out.
+// Their wind inputs are not mapped, so level 2 does the same as level 1.
+inline constexpr std::array<uint64_t, 6> NoStorePrograms {{
+    0x663ef8a1a281b3fcull,
+    0x6a73dda331f01e70ull,
+    0x6ebaccb3efcd0b96ull,
+    0xc18db2d7bbaea234ull,
+    0xe0f545de2e6bc1e9ull,
+    0xecce0483f6d15742ull,
+}};
+static_assert(std::ranges::is_sorted(NoStorePrograms));
+
+[[nodiscard]] constexpr ShaderWindVariant FindProgram(uint64_t program_hash, uint32_t level) {
+	return {.no_store = level != 0 && std::ranges::binary_search(NoStorePrograms, program_hash)};
+}
+
 // The hash the game's shader compiler left in the program, 0 without one: s_mov_b32 vcc_hi,
 // <offset> as the first instruction points at a block that starts with "OrbShdr".
 [[nodiscard]] inline uint64_t DeclaredHash(const uint32_t* code, uint32_t size_bytes) {

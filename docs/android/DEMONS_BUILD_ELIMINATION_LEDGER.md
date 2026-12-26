@@ -1468,3 +1468,19 @@ claude/astro-perf of this repository (34bae7e), written by the same session.
 Delivery: versionCode 119, run 51981043172, revision 1c2cac7c61ff8f06dc3b615ef5e6d32bdfb06dfd, artifact 17925283435,
 APK SHA-256 1082414153a12e15e09cff33f10ab8a33e5d6552f974e84c039e0fa138124564, signer SHA-256 190327749d51...bb.
 Audit passed; the revision, KYTY_ASTRO_FOLIAGE and prepare-shaders were found in libmain.so. Not run on the device yet.
+
+## YasminS5: Astro Bot measured with versionCode 119, plant programs and gyro (2026-12-26)
+
+No Demon's Souls branch was cut: no Demon's Souls capture was examined, its V4 contract and its launch settings are unchanged.
+Device: AYN Odin 3, Astro Bot (PPSA21567), first level, GPU probe 4.55 ms (full clock) in every compared phase.
+- versionCode 119 against 115, one run each, level flight: 334 to 230 ms per frame, 1162 to 308 passes. Hub: no gain shown.
+- Cause, closed: KYTY_ASTRO_FOLIAGE never applied. None of the 54 listed hashes occurs in this eboot.bin and its programs
+  do not start with the marker that DeclaredHash reads. Correction: six programs of the level, each ending in one
+  buffer_atomic_umax without glc, are now named by the hash of their code (FoliageWind::NoStorePrograms).
+  Skipping four of them took about 76 ms of GPU time off a frame; that is an upper limit, not the gain of this change.
+- Live A/B, order ABBA, three runs: gpu_fan=1 gave 4.30 to 4.73, 4.80 to 4.98 and 4.67 to 5.05 fps, at about 390 instead of
+  270 % CPU. It is now on for PPSA21567 only, with KYTY_PIPE_BATCH=1 as in the measurement. Heat was not measured.
+- The HLE ring took 13 % of the process CPU in a profile; it is now off for PPSA21567. Effect on the frame rate not measured.
+- Mesh merge never merged a dispatch in any session. Cause not proven, nothing changed.
+- Handheld gyro: SDL now gives the device sensors to pads without their own. Axes checked on the host only.
+- Unconfirmed until a device run: every effect of this build.

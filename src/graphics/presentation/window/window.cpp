@@ -826,6 +826,13 @@ static void WindowCreate(WindowContext& context) {
 	// and the event thread spins a whole core. Kyty only waits for events and never needs the
 	// sentinel's end-of-poll marker.
 	SDL_SetHint(SDL_HINT_POLL_SENTINEL, "0");
+	// Handhelds expose their gyroscope and accelerometer as device sensors, not through the pad.
+	// SDL then opens them for pads without sensors, turns the axes from the display's natural
+	// orientation to a pad held in landscape, and sends them as gamepad sensor events. Must precede
+	// the first SDL_OpenGamepad; SDL_GAMECONTROLLER_SENSOR_FUSION=0 in the environment turns it off.
+	SDL_SetHint(SDL_HINT_GAMECONTROLLER_SENSOR_FUSION, "1");
+	// Only the gamepad events are used; the raw copies would wake the event loop for nothing.
+	SDL_SetEventEnabled(SDL_EVENT_SENSOR_UPDATE, false);
 #endif
 #if defined(KYTY_BACHATA)
 	// The app owns the physical controllers and sends their state as gamepad events.

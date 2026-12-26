@@ -625,7 +625,8 @@ float Length(const Vec3& v) {
 
 void GameController::Motion(int id, Sensor sensor, const float* data, uint64_t time_us) {
 	Common::LockGuard lock(m_mutex);
-	if (id != m_active_id || !m_motion_enabled) {
+	// Emulated tilt replaces the sensors while it is on (Android: handheld sensors, see below).
+	if (id != m_active_id || !m_motion_enabled || m_gyro_emulation) {
 		return;
 	}
 
@@ -749,13 +750,16 @@ void GameController::ToggleGyroEmulation(int id) {
 	if (id != HOST_INPUT_CONTROLLER_ID && id != m_active_id) {
 		return;
 	}
-	// Pads with a real gyroscope report it directly.
+#if !defined(__ANDROID__)
+	// Pads with a real gyroscope report it directly. On Android the sensors can be the handheld's own
+	// (window.cpp, SENSOR_FUSION), which do not follow an external pad, so the toggle stays available.
 	if (m_active_id != HOST_INPUT_CONTROLLER_ID) {
 		auto* pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(m_active_id));
 		if (pad != nullptr && SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO)) {
 			return;
 		}
 	}
+#endif
 
 	m_gyro_emulation = !m_gyro_emulation;
 	m_emulated_time  = 0;
@@ -770,6 +774,8 @@ void GameController::ToggleGyroEmulation(int id) {
 		m_state.orientation = {0.0f, 0.0f, 0.0f, 1.0f};
 		m_state.accel       = {0.0f, 1.0f, 0.0f};
 		m_state.gyro        = {};
+		m_gyro_time          = 0;
+		m_up_reference_valid = false;
 		m_state.axes[static_cast<int>(Axis::RightX)] = m_emulated_stick[0];
 		m_state.axes[static_cast<int>(Axis::RightY)] = m_emulated_stick[1];
 		AddState();

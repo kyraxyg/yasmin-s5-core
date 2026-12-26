@@ -417,6 +417,22 @@ class LaunchArgsTest {
     }
 
     @Test
+    fun astroBotWalksShaderInputsOnWorkersWithoutTheHleRing() {
+        fun env(title: String): List<String> {
+            val args = LaunchArgs.forGame("/games/g", Resolution.HD_720, titleId = title)
+            return args.indices.filter { args[it] == "--env" }.map { args[it + 1] }
+        }
+        val keys = listOf("KYTY_GPU_FAN=", "KYTY_PIPE_BATCH=", "KYTY_RECENT_HLE_RING=")
+        for (title in listOf("PPSA21567", "ppsa21567")) {
+            assertEquals(listOf("KYTY_GPU_FAN=1", "KYTY_PIPE_BATCH=1", "KYTY_RECENT_HLE_RING=0"),
+                env(title).filter { e -> keys.any { e.startsWith(it) } })
+        }
+        assertEquals(0, env("PPSA21564").count { e -> keys.any { e.startsWith(it) } })
+        assertEquals(1, env("PPSA01341").count { it == "KYTY_GPU_FAN=0" })
+        assertEquals(0, env("PPSA01341").count { it == "KYTY_GPU_FAN=1" })
+    }
+
+    @Test
     fun demonsSoulsKeepsActualGuestColorTargetsAndShaderWriteGuards() {
         for (title in listOf("PPSA01341", "ppsa01341")) {
             val args = LaunchArgs.forGame("/games/demons", Resolution.HD_720, titleId = title)

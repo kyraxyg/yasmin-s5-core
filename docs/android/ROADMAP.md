@@ -34,6 +34,16 @@ saying which so work isn't duplicated.
 
 - Astro Bot: blocky edges in Performance mode (half-rate RT edges); a sky stripe with the `kyty-a830 v4` driver
   (use mainline v32).
+- **Handheld gyro: code written, not tested on a device** (seen missing on versionCode 119, AYN Odin 3, 2026-12-26).
+  Astro Bot steers the ship by tilting the pad, and that did nothing: the Odin 3 has its gyroscope and accelerometer
+  (qmi8658) as Android device sensors, not on the pad. `WindowCreate` now sets `SDL_HINT_GAMECONTROLLER_SENSOR_FUSION`,
+  so SDL gives the device sensors, turned for the landscape screen, to pads that have none
+  (`src/graphics/presentation/window/window.cpp`, `src/libs/controller.cpp`). To check on the device: tilt directions,
+  the emulated tilt still working, and a pad with its own gyroscope. `SDL_GAMECONTROLLER_SENSOR_FUSION=0` turns it off.
+- **The Odin 3's burn-in protection covers the game** (same run). `com.odin.settings` draws "Anti-image-retention pixel
+  refresh" over the game about every 25 s for up to 10 s. `GameActivity` already sets `FLAG_KEEP_SCREEN_ON`, and it
+  also came up while the scene moved and injected pad buttons were pressed; a tap closes it. The trigger is not known
+  yet. To do: find out what the service watches (touch only, or the low frame rate) and whether an app can opt out.
 - Delivery Service: shadows look like simple blobs. That seems to be the game's own low-spec choice; an HLE trace
   showed no under-reporting.
 - The tablet throttles after a few minutes of heavy load. Any A/B must compare runs at the same GPU clock step
