@@ -1392,3 +1392,8 @@ Input: two sessions of versionCode 111 (hub, level entry; hub only). Both ended 
   never recorded: the recording was opt-in and counted flips. It is now part of the performance level and runs by time.
 - New option `astrolight`: the lighting, resolution-lock and guard patches of `astrohybrid` without its output sizes, so that
   GSR 2 keeps an output larger than the scene. Its effect on this game version is unmeasured.
+
+Delivery: Actions run 51938072026, revision fbb9624a69e1e51c9700fb29766dafac97793871, artifact 17908028730,
+versionCode 113, APK SHA-256 6c11c59873d6d9c880cbed026f0c6f16ff0492e72889531c2f6447596df36af6. Signature (same
+certificate as versionCode 111), package audit, the new option and the revision inside `libmain.so` verified.
+Awaiting a device run: load time, frame rate and picture are unconfirmed.
