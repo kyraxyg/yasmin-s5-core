@@ -253,6 +253,7 @@ private:
 	void MOV_B32(const Decoder::Instruction& inst, bool apply_float_modifiers);
 	void S_MOV_B64(const Decoder::Instruction& inst);
 	void S_WQM(const Decoder::Instruction& inst, bool wide);
+	[[nodiscard]] std::pair<uint32_t, uint32_t> RelativeVectorRange(uint32_t base) const;
 	void V_MOVRELS_B32(const Decoder::Instruction& inst);
 	void V_MOVRELD_B32(const Decoder::Instruction& inst);
 	void V_READFIRSTLANE_B32(const Decoder::Instruction& inst);

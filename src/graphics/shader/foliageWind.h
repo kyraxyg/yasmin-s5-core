@@ -146,6 +146,12 @@ static_assert(std::ranges::is_sorted(DepthPrograms));
 // KYTY_ASTRO_FOLIAGE_STEPS=<n> (live knob plant_steps) limits N; 0 leaves it to the material. All
 // programs get the same limit: depth and color passes must place a plant at the same spot.
 inline constexpr uint32_t MaxSteps = 64;
+// Every program above keeps the pivots of a plant's segments in VGPR arrays of four vec4 and reads
+// them with v_movrels: M0 is 4*i, 4*(i+1) or 4*n, where segment i < n and the programs themselves
+// tell only i = 0, 1 and 2 apart. The translator cannot see that bound and compares M0 with every
+// register after the array, about 30 selects per read, 33 to 69 reads per pass of the loops.
+// KYTY_ASTRO_FOLIAGE_ARRAYS=0 (live knob plant_arrays=0) goes back to that.
+inline constexpr uint8_t PivotElements = 4;
 [[nodiscard]] constexpr bool HasSteps(uint64_t program_hash) {
 	return std::ranges::binary_search(DepthPrograms, program_hash) ||
 	       std::ranges::binary_search(Programs, program_hash, {}, &Program::hash);

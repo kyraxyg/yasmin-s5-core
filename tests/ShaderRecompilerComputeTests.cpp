@@ -37,6 +37,7 @@
 #include "graphics/host_gpu/renderer/renderTarget.h"
 #include "graphics/host_gpu/renderer/sync.h"
 #include "graphics/host_gpu/vulkanCommon.h"
+#include <format>
 #include <vulkan/vulkan_format_traits.hpp>
 #include "graphics/presentation/window/windowInternal.h"
 #include "graphics/shader/recompiler/BufferFormat.h"
@@ -49437,10 +49438,15 @@ void CheckFoliageWindVariant() {
   code.push_back(EncodeVop1(0x05, 2, LiveValue)); // v_cvt_f32_i32
   code.push_back(EncodeMubuf0(0x32, 0, false, false)); // buffer_atomic_add, returns nothing
   code.push_back(EncodeMubuf1(5, FeedbackBuffer / 4, 0));
+  for (u32 element = 0; element < 6; element++) {
+    AppendVMovLiteral(&code, 12 + element * 4, 0x01010101u * (element + 1));
+  }
+  code.push_back(EncodeSMovB32(124, LiveValue)); // s_mov_b32 m0
+  code.push_back(0x7e6e870cu);                   // v_movrels_b32 v55, v12
   code.push_back(EncodeExp0(0x20, 0xf, false)); // param 0
   code.push_back(EncodeExp1(2, 1, 5, 5));
   code.push_back(EncodeExp0(0x21, 0xf, false)); // param 1
-  code.push_back(EncodeExp1(5, 5, 5, 5));
+  code.push_back(EncodeExp1(5, 5, 55, 5));
   code.push_back(EncodeExp0(0x0c, 0xf));
   code.push_back(EncodeExp1(5, 5, 5, 5));
   AppendEnd(&code);
@@ -49456,7 +49462,7 @@ void CheckFoliageWindVariant() {
         BufferFormat(Prospero::BufferFormat::k32Float) << 12u | DstSel(4, 5, 6, 7);
   }
   struct Outcome {
-    size_t atomics = 0, loads = 0, limits = 0, buffers = 0, written = 0;
+    size_t atomics = 0, loads = 0, limits = 0, selects = 0, buffers = 0, written = 0;
     bool aliased = false;
     std::vector<u32> key;
   };
@@ -49493,6 +49499,7 @@ void CheckFoliageWindVariant() {
       for (const auto &inst : *block) {
         using Op = ShaderRecompiler::IR::ValueOpcode;
         out.loads += inst.GetOpcode() == Op::ReadConstBuffer;
+        out.selects += inst.GetOpcode() == Op::SelectU32;
         out.limits += inst.GetOpcode() == Op::SMin32 && inst.Arg(1).Resolve() == ShaderRecompiler::IR::Value(3u);
         if (inst.GetOpcode() != Op::SetAttribute) continue;
         const auto &info = result.program.export_info.at(inst.Flags<ShaderRecompiler::IR::ExportFlags>().index);
@@ -49513,6 +49520,11 @@ void CheckFoliageWindVariant() {
   Require(name, "steps", coarse.limits == 1 && no_store.limits == 0 && stock.limits == 0 &&
               coarse.key != no_store.key && coarse.key.size() == no_store.key.size(),
           "only the step count gets a limit");
+  // v12, v16, v20 and v24 are the four vec4 of the array; v28 and v32 are past it.
+  const auto arrays = compile({.no_store = true, .elements = FoliageWind::PivotElements});
+  Require(name, "array elements", arrays.selects == 3 && stock.selects > 5 && no_store.selects == stock.selects &&
+              arrays.key != no_store.key && arrays.key != coarse.key && arrays.key.size() == no_store.key.size(),
+          std::format("{} selects with the array bound, {} without", arrays.selects, stock.selects));
   Require(name, "stock", stock.atomics == 1 && stock.loads == 2 && !stock.aliased,
           "the game's program changed");
   Require(name, "no_store", no_store.atomics == 0 && no_store.loads == 2 && !no_store.aliased,

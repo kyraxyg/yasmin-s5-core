@@ -585,6 +585,7 @@ void BuildStageStaticKey(const ShaderVertexInputInfo& info, std::vector<uint32_t
 	if (const auto& wind = info.wind; wind.Any()) {
 		key.push_back(0x3d000000u | static_cast<uint32_t>(wind.no_store) |
 		              (uint32_t {wind.steps} << 1u) | (uint32_t {wind.pin_count} << 8u) |
+		              (uint32_t {wind.elements} << 10u) |
 		              (uint32_t {wind.alias_count} << 16u));
 		key.push_back(wind.pins[0] | (uint32_t {wind.pins[1]} << 16u));
 		for (uint32_t i = 0; i < wind.alias_count; i++) {
@@ -698,6 +699,11 @@ ShaderParams PrepareProgram(const HW::VertexShaderInfo& regs, const HW::Context&
 				return text != nullptr ? std::strtoll(text, nullptr, 10) : 0;
 			}();
 			info.wind.steps = FoliageWind::ClampSteps(LiveKnobs::Int("plant_steps", steps));
+			static const int64_t arrays = [] {
+				const char* text = std::getenv("KYTY_ASTRO_FOLIAGE_ARRAYS");
+				return text != nullptr ? std::strtoll(text, nullptr, 10) : 1;
+			}();
+			info.wind.elements = LiveKnobs::Int("plant_arrays", arrays) != 0 ? FoliageWind::PivotElements : 0;
 		}
 		return params;
 	}

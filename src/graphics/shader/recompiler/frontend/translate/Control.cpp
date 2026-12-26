@@ -401,6 +401,14 @@ void Translator::S_WQM(const Decoder::Instruction& inst, bool wide) {
 	ir.SetScc(IR::U1(ir.Emit(IR::ValueOpcode::INotEqual64, {result, IR::Value(uint64_t {0})})));
 }
 
+// The registers a relative access from `base` can reach: every later VGPR, or one component of a
+// vec4 array where the program's arrays are known (ShaderWindVariant::elements).
+std::pair<uint32_t, uint32_t> Translator::RelativeVectorRange(uint32_t base) const {
+	const uint32_t limit = current_vector_limit;
+	if (wind.elements == 0) return {limit, 1u};
+	return {std::min(limit, base + uint32_t {wind.elements} * 4u), 4u};
+}
+
 void Translator::V_MOVRELS_B32(const Decoder::Instruction& inst) {
 	if (inst.dst.kind != Decoder::OperandKind::Vgpr ||
 	    inst.src0.kind != Decoder::OperandKind::Vgpr) {
@@ -415,7 +423,8 @@ void Translator::V_MOVRELS_B32(const Decoder::Instruction& inst) {
 	const auto m0       = ir.BitwiseAnd(ReadU32(ConditionOperand(Decoder::OperandKind::M0)),
 	                                    IR::U32(IR::Value(0xffu)));
 	auto       selected = ir.GetVectorReg(static_cast<IR::VectorReg>(base));
-	for (uint32_t index = base + 1u; index < current_vector_limit; index++) {
+	const auto [limit, stride] = RelativeVectorRange(base);
+	for (uint32_t index = base + stride; index < limit; index += stride) {
 		const auto match = ir.IEqual(m0, IR::U32(IR::Value(index - base)));
 		selected = ir.Select(match, ir.GetVectorReg(static_cast<IR::VectorReg>(index)), selected);
 	}
@@ -435,7 +444,8 @@ void Translator::V_MOVRELD_B32(const Decoder::Instruction& inst) {
 	const auto value = ReadU32(inst.src0);
 	const auto m0    = ir.BitwiseAnd(ReadU32(ConditionOperand(Decoder::OperandKind::M0)),
 	                                 IR::U32(IR::Value(0xffu)));
-	for (uint32_t index = base; index < current_vector_limit; index++) {
+	const auto [limit, stride] = RelativeVectorRange(base);
+	for (uint32_t index = base; index < limit; index += stride) {
 		const auto reg   = static_cast<IR::VectorReg>(index);
 		const auto match = ir.IEqual(m0, IR::U32(IR::Value(index - base)));
 		const auto write = ir.LogicalAnd(ir.GetExec(), match);
