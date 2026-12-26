@@ -1371,3 +1371,8 @@ Input: a 370 s session of versionCode 110 (space hub, then the entry of a jungle
   dropped as soon as a depth buffer of that size is drawn. `temporal_upscale_policy_test` covers the recorded pairs.
 - Not the regression: the hub ran at 8 to 9 FPS with the scene already at 640x360. Its largest costs were a 3840x2160
   compute pass (0xe507699f996f8f5f, 17 ms) and one draw pass (0xe74065073874d4ce, 18 ms). versionCode 108 has no hub capture.
+
+Delivery: Actions run 51934123849, revision 7ce6af77a4933218d4443a96df4e76ab22ffe94e, artifact 17906353538,
+versionCode 111, APK SHA-256 81e3d6140947353831c6a33b866116b8402b3370c29e65d48a0ac556eec0e2cb. Signature (same
+certificate as versionCode 110), package audit and the revision inside `libmain.so` verified. The same revision also
+built on `main` (run 51934709685). Awaiting a device run: frame rate, memory and picture are unconfirmed.
