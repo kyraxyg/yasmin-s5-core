@@ -85,6 +85,8 @@ struct MemoryInfo {
 	bool                    coherent                                              = false;
 	bool                    planning_only                                         = false;
 	bool                    scalar_glc                                            = false;
+	// ShaderWindVariant::no_store: the resource stays bound and marked written, nothing is emitted.
+	bool                    elided                                                = false;
 
 	[[nodiscard]] bool IsCoherentBufferPairLoad(ValueOpcode opcode) const {
 		return kind == ResourceKind::Buffer && opcode == ValueOpcode::LoadBufferU32x2 && coherent &&
@@ -966,6 +968,8 @@ struct ResourcePlan {
 	std::vector<std::pair<uint64_t, uint64_t>> source_reads;
 	bool                                capture_specialization_reads = false;
 	bool                                bindless_images             = false;
+	// The translated program wrote through raw addresses (Program::has_address_writes).
+	bool                                source_address_writes      = false;
 	bool                                srt_plan_complete          = false;
 	bool                                resource_tracking_complete = false;
 	// ShaderDeviceFeatures::uniform_constant_buffer_bytes: read-only scalar buffers up to this

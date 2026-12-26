@@ -14,6 +14,8 @@ struct RunOptions {
 	std::filesystem::path elf;
 	std::filesystem::path game_patch;
 	std::filesystem::path addcont_dir;
+	// --prepare-shaders: only prepare the title's shaders; the progress goes to this file.
+	std::filesystem::path prepare_progress;
 };
 
 void Run(const RunOptions& options);

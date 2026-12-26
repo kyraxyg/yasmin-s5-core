@@ -26,6 +26,7 @@ public:
 	                        IR::Block& info);
 	// Half-rate tile patch (HalfRateTiles.h): the hooks run before and after each instruction.
 	void SetHalfRatePlan(const HalfRatePlan* plan) { half_rate = plan; }
+	void SetWindVariant(const ShaderWindVariant& variant) { wind = variant; }
 	void HalfRateBefore(const Decoder::Instruction& inst);
 	void HalfRateAfter(const Decoder::Instruction& inst);
     void V4LightTrace(const Decoder::Instruction& inst,bool before);
@@ -318,6 +319,9 @@ private:
 	// Pixel-stage metadata for I/J pair identification; null outside pixel shaders.
 	const ShaderPixelInputInfo* pixel_input;
 	const HalfRatePlan*         half_rate = nullptr;
+	ShaderWindVariant           wind;
+	std::array<IR::Value, 32>   exported_words {}; // parameters 0..7, in this block
+	uint32_t                    exported_mask = 0;
 	IR::U1                      m_ds_saved_exec {};
 
 };

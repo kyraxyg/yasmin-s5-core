@@ -270,6 +270,11 @@ static void PrintUsage() {
 	         "                                       them in the background from the next boot on\n"
 	         "                                       (_ShaderCache/<title>.bin). Default: 0 (not yet\n"
 	         "                                       measured on device).\n");
+	::printf("  --prepared-shaders <0|1>             Keep translated shaders between runs\n"
+	         "                                       (_ShaderCache/<title>*). Default: 0.\n");
+	::printf("  --prepare-shaders <file>             Do not start the game: translate everything earlier\n"
+	         "                                       runs recorded, create its pipelines and exit. The\n"
+	         "                                       progress goes to <file>.\n");
 	::printf("  --render-scale <0.25-2.0>            Internal resolution of frame-sized render\n"
 	         "                                       targets (0.5 = quarter the pixels). Default: 1.0.\n");
 	::printf("  --env <NAME=VALUE>                   Set an environment variable (e.g. FEX_* options).\n");
@@ -720,6 +725,16 @@ static bool ParseArgs(int argc, char* argv[], RunOptions& options, bool& show_he
 				return false;
 			}
 			options.config.shader_disk_cache = mode != 0;
+		} else if (arg == "--prepared-shaders") {
+			uint32_t mode = 0;
+			if (!ParseUint32(value, mode) || mode > 1) {
+				::printf("invalid prepared shaders mode (0 or 1): %s\n", value.c_str());
+				return false;
+			}
+			options.config.prepared_shaders = mode != 0;
+		} else if (arg == "--prepare-shaders") {
+			options.config.prepared_shaders = true;
+			options.prepare_progress        = Common::PathFromUtf8(Common::FixFilenameSlash(value));
 		} else if (arg == "--idle-submit") {
 			uint32_t mode = 0;
 			if (!ParseUint32(value, mode) || mode > 1) {

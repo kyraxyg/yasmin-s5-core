@@ -1465,6 +1465,159 @@ bool BufferSpecializedAsUniform(const ResourcePlan& program, uint32_t buffer, co
 	       descriptor.Type() == 0 && UniformConstantBuffer(program, program.info.buffers[buffer], descriptor);
 }
 
+// The last part of a plan: facts that follow from the plan's own values. It is also the last step
+// after a plan was read back from disk (RestoreResourcePlan), so both kinds are the same.
+static void FinishResourcePlan(ResourcePlan& plan) {
+	// Keep host descriptor and control consumers on the scalar path. A
+	// direct dword root has no SSA user, so check those roots explicitly too.
+	if ((plan.stage == ShaderType::Vertex || plan.stage == ShaderType::Pixel) &&
+	    !plan.bindless_images && !plan.capture_specialization_reads && plan.control_flow.empty() &&
+	    plan.uniform_fill.fill.kind == UniformFillKind::None && !plan.srt_reads.empty() &&
+	    plan.srt_direct_reads.size() == plan.srt_reads.size()) {
+		const auto& first = plan.srt_direct_reads.front();
+		plan.srt_native_snapshot = first.inst && first.user_pair != UINT32_MAX &&
+		    first.run_length == plan.srt_reads.size();
+		for (size_t slot = 0; plan.srt_native_snapshot && slot < plan.srt_reads.size(); ++slot) {
+			const auto* inst = plan.srt_direct_reads[slot].inst;
+			plan.srt_native_snapshot = inst && !inst->HasUses() && plan.srt_reads[slot].flat_offset == slot &&
+			    std::ranges::none_of(plan.descriptor_sources, [&](const DescriptorSource& source) {
+				    return std::ranges::any_of(source.dwords, [&](Value word) {
+					    return word.Resolve().TryInstruction() == inst;
+				    });
+			    });
+		}
+	}
+	// A mixed snapshot may leave only GPU-consumed leaves unresolved. No
+	// retained CPU operand, address, predicate, descriptor or indirect mapping
+	// can observe a staging placeholder.
+	if (DemonsSrtHot::Enabled() &&
+	    (plan.stage == ShaderType::Vertex || plan.stage == ShaderType::Pixel || plan.stage == ShaderType::Compute) &&
+	    plan.resource_tracking_complete && plan.srt_plan_complete && !plan.bindless_images &&
+	    !plan.source_address_writes && !plan.info.bda_writes && plan.source_reads.empty() &&
+	    plan.control_phi_predecessors.empty() && plan.uniform_fill.fill.kind == UniformFillKind::None &&
+	    plan.uniform_fill.pattern_size.IsEmpty() && plan.uniform_fill.element_count.IsEmpty() &&
+	    std::ranges::all_of(plan.uniform_fill.values, [](Value v){return v.IsEmpty();}) &&
+	    !plan.srt_reads.empty() && plan.srt_reads.size() <= 256 &&
+	    plan.srt_direct_reads.size() == plan.srt_reads.size() &&
+	    std::ranges::none_of(plan.descriptor_sources, [](const auto& s){return s.indirect_descriptor.has_value();}) &&
+	    std::ranges::none_of(plan.value_storage, [](const auto& i){return i.GetOpcode()==ValueOpcode::ReadConst;}) &&
+	    std::ranges::none_of(plan.info.buffers, [](const auto& b){return b.indirect_root!=BufferResource::NoIndirectBuffer || !b.indirect_resources.empty();}) &&
+	    std::ranges::none_of(plan.info.images, [](const auto& b){return b.bindless || b.indirect_root!=ImageResource::NoIndirectImage || !b.indirect_resources.empty();}) &&
+	    std::ranges::none_of(plan.info.samplers, [](const auto& b){return b.indirect_root!=SamplerResource::NoIndirectSampler || !b.indirect_resources.empty();})) {
+		plan.srt_native_leaf_slots.resize(plan.srt_reads.size());
+		for(size_t slot=0;slot<plan.srt_reads.size();++slot) {
+			const auto* inst=plan.srt_direct_reads[slot].inst;
+			if(!inst || inst->HasUses() || plan.srt_reads[slot].flat_offset!=slot ||
+			   std::ranges::count_if(plan.srt_reads,[&](const auto& r){return r.value.Resolve().TryInstruction()==inst;})!=1 ||
+			   std::ranges::any_of(plan.descriptor_sources,[&](const auto& s){
+			       return std::ranges::any_of(s.dwords,[&](Value v){return v.Resolve().TryInstruction()==inst;});}) ||
+			   std::ranges::any_of(plan.control_flow,[&](const auto& b){return b.condition.Resolve().TryInstruction()==inst;})) continue;
+			plan.srt_native_leaf_slots[slot]=1;
+		}
+		for(size_t slot=0;slot<plan.srt_reads.size();++slot)
+			if(plan.srt_reads[slot].flat_offset!=slot) {plan.srt_native_leaf_slots.clear();break;}
+		if(std::ranges::none_of(plan.srt_native_leaf_slots,[](uint8_t v){return v!=0;}))
+			plan.srt_native_leaf_slots.clear();
+	}
+	// Deferred Front->Back native GPU SRT leaf proof: unlike srt_native_leaf_slots, a slot here
+	// MAY appear in control_flow branch conditions (and plans may have control phis), because the
+	// branch walker runs first with read_branch_memory (never seeing any staging placeholder), and
+	// we statically prove that NO descriptor_source, uniform_fill, sole_write_descriptor, or other
+	// srt_read transitively depends on the slot's load instruction.
+	if ((plan.stage == ShaderType::Vertex || plan.stage == ShaderType::Pixel || plan.stage == ShaderType::Compute) &&
+	    plan.resource_tracking_complete && plan.srt_plan_complete && !plan.bindless_images &&
+	    !plan.source_address_writes && !plan.info.bda_writes && plan.source_reads.empty() &&
+	    plan.uniform_fill.fill.kind == UniformFillKind::None &&
+	    plan.uniform_fill.pattern_size.IsEmpty() && plan.uniform_fill.element_count.IsEmpty() &&
+	    std::ranges::all_of(plan.uniform_fill.values, [](Value v){return v.IsEmpty();}) &&
+	    !plan.srt_reads.empty() && plan.srt_reads.size() <= DemonsMixedSrt::MaxFlatWords &&
+	    plan.srt_direct_reads.size() == plan.srt_reads.size() &&
+	    std::ranges::none_of(plan.descriptor_sources, [](const auto& s){return s.indirect_descriptor.has_value();}) &&
+	    std::ranges::none_of(plan.value_storage, [](const auto& i){return i.GetOpcode()==ValueOpcode::ReadConst;}) &&
+	    std::ranges::none_of(plan.info.buffers, [](const auto& b){return b.indirect_root!=BufferResource::NoIndirectBuffer || !b.indirect_resources.empty();}) &&
+	    std::ranges::none_of(plan.info.images, [](const auto& b){return b.bindless || b.indirect_root!=ImageResource::NoIndirectImage || !b.indirect_resources.empty();}) &&
+	    std::ranges::none_of(plan.info.samplers, [](const auto& b){return b.indirect_root!=SamplerResource::NoIndirectSampler || !b.indirect_resources.empty();})) {
+		bool flat_identity = true;
+		for (size_t slot = 0; slot < plan.srt_reads.size(); ++slot) {
+			if (plan.srt_reads[slot].flat_offset != slot) { flat_identity = false; break; }
+		}
+		if (flat_identity) {
+			std::unordered_set<const Inst*> cpu_observed;
+			std::vector<const Inst*> worklist;
+			const auto mark = [&](Value v) {
+				v = v.Resolve();
+				if (const auto* inst = v.TryInstruction()) {
+					if (cpu_observed.insert(inst).second) worklist.push_back(inst);
+				}
+			};
+			for (const auto& ds: plan.descriptor_sources) {
+				for (Value w: ds.dwords) mark(w);
+			}
+			mark(plan.sole_write_descriptor.low);
+			mark(plan.sole_write_descriptor.high);
+			// Mark all strict ancestors of every srt_read (so an address/index input to another
+			// srt_read is marked cpu_observed, while a direct srt_read leaf itself is not).
+			for (const auto& r: plan.srt_reads) {
+				if (const auto* inst = r.value.Resolve().TryInstruction()) {
+					for (size_t a = 0; a < inst->NumArgs(); ++a) mark(inst->Arg(a));
+				}
+			}
+			while (!worklist.empty()) {
+				const auto* cur = worklist.back();
+				worklist.pop_back();
+				for (size_t a = 0; a < cur->NumArgs(); ++a) mark(cur->Arg(a));
+			}
+			plan.srt_deferred_leaf_slots.assign(plan.srt_reads.size(), 0u);
+			bool any_deferred = false;
+			for (size_t slot = 0; slot < plan.srt_reads.size(); ++slot) {
+				const auto* inst = plan.srt_direct_reads[slot].inst;
+				if (!inst || plan.srt_reads[slot].value.Resolve().TryInstruction() != inst) continue;
+				if (cpu_observed.contains(inst)) continue;
+				if (std::ranges::count_if(plan.srt_reads, [&](const auto& r) {
+				        return r.value.Resolve().TryInstruction() == inst;
+				    }) != 1) continue;
+				plan.srt_deferred_leaf_slots[slot] = 1u;
+				any_deferred = true;
+			}
+			if (!any_deferred) plan.srt_deferred_leaf_slots.clear();
+		}
+	}
+	// Every memo slot now, so walks only read the indices (they may run concurrently).
+	plan.resource_user_data_mask = 0;
+	for (const auto& inst: plan.value_storage) {
+		(void)inst.EvaluationIndex(plan.evaluation_value_count);
+		if (inst.GetOpcode() != ValueOpcode::GetUserData) continue;
+		if (inst.NumArgs() != 1 || inst.Arg(0).GetType() != Type::ScalarReg) {
+			plan.resource_user_data_mask = UINT64_MAX;
+			continue;
+		}
+		const auto reg = RegIndex(inst.Arg(0).ScalarRegister());
+		const auto index = reg - plan.user_data_base;
+		if (reg >= plan.user_data_base && index < 64u)
+			plan.resource_user_data_mask |= uint64_t{1} << index;
+	}
+	// Match both renderer exact-SRT policies at preparation time. The
+	// runtime walker still requires its clean-reader callback before replay.
+	static const bool exact_srt = ::Common::SrtArithmeticPolicy::ShouldPrepare(
+	    std::getenv("KYTY_DS_SRT_EXACT"), std::getenv("KYTY_UFC6_PERF"),
+	    std::getenv("KYTY_UFC6_EXACT_SRT"), std::getenv("KYTY_ASTRO_PERF"),
+	    std::getenv("KYTY_ASTRO_SRT_ARITHMETIC"));
+	if (exact_srt && DemonsCausalMatrix::Mode() == DemonsCausalMatrix::Control)
+		CompileSrtArithmeticProgram(plan);
+}
+
+void RestoreResourcePlan(ResourcePlan& plan) {
+	CompileSrtWalker(plan);
+	if (plan.sole_write_buffer < plan.info.buffers.size()) {
+		const auto source = plan.info.buffers[plan.sole_write_buffer].source;
+		if (source < plan.descriptor_sources.size()) {
+			plan.sole_write_descriptor = DecodeDirectSrtRead(
+			    plan, plan.descriptor_sources[source].dwords[0].Resolve().TryInstruction());
+		}
+	}
+	FinishResourcePlan(plan);
+}
+
 ResourcePlan ExtractResourcePlan(const Program& program) {
 	ScopedOperandContext operand_context(program.shader_hash,"extract_resource_plan");
 	ResourcePlan plan;
@@ -1478,6 +1631,7 @@ ResourcePlan ExtractResourcePlan(const Program& program) {
 	plan.srt_plan_complete          = program.srt_plan_complete;
 	plan.resource_tracking_complete = program.resource_tracking_complete;
 	plan.bindless_images           = program.bindless_images;
+	plan.source_address_writes     = program.has_address_writes;
 	plan.uniform_buffer_limit       = program.uniform_buffer_limit;
 	plan.storage_buffer_chunk_bytes = program.storage_buffer_chunk_bytes;
 
@@ -1875,142 +2029,7 @@ ResourcePlan ExtractResourcePlan(const Program& program) {
             plan.producer_sampler_slots.clear();plan.producer_sampler_slot_owner.clear();
         }
     }
-	// Keep host descriptor and control consumers on the scalar path. A
-	// direct dword root has no SSA user, so check those roots explicitly too.
-	if ((plan.stage == ShaderType::Vertex || plan.stage == ShaderType::Pixel) &&
-	    !plan.bindless_images && !plan.capture_specialization_reads && plan.control_flow.empty() &&
-	    plan.uniform_fill.fill.kind == UniformFillKind::None && !plan.srt_reads.empty() &&
-	    plan.srt_direct_reads.size() == plan.srt_reads.size()) {
-		const auto& first = plan.srt_direct_reads.front();
-		plan.srt_native_snapshot = first.inst && first.user_pair != UINT32_MAX &&
-		    first.run_length == plan.srt_reads.size();
-		for (size_t slot = 0; plan.srt_native_snapshot && slot < plan.srt_reads.size(); ++slot) {
-			const auto* inst = plan.srt_direct_reads[slot].inst;
-			plan.srt_native_snapshot = inst && !inst->HasUses() && plan.srt_reads[slot].flat_offset == slot &&
-			    std::ranges::none_of(plan.descriptor_sources, [&](const DescriptorSource& source) {
-				    return std::ranges::any_of(source.dwords, [&](Value word) {
-					    return word.Resolve().TryInstruction() == inst;
-				    });
-			    });
-		}
-	}
-	// A mixed snapshot may leave only GPU-consumed leaves unresolved. No
-	// retained CPU operand, address, predicate, descriptor or indirect mapping
-	// can observe a staging placeholder.
-	if (DemonsSrtHot::Enabled() &&
-	    (plan.stage == ShaderType::Vertex || plan.stage == ShaderType::Pixel || plan.stage == ShaderType::Compute) &&
-	    plan.resource_tracking_complete && plan.srt_plan_complete && !plan.bindless_images &&
-	    !program.has_address_writes && !plan.info.bda_writes && plan.source_reads.empty() &&
-	    plan.control_phi_predecessors.empty() && plan.uniform_fill.fill.kind == UniformFillKind::None &&
-	    plan.uniform_fill.pattern_size.IsEmpty() && plan.uniform_fill.element_count.IsEmpty() &&
-	    std::ranges::all_of(plan.uniform_fill.values, [](Value v){return v.IsEmpty();}) &&
-	    !plan.srt_reads.empty() && plan.srt_reads.size() <= 256 &&
-	    plan.srt_direct_reads.size() == plan.srt_reads.size() &&
-	    std::ranges::none_of(plan.descriptor_sources, [](const auto& s){return s.indirect_descriptor.has_value();}) &&
-	    std::ranges::none_of(plan.value_storage, [](const auto& i){return i.GetOpcode()==ValueOpcode::ReadConst;}) &&
-	    std::ranges::none_of(plan.info.buffers, [](const auto& b){return b.indirect_root!=BufferResource::NoIndirectBuffer || !b.indirect_resources.empty();}) &&
-	    std::ranges::none_of(plan.info.images, [](const auto& b){return b.bindless || b.indirect_root!=ImageResource::NoIndirectImage || !b.indirect_resources.empty();}) &&
-	    std::ranges::none_of(plan.info.samplers, [](const auto& b){return b.indirect_root!=SamplerResource::NoIndirectSampler || !b.indirect_resources.empty();})) {
-		plan.srt_native_leaf_slots.resize(plan.srt_reads.size());
-		for(size_t slot=0;slot<plan.srt_reads.size();++slot) {
-			const auto* inst=plan.srt_direct_reads[slot].inst;
-			if(!inst || inst->HasUses() || plan.srt_reads[slot].flat_offset!=slot ||
-			   std::ranges::count_if(plan.srt_reads,[&](const auto& r){return r.value.Resolve().TryInstruction()==inst;})!=1 ||
-			   std::ranges::any_of(plan.descriptor_sources,[&](const auto& s){
-			       return std::ranges::any_of(s.dwords,[&](Value v){return v.Resolve().TryInstruction()==inst;});}) ||
-			   std::ranges::any_of(plan.control_flow,[&](const auto& b){return b.condition.Resolve().TryInstruction()==inst;})) continue;
-			plan.srt_native_leaf_slots[slot]=1;
-		}
-		for(size_t slot=0;slot<plan.srt_reads.size();++slot)
-			if(plan.srt_reads[slot].flat_offset!=slot) {plan.srt_native_leaf_slots.clear();break;}
-		if(std::ranges::none_of(plan.srt_native_leaf_slots,[](uint8_t v){return v!=0;}))
-			plan.srt_native_leaf_slots.clear();
-	}
-	// Deferred Front->Back native GPU SRT leaf proof: unlike srt_native_leaf_slots, a slot here
-	// MAY appear in control_flow branch conditions (and plans may have control phis), because the
-	// branch walker runs first with read_branch_memory (never seeing any staging placeholder), and
-	// we statically prove that NO descriptor_source, uniform_fill, sole_write_descriptor, or other
-	// srt_read transitively depends on the slot's load instruction.
-	if ((plan.stage == ShaderType::Vertex || plan.stage == ShaderType::Pixel || plan.stage == ShaderType::Compute) &&
-	    plan.resource_tracking_complete && plan.srt_plan_complete && !plan.bindless_images &&
-	    !program.has_address_writes && !plan.info.bda_writes && plan.source_reads.empty() &&
-	    plan.uniform_fill.fill.kind == UniformFillKind::None &&
-	    plan.uniform_fill.pattern_size.IsEmpty() && plan.uniform_fill.element_count.IsEmpty() &&
-	    std::ranges::all_of(plan.uniform_fill.values, [](Value v){return v.IsEmpty();}) &&
-	    !plan.srt_reads.empty() && plan.srt_reads.size() <= DemonsMixedSrt::MaxFlatWords &&
-	    plan.srt_direct_reads.size() == plan.srt_reads.size() &&
-	    std::ranges::none_of(plan.descriptor_sources, [](const auto& s){return s.indirect_descriptor.has_value();}) &&
-	    std::ranges::none_of(plan.value_storage, [](const auto& i){return i.GetOpcode()==ValueOpcode::ReadConst;}) &&
-	    std::ranges::none_of(plan.info.buffers, [](const auto& b){return b.indirect_root!=BufferResource::NoIndirectBuffer || !b.indirect_resources.empty();}) &&
-	    std::ranges::none_of(plan.info.images, [](const auto& b){return b.bindless || b.indirect_root!=ImageResource::NoIndirectImage || !b.indirect_resources.empty();}) &&
-	    std::ranges::none_of(plan.info.samplers, [](const auto& b){return b.indirect_root!=SamplerResource::NoIndirectSampler || !b.indirect_resources.empty();})) {
-		bool flat_identity = true;
-		for (size_t slot = 0; slot < plan.srt_reads.size(); ++slot) {
-			if (plan.srt_reads[slot].flat_offset != slot) { flat_identity = false; break; }
-		}
-		if (flat_identity) {
-			std::unordered_set<const Inst*> cpu_observed;
-			std::vector<const Inst*> worklist;
-			const auto mark = [&](Value v) {
-				v = v.Resolve();
-				if (const auto* inst = v.TryInstruction()) {
-					if (cpu_observed.insert(inst).second) worklist.push_back(inst);
-				}
-			};
-			for (const auto& ds: plan.descriptor_sources) {
-				for (Value w: ds.dwords) mark(w);
-			}
-			mark(plan.sole_write_descriptor.low);
-			mark(plan.sole_write_descriptor.high);
-			// Mark all strict ancestors of every srt_read (so an address/index input to another
-			// srt_read is marked cpu_observed, while a direct srt_read leaf itself is not).
-			for (const auto& r: plan.srt_reads) {
-				if (const auto* inst = r.value.Resolve().TryInstruction()) {
-					for (size_t a = 0; a < inst->NumArgs(); ++a) mark(inst->Arg(a));
-				}
-			}
-			while (!worklist.empty()) {
-				const auto* cur = worklist.back();
-				worklist.pop_back();
-				for (size_t a = 0; a < cur->NumArgs(); ++a) mark(cur->Arg(a));
-			}
-			plan.srt_deferred_leaf_slots.assign(plan.srt_reads.size(), 0u);
-			bool any_deferred = false;
-			for (size_t slot = 0; slot < plan.srt_reads.size(); ++slot) {
-				const auto* inst = plan.srt_direct_reads[slot].inst;
-				if (!inst || plan.srt_reads[slot].value.Resolve().TryInstruction() != inst) continue;
-				if (cpu_observed.contains(inst)) continue;
-				if (std::ranges::count_if(plan.srt_reads, [&](const auto& r) {
-				        return r.value.Resolve().TryInstruction() == inst;
-				    }) != 1) continue;
-				plan.srt_deferred_leaf_slots[slot] = 1u;
-				any_deferred = true;
-			}
-			if (!any_deferred) plan.srt_deferred_leaf_slots.clear();
-		}
-	}
-	// Every memo slot now, so walks only read the indices (they may run concurrently).
-	plan.resource_user_data_mask = 0;
-	for (const auto& inst: plan.value_storage) {
-		(void)inst.EvaluationIndex(plan.evaluation_value_count);
-		if (inst.GetOpcode() != ValueOpcode::GetUserData) continue;
-		if (inst.NumArgs() != 1 || inst.Arg(0).GetType() != Type::ScalarReg) {
-			plan.resource_user_data_mask = UINT64_MAX;
-			continue;
-		}
-		const auto reg = RegIndex(inst.Arg(0).ScalarRegister());
-		const auto index = reg - plan.user_data_base;
-		if (reg >= plan.user_data_base && index < 64u)
-			plan.resource_user_data_mask |= uint64_t{1} << index;
-	}
-	// Match both renderer exact-SRT policies at preparation time. The
-	// runtime walker still requires its clean-reader callback before replay.
-	static const bool exact_srt = ::Common::SrtArithmeticPolicy::ShouldPrepare(
-	    std::getenv("KYTY_DS_SRT_EXACT"), std::getenv("KYTY_UFC6_PERF"),
-	    std::getenv("KYTY_UFC6_EXACT_SRT"), std::getenv("KYTY_ASTRO_PERF"),
-	    std::getenv("KYTY_ASTRO_SRT_ARITHMETIC"));
-	if (exact_srt && DemonsCausalMatrix::Mode() == DemonsCausalMatrix::Control)
-		CompileSrtArithmeticProgram(plan);
+	FinishResourcePlan(plan);
 	return plan;
 }
 

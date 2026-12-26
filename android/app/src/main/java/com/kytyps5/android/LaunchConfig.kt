@@ -90,6 +90,15 @@ object LaunchArgs {
     const val EXTRA_HUD_MODE = "com.kytyps5.android.extra.HUD_MODE"
     const val EXTRA_TOUCH_CONTROLS = "com.kytyps5.android.extra.TOUCH_CONTROLS"
 
+    /** Launcher-only extra: translate the game's shaders in advance, do not start the game. */
+    const val EXTRA_PREPARE_SHADERS = "com.kytyps5.android.extra.PREPARE_SHADERS"
+
+    /** Reuse shaders translated in earlier runs or by [FLAG_PREPARE_SHADERS]. */
+    const val FLAG_PREPARED_SHADERS = "--prepared-shaders"
+
+    /** Translate all recorded shaders, reporting to the given file, and exit (see ShaderPreparation). */
+    const val FLAG_PREPARE_SHADERS = "--prepare-shaders"
+
     /** Directory of an imported Vulkan driver package; omitted for the system driver. */
     const val FLAG_GPU_DRIVER = "--gpu-driver"
 
@@ -117,6 +126,7 @@ object LaunchArgs {
             nativeSrtSnapshot = options.env.find { it.key == "KYTY_DS_NATIVE_SRT_SNAPSHOT" }
                 ?.let { it.value == "1" } ?: true,
         )
+        args += perGame.astro.args(titleId)
         if (titleId.equals("PPSA01341", ignoreCase = true)) {
             // Normal gameplay no longer inherits the old heavy capture setting.
             // Evidence capture is an explicit, newly selected diagnostic mode.
@@ -191,6 +201,7 @@ object LaunchArgs {
                 arrayOf("--env", "KYTY_ASTRO_PERF=1",
                     // Draws that only toggle depth writes keep one render pass.
                     "--layout-mode", "1") else emptyArray()) +
+            (if (ShaderPreparation.supports(titleId)) arrayOf(FLAG_PREPARED_SHADERS, "1") else emptyArray()) +
             // UFC 6 (PPSA23566) uses persistent depth and stencil state across
             // dependent graphics passes. Asynchronous shader translation skips a
             // draw whenever a shader/pipeline is still being built; that draw is

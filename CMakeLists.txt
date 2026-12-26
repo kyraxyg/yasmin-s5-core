@@ -763,6 +763,41 @@ add_executable(resource_materialization_tests EXCLUDE_FROM_ALL
 target_link_libraries(resource_materialization_tests fmt::fmt xbyak::xbyak)
 target_include_directories(resource_materialization_tests PRIVATE ${inc_headers})
 
+# The same assertions on plans that went through ProgramCodec (tests/ProgramCodecShim.h).
+add_executable(program_codec_materialization_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/StandalonePm4Opcode.cpp"
+	"${KYTY_TESTS_DIR}/ProgramCodecMaterializationTests.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/guest_gpu/gpu_format.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/host_gpu/hostMemory.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/ProgramCodec.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/passes/ResourceMaterialization.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/passes/ResourceMemo.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/passes/ResourceMemoRebase.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/passes/SrtWalker.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/host_gpu/renderer/pipeline/walkReader.cpp"
+)
+target_link_libraries(program_codec_materialization_tests fmt::fmt xbyak::xbyak)
+target_include_directories(program_codec_materialization_tests PRIVATE ${inc_headers})
+add_executable(program_codec_arithmetic_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/StandalonePm4Opcode.cpp"
+	"${KYTY_TESTS_DIR}/ProgramCodecArithmeticTests.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/guest_gpu/gpu_format.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/host_gpu/hostMemory.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/ProgramCodec.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/passes/ResourceMaterialization.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/ir/passes/SrtWalker.cpp"
+)
+target_link_libraries(program_codec_arithmetic_tests fmt::fmt xbyak::xbyak)
+target_include_directories(program_codec_arithmetic_tests PRIVATE ${inc_headers})
+add_executable(record_file_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/RecordFileTests.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/host_gpu/renderer/pipeline/recordFile.cpp"
+)
+target_link_libraries(record_file_tests fmt::fmt xxhash)
+target_include_directories(record_file_tests PRIVATE ${inc_headers})
+add_executable(shader_environment_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/ShaderEnvironmentTests.cpp")
+target_include_directories(shader_environment_tests PRIVATE ${inc_headers})
+
 add_executable(srt_clean_batch_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/StandalonePm4Opcode.cpp"
 	"${KYTY_TESTS_DIR}/SrtCleanBatchTests.cpp"

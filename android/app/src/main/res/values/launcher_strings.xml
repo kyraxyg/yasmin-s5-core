@@ -383,4 +383,26 @@
     <string name="ui_381" formatted="false">"Out of GPU memory"</string>
     <string name="ui_382" formatted="false">"To find the cause: Settings → Debug → GPU crash, then start the game again."</string>
     <string name="ui_383" formatted="false">"Few games use this value: the picture always fills your screen. Sharpness comes from the internal resolution below."</string>
+    <string name="ui_384" formatted="false">"Prepare shaders"</string>
+    <string name="ui_385" formatted="false">"Prepare"</string>
+    <string name="ui_386" formatted="false">"Stop"</string>
+    <string name="ui_387" formatted="false">"Starting…"</string>
+    <string name="ui_388" formatted="false">"Finishing the current step…"</string>
+    <string name="ui_389" formatted="false">"Step 1 of 2 · shaders %1$s / %2$s"</string>
+    <string name="ui_390" formatted="false">"Step 2 of 2 · pipelines %1$s / %2$s"</string>
+    <string name="ui_391" formatted="false">"The game does not start. You can stop at any time; finished work is kept."</string>
+    <string name="ui_392" formatted="false">"Translates the shaders recorded in earlier play in advance, so the game does not have to do it while you play. The first time this can take several minutes; keep the device charged and cool. Repeat it after an app or driver update."</string>
+    <string name="ui_393" formatted="false">"Nothing to prepare yet. Play the game once; its shaders are recorded while you play."</string>
+    <string name="ui_394" formatted="false">"Shaders ready: %1$s programs, %2$s pipelines (%3$s failed)."</string>
+    <string name="ui_395" formatted="false">"Preparation stopped. What is ready stays; the rest continues next time."</string>
+    <string name="ui_396" formatted="false">"Shaders cannot be prepared for this game."</string>
+    <string name="ui_397" formatted="false">"Preparation ended early. Press the button again to continue."</string>
+    <string name="ui_398" formatted="false">"Plants and grass"</string>
+    <string name="ui_399" formatted="false">"Fast"</string>
+    <string name="ui_400" formatted="false">"Still"</string>
+    <string name="ui_401" formatted="false">"Fast looks the same and leaves out work the picture does not need. Still also stops plants from swaying."</string>
+    <string name="ui_402" formatted="false">"Texture memory"</string>
+    <string name="ui_403" formatted="false">"Reduced"</string>
+    <string name="ui_404" formatted="false">"Lowest"</string>
+    <string name="ui_405" formatted="false">"Leaves out the finest detail of large textures. Helps when Android closes the game for lack of memory."</string>
 </resources>

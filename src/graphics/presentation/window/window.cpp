@@ -919,6 +919,39 @@ void WindowRun() {
 	g_window->render_context->GetPipelineCache().Save();
 }
 
+// "<state> <done> <total> <failed>": state is programs, pipelines, done or off. Replaced as a whole.
+static void WritePrepareProgress(const std::filesystem::path& file, const char* state, uint32_t done,
+                                 uint32_t total, uint32_t failed) {
+	auto temporary = file;
+	temporary += ".tmp";
+	std::FILE* out = std::fopen(temporary.string().c_str(), "w");
+	if (out == nullptr) return;
+	std::fprintf(out, "%s %u %u %u\n", state, done, total, failed);
+	std::error_code error;
+	if (std::fclose(out) == 0) std::filesystem::rename(temporary, file, error);
+}
+
+bool WindowPrepareShaders(const std::filesystem::path& progress_file) {
+	EXIT_IF(g_window == nullptr);
+	using Progress = PipelineCache::PrepareProgress;
+	Progress programs;
+	Progress last;
+	auto     stop_file = progress_file;
+	stop_file += ".stop";
+	bool       stopped = false;
+	const bool ok = g_window->render_context->GetPipelineCache().PrepareShaders([&](const Progress& now) {
+		if (now.stage == Progress::Stage::Programs) programs = now;
+		last = now;
+		WritePrepareProgress(progress_file, now.stage == Progress::Stage::Programs ? "programs" : "pipelines",
+		                     now.done, now.total, now.failed);
+		std::error_code error;
+		stopped = stopped || std::filesystem::exists(stop_file, error);
+		return !stopped;
+	});
+	WritePrepareProgress(progress_file, !ok ? "off" : stopped ? "stopped" : "done", programs.done, last.total, last.failed);
+	return ok;
+}
+
 void WindowShutdown() {
 	if (g_window != nullptr) {
 		HostInputShutdown();

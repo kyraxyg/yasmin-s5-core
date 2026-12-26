@@ -38,6 +38,10 @@ class GameActivity : SDLActivity() {
 
 
     private var overlays: GameOverlays? = null
+
+    /** "Prepare shaders": the emulator translates shaders and exits; no game is running. */
+    private val preparing: Boolean get() = intent?.getBooleanExtra(LaunchArgs.EXTRA_PREPARE_SHADERS, false) == true
+    private var preparation: ShaderPreparationView? = null
     private var menuSwipeConsumed = false
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (overlays?.consumeMenuSwipe(event) == true) {
@@ -106,7 +110,10 @@ class GameActivity : SDLActivity() {
                 debug.args(baseArgs, DebugSession.shaderFolder(this).path),
             presetLaunch,
         )
-        return PresentationOptions.applyToArgs(merged,intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV))
+        val result = PresentationOptions.applyToArgs(merged,intent?.getStringArrayExtra(LaunchArgs.EXTRA_ENV))
+        // Everything else stays as in a game start: the translation depends on it.
+        return if (preparing) result + arrayOf(LaunchArgs.FLAG_PREPARE_SHADERS,
+            ShaderPreparation.progressFile(this).absolutePath) else result
     }
 
     /**
@@ -142,7 +149,19 @@ class GameActivity : SDLActivity() {
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         enterImmersiveMode()
-        if (!mBrokenLibraries) installOverlays()
+        if (!mBrokenLibraries) if (preparing) installPreparation() else installOverlays()
+    }
+
+    private fun installPreparation() {
+        val created = ShaderPreparationView(this)
+        addContentView(created.view,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        preparation = created
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION", "MissingSuperCall")
+    override fun onBackPressed() {
+        preparation?.requestStop() ?: super.onBackPressed()
     }
 
     private fun installOverlays() {
@@ -217,12 +236,14 @@ class GameActivity : SDLActivity() {
         super.onResume()
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         overlays?.onResume()
+        preparation?.start()
         timeline?.start()
     }
 
     override fun onPause() {
         CrashDiagnostics.phase("game-pause")
         overlays?.onPause()
+        preparation?.pause()
         timeline?.stop()
         super.onPause()
     }

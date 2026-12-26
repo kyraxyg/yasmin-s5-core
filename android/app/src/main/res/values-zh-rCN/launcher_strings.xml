@@ -383,4 +383,26 @@
     <string name="ui_381" formatted="false">"GPU 内存不足"</string>
     <string name="ui_382" formatted="false">"要查找原因：设置 → 调试 → GPU 崩溃，然后重新启动游戏。"</string>
     <string name="ui_383" formatted="false">"只有少数游戏使用此值；画面始终铺满屏幕。清晰度取决于下方的内部分辨率。"</string>
+    <string name="ui_384" formatted="false">"准备着色器"</string>
+    <string name="ui_385" formatted="false">"准备"</string>
+    <string name="ui_386" formatted="false">"停止"</string>
+    <string name="ui_387" formatted="false">"正在启动…"</string>
+    <string name="ui_388" formatted="false">"正在完成当前步骤…"</string>
+    <string name="ui_389" formatted="false">"第 1/2 步 · 着色器 %1$s / %2$s"</string>
+    <string name="ui_390" formatted="false">"第 2/2 步 · 管线 %1$s / %2$s"</string>
+    <string name="ui_391" formatted="false">"游戏不会启动。可随时停止，已完成的部分会保留。"</string>
+    <string name="ui_392" formatted="false">"提前转换之前游玩时记录的着色器，使游戏运行时无需再转换。首次可能需要几分钟；请保持设备电量充足并注意散热。更新应用或驱动后请重新执行。"</string>
+    <string name="ui_393" formatted="false">"暂无可准备的内容。请先玩一次游戏，着色器会在游玩时被记录。"</string>
+    <string name="ui_394" formatted="false">"着色器已就绪：%1$s 个程序，%2$s 条管线（%3$s 个失败）。"</string>
+    <string name="ui_395" formatted="false">"准备已停止。已就绪的部分会保留，其余部分下次继续。"</string>
+    <string name="ui_396" formatted="false">"无法为此游戏准备着色器。"</string>
+    <string name="ui_397" formatted="false">"准备提前结束。请再次按下按钮继续。"</string>
+    <string name="ui_398" formatted="false">"植物和草地"</string>
+    <string name="ui_399" formatted="false">"快速"</string>
+    <string name="ui_400" formatted="false">"静止"</string>
+    <string name="ui_401" formatted="false">"“快速”画面不变，仅省去画面不需要的工作。“静止”还会让植物停止摆动。"</string>
+    <string name="ui_402" formatted="false">"纹理内存"</string>
+    <string name="ui_403" formatted="false">"减少"</string>
+    <string name="ui_404" formatted="false">"最低"</string>
+    <string name="ui_405" formatted="false">"不加载大型纹理的最精细部分。当 Android 因内存不足关闭游戏时有帮助。"</string>
 </resources>

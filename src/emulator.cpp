@@ -205,6 +205,11 @@ void Run(const RunOptions& options) {
 	Common::Subsystems subsystems(true);
 	Init(options.config, param_json, subsystems);
 
+	if (!options.prepare_progress.empty()) {
+		// Same device, driver and options as a game run, but nothing of the game is loaded.
+		std::quick_exit(Libs::Graphics::WindowPrepareShaders(options.prepare_progress) ? 0 : 1);
+	}
+
 	ClearDebugTextureFolder();
 
 	PrintSystemInfo();

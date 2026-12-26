@@ -168,6 +168,19 @@ struct ShaderPackedVaryingRequest {
 	Entry    entries[MaxEntries] {};
 };
 
+// A cheaper variant of a plant's vertex program (foliageWind.h). Nothing set: the game's own.
+struct ShaderWindVariant {
+	bool     no_store    = false; // leave out buffer atomics that return nothing
+	uint8_t  pin_count   = 0;
+	uint8_t  alias_count = 0;
+	uint16_t pins[2] {};      // constant-buffer byte offsets that read zero
+	uint8_t  alias_dst[3] {}; // export words (parameter * 4 + component) that export ...
+	uint8_t  alias_src[3] {}; // ... what this word exported before
+
+	[[nodiscard]] constexpr bool Any() const { return no_store || pin_count != 0 || alias_count != 0; }
+	bool operator==(const ShaderWindVariant&) const = default;
+};
+
 struct ShaderVertexInputInfo {
 	static constexpr int RES_MAX = 32;
 
@@ -192,6 +205,7 @@ struct ShaderVertexInputInfo {
 	bool                    fetch_embedded      = false;
 	ShaderIndirectDrawInfo  indirect;
 	int32_t                start_instance_sgpr = -1; // CPU-fallback indirect
+	ShaderWindVariant      wind;
 	ShaderPackedVaryingRequest packed_varyings;
 
 	// Copies only active elements (0..resources_num-1, 0..buffers_num-1, 0..packed_varyings.count-1)
@@ -223,6 +237,7 @@ struct ShaderVertexInputInfo {
 		fetch_embedded      = src.fetch_embedded;
 		indirect            = src.indirect;
 		start_instance_sgpr = src.start_instance_sgpr;
+		wind                = src.wind;
 		const uint32_t pn = src.packed_varyings.count <= ShaderPackedVaryingRequest::MaxEntries
 		                        ? src.packed_varyings.count
 		                        : ShaderPackedVaryingRequest::MaxEntries;
@@ -251,6 +266,7 @@ struct ShaderVertexInputInfo {
 		fetch_embedded        = false;
 		indirect              = {};
 		start_instance_sgpr   = -1;
+		wind                  = {};
 		packed_varyings.count = 0;
 	}
 };

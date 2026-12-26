@@ -383,4 +383,26 @@
     <string name="ui_381" formatted="false">"GPU-Speicher voll"</string>
     <string name="ui_382" formatted="false">"Um die Ursache zu finden: Einstellungen → Debug → GPU-Absturz, dann das Spiel erneut starten."</string>
     <string name="ui_383" formatted="false">"Nur wenige Spiele nutzen diesen Wert; das Bild füllt immer den Bildschirm. Die Schärfe bestimmt die interne Auflösung darunter."</string>
+    <string name="ui_384" formatted="false">"Shader vorbereiten"</string>
+    <string name="ui_385" formatted="false">"Vorbereiten"</string>
+    <string name="ui_386" formatted="false">"Anhalten"</string>
+    <string name="ui_387" formatted="false">"Wird gestartet…"</string>
+    <string name="ui_388" formatted="false">"Aktueller Schritt wird beendet…"</string>
+    <string name="ui_389" formatted="false">"Schritt 1 von 2 · Shader %1$s / %2$s"</string>
+    <string name="ui_390" formatted="false">"Schritt 2 von 2 · Pipelines %1$s / %2$s"</string>
+    <string name="ui_391" formatted="false">"Das Spiel startet nicht. Du kannst jederzeit anhalten; Fertiges bleibt erhalten."</string>
+    <string name="ui_392" formatted="false">"Übersetzt die beim bisherigen Spielen aufgezeichneten Shader im Voraus, damit das Spiel es nicht währenddessen tun muss. Beim ersten Mal kann das mehrere Minuten dauern; halte das Gerät geladen und kühl. Nach einem App- oder Treiber-Update wiederholen."</string>
+    <string name="ui_393" formatted="false">"Noch nichts vorzubereiten. Spiele das Spiel einmal; die Shader werden dabei aufgezeichnet."</string>
+    <string name="ui_394" formatted="false">"Shader bereit: %1$s Programme, %2$s Pipelines (%3$s fehlgeschlagen)."</string>
+    <string name="ui_395" formatted="false">"Vorbereitung angehalten. Fertiges bleibt; der Rest folgt beim nächsten Mal."</string>
+    <string name="ui_396" formatted="false">"Für dieses Spiel können keine Shader vorbereitet werden."</string>
+    <string name="ui_397" formatted="false">"Die Vorbereitung endete vorzeitig. Drücke die Taste erneut, um fortzufahren."</string>
+    <string name="ui_398" formatted="false">"Pflanzen und Gras"</string>
+    <string name="ui_399" formatted="false">"Schnell"</string>
+    <string name="ui_400" formatted="false">"Unbewegt"</string>
+    <string name="ui_401" formatted="false">"Schnell sieht gleich aus und lässt Arbeit weg, die das Bild nicht braucht. Unbewegt hält auch das Schwanken der Pflanzen an."</string>
+    <string name="ui_402" formatted="false">"Texturspeicher"</string>
+    <string name="ui_403" formatted="false">"Reduziert"</string>
+    <string name="ui_404" formatted="false">"Minimal"</string>
+    <string name="ui_405" formatted="false">"Lädt die feinsten Details großer Texturen nicht. Hilft, wenn Android das Spiel wegen Speichermangels beendet."</string>
 </resources>

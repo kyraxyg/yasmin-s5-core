@@ -28,6 +28,7 @@
 #include "graphics/host_gpu/renderer/meshNativeWorkgroup.h"
 #include "graphics/host_gpu/renderer/meshMerge.h"
 #include "graphics/shader/recompiler/ir/MeshEmulationLayout.h"
+#include "graphics/host_gpu/renderer/pipeline/preparedShaders.h"
 #include "graphics/host_gpu/renderer/pipeline/shaderDiskCache.h"
 
 #include "graphics/host_gpu/renderer/image/renderScale.h"
@@ -634,7 +635,11 @@ struct PipelineCache::ProgramCache {
 		bool                                         compile = false;
 		ShaderRecompiler::IR::ResourceSpecialization specialization;
 		uint32_t                                     push_data_cursor = 0;
+		// --prepared-shaders: where the results are kept (thread-safe; outlives the workers).
+		PreparedShaders* prepared = nullptr;
+		RecordId         prepared_program;
 		// Results, valid once Done().
+		RecordId                           prepared_id; // of the permutation
 		bool                               needs_sync = false; // calls other code: link on the GPU thread
 		ShaderRecompiler::TranslateResult  translated;
 		ShaderRecompiler::IR::ResourcePlan plan;
@@ -665,14 +670,75 @@ struct PipelineCache::ProgramCache {
 				translated = ShaderRecompiler::TranslateProgram(source.decoded, options);
 			}
 			if (compile) {
+				std::vector<uint32_t> spirv;
 				permutation = CompilePermutation(*graphics, stage_name, options, std::move(translated),
-				                                 specialization, push_data_cursor, {});
+				                                 specialization, push_data_cursor, {},
+				                                 prepared != nullptr ? &spirv : nullptr);
+				prepared_id = StorePrepared(prepared, prepared_program, push_data_cursor, *permutation, spirv);
 			} else {
 				const Common::PerfStats::ScopedTranslatePhase phase(Common::PerfStats::TranslatePhase::Plan);
 				plan = ShaderRecompiler::IR::ExtractResourcePlan(translated.program);
+				if (prepared != nullptr) {
+					prepared->RecordProgram(prepared_program, InputRecord(*this));
+					prepared->StorePlan(prepared_program, plan);
+				}
 			}
 		}
 	};
+
+	// The inputs of a job as the disk caches keep them.
+	static ShaderDiskCache::Record InputRecord(const TranslateJob& job) {
+		ShaderDiskCache::Record record;
+		record.stage           = job.options.stage;
+		record.hash            = job.options.shader_hash;
+		record.user_data_count = static_cast<uint32_t>(job.options.user_data.size());
+		std::copy(job.user_data.begin(), job.user_data.end(), record.user_data.begin());
+		record.code      = job.code;
+		record.back_code = job.back_code;
+		if (record.stage == ShaderType::Pixel) {
+			record.input = job.pixel_input;
+		} else if (record.stage == ShaderType::Compute) {
+			record.input = job.compute_input;
+		} else {
+			record.input = job.vertex_input;
+		}
+		return record;
+	}
+
+	// Keeps a compiled permutation and what it was made from. Returns its id; none for a refused
+	// one (recoverable mesh variants).
+	static RecordId StorePrepared(PreparedShaders* prepared, const RecordId& program,
+	                              uint32_t push_data_cursor, const Permutation& permutation,
+	                              std::span<const uint32_t> spirv) {
+		if (prepared == nullptr || permutation.handle.module == nullptr) return {};
+		const PreparedShaders::PermutationRequest request {.program          = program,
+		                                                   .push_data_cursor = push_data_cursor,
+		                                                   .specialization = permutation.specialization};
+		const auto id = PreparedShaders::PermutationId(request);
+		prepared->RecordPermutation(id, request);
+		prepared->StorePermutation(id, permutation.program, spirv);
+		return id;
+	}
+
+	static RecordId PreparedProgramId(const ProgramKey& key) {
+		return PreparedShaders::ProgramId(key.stage, key.hash, key.user_data_count, key.code_size,
+		                                  key.static_state);
+	}
+
+	// A permutation whose SPIR-V was made earlier: only the module is created here.
+	std::optional<Permutation> LoadPrepared(
+	    const RecordId& id, const char* stage_name, uint64_t shader_hash,
+	    const ShaderRecompiler::IR::ResourceSpecialization& specialization) const {
+		auto stored = prepared->LoadPermutation(id);
+		if (!stored) return std::nullopt;
+		Permutation permutation;
+		permutation.specialization = specialization;
+		permutation.program        = std::move(stored->program);
+		permutation.handle.module  = CompileSPV(stored->spirv, graphics.device);
+		EXIT_IF(permutation.handle.module == nullptr);
+		ShaderDump::RecordModule(permutation.handle.module, stage_name, shader_hash, stored->spirv);
+		return permutation;
+	}
 
 	struct SourceEntry {
 		SourceEntry(ShaderRecompiler::IR::ResourcePlan plan,
@@ -1066,7 +1132,8 @@ struct PipelineCache::ProgramCache {
 	                                      ShaderRecompiler::TranslateResult            translated,
 	                                      ShaderRecompiler::IR::ResourceSpecialization specialization,
 	                                      uint32_t                  push_data_start_dword,
-	                                      std::span<const uint32_t> function_code) {
+	                                      std::span<const uint32_t> function_code,
+	                                      std::vector<uint32_t>*    spirv_out = nullptr) {
 		const bool multipass=options.stage==ShaderType::Mesh && options.input_info.vertex &&
 		    options.input_info.vertex->mesh.passes>1u;
 		const bool native_indirect=options.stage==ShaderType::Mesh && options.input_info.vertex &&
@@ -1244,6 +1311,7 @@ struct PipelineCache::ProgramCache {
 			LOGF("%s SPIR-V words=%" PRIu64 " wave_size=%u\n", options.dump_label,
 			     static_cast<uint64_t>(result.spirv.size()), options.wave_size);
 		}
+		if (spirv_out != nullptr) *spirv_out = std::move(result.spirv);
 		return {
 		    .function_code  = {function_code.begin(), function_code.end()},
 		    .specialization = std::move(specialization),
@@ -1761,7 +1829,7 @@ struct PipelineCache::ProgramCache {
 		    !ShaderDump::DsLightingCapture() && !DemonsPrelightTrace::Enabled();
 
 		// Installs a compiled permutation for this draw; the GPU thread owns the entry.
-		const auto install = [&](Permutation&& compiled) -> ShaderProgram {
+		const auto install = [&](Permutation&& compiled, const RecordId& prepared_id) -> ShaderProgram {
 			if constexpr(std::is_same_v<InputInfo,ShaderVertexInputInfo>) {
 				const bool native_indirect = input_info.indirect.native_mesh &&
 				    input_info.indirect.enabled && !input_info.mesh.emulated;
@@ -1790,6 +1858,7 @@ struct PipelineCache::ProgramCache {
 			for (auto& replay: compiled.handle.material_coverage) {
 				if (replay.module) replay.id = ++next_shader_id;
 			}
+			if (prepared && prepared_id != RecordId {}) prepared_ids.emplace(compiled.handle.id, prepared_id);
 			entry->second.permutations.push_back(std::move(compiled));
 			const auto& permutation = entry->second.permutations.back();
 			ReconcileDsMaterialScalars(entry->second.resource_plan, entry->second.resources);
@@ -1800,6 +1869,33 @@ struct PipelineCache::ProgramCache {
 		};
 
 		DumpShaderOriginal(stage_name, options.shader_hash, params.code);
+		// --prepared-shaders: results of an earlier run take a file read instead of a translation.
+		RecordId prepared_program;
+		if (prepared && (entry == programs.end() || !entry->second.call_source)) {
+			prepared_program = PreparedProgramId(lookup_key);
+			if (entry == programs.end() && !pending_programs.contains(lookup_key)) {
+				if (auto plan = prepared->LoadPlan(prepared_program)) {
+					++prepared_hits;
+					{
+						const std::unique_lock lock(programs_mutex); // the front's SubmitWalk lookups
+						entry = programs.try_emplace(lookup_key, std::move(*plan), nullptr).first;
+					}
+					const Common::PerfStats::ScopedTranslatePhase phase(Common::PerfStats::TranslatePhase::Materialize);
+					EXIT_IF(!ShaderRecompiler::IR::MaterializeResources(
+					    entry->second.resource_plan, runtime, entry->second.resources,
+					    entry->second.specialization));
+				}
+			}
+			if (entry != programs.end() && !entry->second.FindPendingCompile(push_data_cursor)) {
+				const auto id = PreparedShaders::PermutationId({.program          = prepared_program,
+				                                                .push_data_cursor = push_data_cursor,
+				                                                .specialization = entry->second.specialization});
+				if (auto ready = LoadPrepared(id, stage_name, params.hash, entry->second.specialization)) {
+					++prepared_hits;
+					return install(std::move(*ready), id);
+				}
+			}
+		}
 		// Blocking time on this thread: a synchronous translation, or the pickup of a worker's.
 		std::optional<Common::PerfStats::ScopedStall> stall;
 		// Sources that call other code are linked through guest memory on this thread (below).
@@ -1818,12 +1914,18 @@ struct PipelineCache::ProgramCache {
 				job = MakeJob(params, input_info, options, stage_name,
 				              entry == programs.end() ? nullptr : &entry->second.specialization,
 				              push_data_cursor);
+				job->prepared         = prepared.get();
+				job->prepared_program = prepared_program;
 				if (entry == programs.end()) {
 					pending_programs.emplace(lookup_key, job);
 				} else {
 					entry->second.pending.push_back(job);
 				}
 				if (async) workers.Submit(job);
+				if (prepared) {
+					const auto n = ++prepared_misses;
+					if ((n & (n - 1u)) == 0u) LogPrepared();
+				}
 			}
 			if (!async) {
 				stall.emplace(Common::PerfStats::StallKind::ShaderTranslate, stage_name);
@@ -1842,7 +1944,7 @@ struct PipelineCache::ProgramCache {
 				if (job->compile) {
 					auto compiled = std::move(*job->permutation);
 					job->permutation.reset();
-					return install(std::move(compiled));
+					return install(std::move(compiled), job->prepared_id);
 				}
 				RecordProgram(lookup_key, *job);
 				{
@@ -1855,9 +1957,13 @@ struct PipelineCache::ProgramCache {
 					    entry->second.resource_plan, runtime, entry->second.resources,
 					    entry->second.specialization));
 				}
-				return install(CompilePermutation(graphics, stage_name, job->options,
-				                                  std::move(job->translated),
-				                                  entry->second.specialization, push_data_cursor, {}));
+				std::vector<uint32_t> spirv;
+				auto compiled = CompilePermutation(graphics, stage_name, job->options,
+				                                   std::move(job->translated), entry->second.specialization,
+				                                   push_data_cursor, {}, prepared ? &spirv : nullptr);
+				const auto id =
+				    StorePrepared(prepared.get(), prepared_program, push_data_cursor, compiled, spirv);
+				return install(std::move(compiled), id);
 			}
 		}
 		if (!stall) stall.emplace(Common::PerfStats::StallKind::ShaderTranslate, stage_name);
@@ -1908,7 +2014,7 @@ struct PipelineCache::ProgramCache {
 		}
 		return install(CompilePermutation(graphics, stage_name, options, std::move(translated),
 		                                  entry->second.specialization, push_data_cursor,
-		                                  entry->second.FunctionCode()));
+		                                  entry->second.FunctionCode()), {});
 	}
 
 	// KYTY_GPU_FAN front: queues a walk of this request's program entry on the walk pool instead of
@@ -2163,6 +2269,7 @@ struct PipelineCache::ProgramCache {
 		// The pool is stopped before this runs; jobs that never got installed release their own
 		// modules.
 		pending_programs.clear();
+		if (prepared && prepared_hits + prepared_misses != 0) LogPrepared();
 		for (auto& [key, entry]: programs) {
 			(void)key;
 			entry.pending.clear();
@@ -2225,17 +2332,19 @@ struct PipelineCache::ProgramCache {
 	}
 
 	template <typename InputInfo>
-	void QueueWarmUp(const ShaderDiskCache::Record& record, InputInfo& input_info,
-	                 std::vector<std::shared_ptr<ShaderWorkerPool::Job>>& out) {
+	static ProgramKey RecordKey(const ShaderDiskCache::Record& record, const InputInfo& input_info) {
 		ProgramKey key;
 		key.stage           = record.stage;
 		key.hash            = record.hash;
 		key.user_data_count = record.user_data_count;
 		key.code_size       = static_cast<uint32_t>(record.code.size());
 		BuildStageStaticKey(input_info, key.static_state);
-		if (!recorded.insert(key).second) {
-			return; // duplicate record
-		}
+		return key;
+	}
+
+	// A translation of recorded inputs, not submitted yet.
+	template <typename InputInfo>
+	std::shared_ptr<TranslateJob> RecordJob(const ShaderDiskCache::Record& record, const InputInfo& input_info) {
 		ShaderParams params;
 		params.code            = record.code;
 		params.back_code       = record.back_code;
@@ -2250,34 +2359,141 @@ struct PipelineCache::ProgramCache {
 		    ExactSmallProducer::MatchesCode(params.hash,params.code) &&
 		    DsCoherentSrtEnabled() && DemonsCausalMatrix::Mode()==DemonsCausalMatrix::Control &&
 		    !ShaderDump::DsLightingCapture() && !DemonsPrelightTrace::Enabled();
-		auto job = MakeJob(params, input_info, options, stage_name, nullptr, 0);
+		return MakeJob(params, input_info, options, stage_name, nullptr, 0);
+	}
+
+	template <typename InputInfo>
+	void QueueWarmUp(const ShaderDiskCache::Record& record, InputInfo& input_info,
+	                 std::vector<std::shared_ptr<ShaderWorkerPool::Job>>& out) {
+		auto key = RecordKey(record, input_info);
+		if (!recorded.insert(key).second) {
+			return; // duplicate record
+		}
+		auto job = RecordJob(record, input_info);
 		pending_programs.emplace(std::move(key), job);
 		out.push_back(std::move(job));
 	}
+
+	// --prepared-shaders / --prepare-shaders. Every option that is not part of a program's key must
+	// be in the signature: the results are used as they are.
+	void OpenPrepared(const std::string& title_id) {
+		if (title_id == "PPSA01341" || Config::GraphicsDebugDumpEnabled()) {
+			PipelineCacheLog("Prepared shaders: off (this title or run instruments its shaders)");
+			return;
+		}
+		const uint64_t options[] = {OptionsSignature(), fast_paths.lane_branch_defaults,
+		                            fast_paths.dead_lane_defaults, fast_paths.lane_exec_branches,
+		                            fast_paths.wqm_entry_lane_fold, fast_paths.wave_slices};
+		prepared = PreparedShaders::Open("_ShaderCache", title_id, XXH3_64bits(options, sizeof(options)));
+	}
+
+	// The part of a graphics pipeline that names no object of this run, and the stage inputs its
+	// creation reads. Trivially copyable: a layout change is caught by the payload size.
+	struct GraphicsRecipe {
+		uint32_t                 vertex_count = 0;
+		uint32_t                 pixel_active = 0;
+		std::array<RecordId, 3>  vertex {};
+		RecordId                 pixel;
+		PipelineRenderingState   rendering;
+		PipelineVertexInputState vertex_input;
+		PipelineStaticParameters static_params;
+	};
+	static_assert(std::is_trivially_copyable_v<GraphicsRecipe>);
+
+	// Inactive slots and padding hold anything, so the id covers the active fields only.
+	static RecordId GraphicsRecipeId(const GraphicsRecipe& recipe) {
+		std::vector<uint8_t> bytes;
+		const auto           put = [&bytes](const auto& value) {
+			const auto* raw = reinterpret_cast<const uint8_t*>(&value);
+			bytes.insert(bytes.end(), raw, raw + sizeof(value));
+		};
+		put(recipe.vertex_count);
+		put(recipe.pixel_active);
+		put(recipe.vertex);
+		put(recipe.pixel);
+		put(recipe.rendering.color_count);
+		for (uint32_t i = 0; i < recipe.rendering.color_count; i++) put(recipe.rendering.color_formats[i]);
+		put(recipe.rendering.depth_format);
+		put(recipe.rendering.stencil_format);
+		put(recipe.vertex_input.binding_count);
+		for (uint32_t i = 0; i < recipe.vertex_input.binding_count; i++) {
+			put(recipe.vertex_input.bindings[i].stride);
+			put(recipe.vertex_input.bindings[i].instance);
+		}
+		put(recipe.vertex_input.attribute_count);
+		for (uint32_t i = 0; i < recipe.vertex_input.attribute_count; i++) {
+			put(recipe.vertex_input.attributes[i].offset);
+			put(recipe.vertex_input.attributes[i].binding);
+		}
+		put(recipe.static_params);
+		return PreparedShaders::BytesId(bytes);
+	}
+
+	void RecordGraphics(const GraphicsPipelineKey& key, std::span<const ShaderVertexInputInfo> vertex_info,
+	                    const ShaderPixelInputInfo* pixel_info) {
+		if (!prepared) return;
+		GraphicsRecipe recipe;
+		recipe.vertex_count  = static_cast<uint32_t>(vertex_info.size());
+		recipe.pixel_active  = pixel_info != nullptr ? 1u : 0u;
+		recipe.rendering     = key.rendering;
+		recipe.static_params = key.static_params;
+		recipe.vertex_input.CopyActiveFrom(key.vertex_input);
+		for (uint32_t i = 0; i < recipe.vertex_count; i++) {
+			const auto found = prepared_ids.find(key.vertex_shader_ids[i]);
+			if (found == prepared_ids.end()) return; // made of a program that is not kept
+			recipe.vertex[i] = found->second;
+		}
+		if (pixel_info != nullptr) {
+			const auto found = prepared_ids.find(key.ps_shader_id);
+			if (found == prepared_ids.end()) return;
+			recipe.pixel = found->second;
+		}
+		std::vector<uint8_t> state;
+		const auto           put = [&state](const auto& value) {
+			const auto* raw = reinterpret_cast<const uint8_t*>(&value);
+			state.insert(state.end(), raw, raw + sizeof(value));
+		};
+		put(recipe);
+		for (auto info: vertex_info) {
+			info.stage = {};
+			put(info);
+		}
+		if (pixel_info != nullptr) {
+			auto info  = *pixel_info;
+			info.stage = {};
+			put(info);
+		}
+		prepared->RecordGraphicsPipeline(GraphicsRecipeId(recipe), std::move(state));
+	}
+
+	void RecordCompute(uint64_t shader_id) {
+		if (!prepared) return;
+		if (const auto found = prepared_ids.find(shader_id); found != prepared_ids.end()) {
+			prepared->RecordComputePipeline(found->second);
+		}
+	}
+
+	void LogPrepared() const {
+		PipelineCacheLog("Prepared shaders: {} steps read from disk, {} translated in this run",
+		                 prepared_hits, prepared_misses);
+	}
+
+	struct Prepare;
 
 	// The inputs of a source translated for the first time, for the next run's warm-up.
 	void RecordProgram(const ProgramKey& key, const TranslateJob& job) {
 		if (!disk_cache || !recorded.insert(key).second) {
 			return;
 		}
-		ShaderDiskCache::Record record;
-		record.stage           = key.stage;
-		record.hash            = key.hash;
-		record.user_data_count = key.user_data_count;
-		std::copy(job.user_data.begin(), job.user_data.end(), record.user_data.begin());
-		record.code      = job.code;
-		record.back_code = job.back_code;
-		if (key.stage == ShaderType::Pixel) {
-			record.input = job.pixel_input;
-		} else if (key.stage == ShaderType::Compute) {
-			record.input = job.compute_input;
-		} else {
-			record.input = job.vertex_input;
-		}
-		disk_cache->Append(record);
+		disk_cache->Append(InputRecord(job));
 	}
 
 	std::unique_ptr<ShaderDiskCache>                            disk_cache;
+	std::unique_ptr<PreparedShaders>                            prepared;
+	// Installed shader id -> its permutation in `prepared`.
+	std::unordered_map<uint64_t, RecordId>                      prepared_ids;
+	uint64_t                                                    prepared_hits   = 0;
+	uint64_t                                                    prepared_misses = 0;
 	std::unordered_set<ProgramKey, ProgramKeyHash>              recorded;
 	std::unordered_set<ProgramKey, ProgramKeyHash>              mesh_pass_refused;
 	std::unordered_map<ProgramKey, SourceEntry, ProgramKeyHash> programs;
@@ -2352,6 +2568,262 @@ struct PipelineCache::PipelineJob: ShaderWorkerPool::Job {
 		result = std::move(pipeline);
 	}
 };
+
+// --prepare-shaders: makes the results missing in PreparedShaders and warms the driver cache.
+struct PipelineCache::ProgramCache::Prepare {
+	struct Loaded {
+		Loaded(vk::Device device): device(device) {}
+		~Loaded() {
+			ShaderDump::ForgetModule(handle.module);
+			device.destroyShaderModule(handle.module, nullptr);
+		}
+		Loaded(const Loaded&)            = delete;
+		Loaded& operator=(const Loaded&) = delete;
+
+		vk::Device                               device;
+		ShaderRecompiler::IR::CompiledShaderInfo program;
+		ShaderProgram                            handle;
+	};
+
+	ProgramCache&         cache;
+	PreparedShaders&      store;
+	vk::PipelineCache     driver_cache;
+	PrepareJournal        journal;
+	std::atomic<uint32_t> failed {0};
+	// Stage inputs need one; pipeline creation does not look into it.
+	const ShaderRecompiler::IR::ResourceSnapshot no_resources;
+
+	std::mutex mutex; // the two maps below while workers run
+	// A recipe of an earlier build can have another id in this one.
+	std::unordered_map<RecordId, RecordId, RecordIdHash>              permutation_ids;
+	std::unordered_map<RecordId, std::weak_ptr<Loaded>, RecordIdHash> loaded;
+
+	std::unordered_map<RecordId, std::vector<std::pair<RecordId, PreparedShaders::PermutationRequest>>,
+	                   RecordIdHash>
+	    requests; // by program, read only while workers run
+
+	static std::filesystem::path JournalPath(const PreparedShaders& store) {
+		auto path = store.OutputStem();
+		path += ".journal";
+		return path;
+	}
+
+	Prepare(ProgramCache& cache, vk::PipelineCache driver_cache)
+	    : cache(cache), store(*cache.prepared), driver_cache(driver_cache), journal(JournalPath(store)) {
+		for (const auto& id: store.Permutations()) {
+			if (auto request = store.Permutation(id)) requests[request->program].emplace_back(id, std::move(*request));
+		}
+	}
+
+	void Program(const RecordId& id) {
+		const auto record = store.Program(id);
+		if (!record || !std::visit([&](const auto& input) { return Translate(id, *record, input); }, record->input)) {
+			failed.fetch_add(1, std::memory_order_relaxed);
+		}
+	}
+
+	template <typename InputInfo>
+	bool Translate(const RecordId& old_id, const ShaderDiskCache::Record& record, const InputInfo& input) {
+		const auto id = PreparedProgramId(RecordKey(record, input));
+		std::vector<const PreparedShaders::PermutationRequest*> missing;
+		if (const auto found = requests.find(old_id); found != requests.end()) {
+			for (auto& [old_permutation, request]: found->second) {
+				request.program      = id; // only this worker uses this program's requests
+				const auto new_permutation = PreparedShaders::PermutationId(request);
+				if (!store.HasPermutation(new_permutation)) missing.push_back(&request);
+				const std::lock_guard lock(mutex);
+				permutation_ids[old_permutation] = new_permutation;
+			}
+		}
+		if (missing.empty() && store.HasPlan(id)) return true;
+		if (!journal.Begin(old_id)) return false;
+		const auto job       = cache.RecordJob(record, input);
+		const auto translate = [&job]() -> std::optional<ShaderRecompiler::TranslateResult> {
+			auto source = ShaderRecompiler::PrepareShaderSource(job->code, job->options);
+			if (source.call) return std::nullopt;
+			return ShaderRecompiler::TranslateProgram(source.decoded, job->options);
+		};
+		auto translated = translate();
+		bool ok         = translated.has_value();
+		if (ok) {
+			store.RecordProgram(id, record);
+			store.StorePlan(id, ShaderRecompiler::IR::ExtractResourcePlan(translated->program));
+			for (const auto* request: missing) {
+				if (!translated) translated = translate();
+				const auto& info = translated->program.info;
+				const auto& want = request->specialization;
+				if (info.buffers.size() > want.buffers.size() || info.images.size() > want.images.size() ||
+				    info.samplers.size() > want.samplers.size()) {
+					ok = false; // recorded by a build that found other resources
+					continue;
+				}
+				std::vector<uint32_t> spirv;
+				const auto permutation = CompilePermutation(cache.graphics, job->stage_name, job->options,
+				                                            std::move(*translated), want,
+				                                            request->push_data_cursor, {}, &spirv);
+				translated.reset();
+				(void)StorePrepared(&store, id, request->push_data_cursor, permutation, spirv);
+				if (permutation.handle.module != nullptr) {
+					ShaderDump::ForgetModule(permutation.handle.module);
+					cache.graphics.device.destroyShaderModule(permutation.handle.module, nullptr);
+				}
+				for (const auto& replay: permutation.handle.material_coverage) {
+					if (replay.module) cache.graphics.device.destroyShaderModule(replay.module, nullptr);
+				}
+			}
+		}
+		journal.End(old_id);
+		return ok;
+	}
+
+	std::shared_ptr<Loaded> Load(const RecordId& recorded_id) {
+		auto id = recorded_id;
+		{
+			const std::lock_guard lock(mutex);
+			if (const auto found = permutation_ids.find(id); found != permutation_ids.end()) id = found->second;
+			if (const auto found = loaded.find(id); found != loaded.end()) {
+				if (auto ready = found->second.lock()) return ready;
+			}
+		}
+		auto stored = store.LoadPermutation(id);
+		if (!stored) return nullptr;
+		auto result           = std::make_shared<Loaded>(cache.graphics.device);
+		result->program       = std::move(stored->program);
+		result->handle.id     = 1;
+		result->handle.module = CompileSPV(stored->spirv, cache.graphics.device);
+		if (result->handle.module == nullptr) return nullptr;
+		const std::lock_guard lock(mutex);
+		loaded[id] = result;
+		return result;
+	}
+
+	template <typename Body>
+	void Create(const RecordId& id, Body&& body) {
+		if (!journal.Begin(id)) {
+			failed.fetch_add(1, std::memory_order_relaxed);
+			return;
+		}
+		if (!body()) failed.fetch_add(1, std::memory_order_relaxed);
+		journal.End(id);
+	}
+
+	void Compute(const RecordId& id) {
+		Create(id, [&] {
+			const auto program = Load(id);
+			if (!program) return false;
+			PipelineJob job;
+			job.graphics     = &cache.graphics;
+			job.driver_cache = driver_cache;
+			job.compute      = true;
+			job.program      = &program->program;
+			job.module       = program->handle.module;
+			job.Run();
+			return job.result && job.result->pipeline;
+		});
+	}
+
+	void Graphics(const RecordId& id) {
+		Create(id, [&] {
+			const auto state = store.GraphicsPipeline(id);
+			if (!state || state->size() < sizeof(GraphicsRecipe)) return false;
+			GraphicsRecipe recipe;
+			std::memcpy(&recipe, state->data(), sizeof(recipe));
+			PipelineJob job;
+			if (recipe.vertex_count == 0 || recipe.vertex_count > job.vertex_info.size() ||
+			    state->size() != sizeof(recipe) + recipe.vertex_count * sizeof(ShaderVertexInputInfo) +
+			                         (recipe.pixel_active != 0 ? sizeof(ShaderPixelInputInfo) : 0u)) {
+				return false;
+			}
+			std::array<std::shared_ptr<Loaded>, 4> stages;
+			const auto*                            raw = state->data() + sizeof(recipe);
+			for (uint32_t i = 0; i < recipe.vertex_count; i++) {
+				stages[i] = Load(recipe.vertex[i]);
+				if (!stages[i]) return false;
+				std::memcpy(&job.vertex_info[i], raw, sizeof(ShaderVertexInputInfo));
+				raw += sizeof(ShaderVertexInputInfo);
+				job.vertex_info[i].stage = {.program = &stages[i]->program, .resources = &no_resources};
+				job.programs.vertex[i]   = stages[i]->handle;
+			}
+			if (recipe.pixel_active != 0) {
+				stages[3] = Load(recipe.pixel);
+				if (!stages[3]) return false;
+				std::memcpy(&job.pixel_info.emplace(), raw, sizeof(ShaderPixelInputInfo));
+				job.pixel_info->stage = {.program = &stages[3]->program, .resources = &no_resources};
+				job.programs.pixel    = stages[3]->handle;
+			}
+			job.graphics      = &cache.graphics;
+			job.driver_cache  = driver_cache;
+			job.rendering     = recipe.rendering;
+			job.vertex_input  = recipe.vertex_input;
+			job.vertex_count  = recipe.vertex_count;
+			job.static_params = recipe.static_params;
+			job.Run();
+			return job.allocation_result == vk::Result::eSuccess && job.result && job.result->pipeline;
+		});
+	}
+};
+
+bool PipelineCache::PrepareShaders(const std::function<bool(const PrepareProgress&)>& report) {
+	auto& cache = *m_program_cache;
+	if (!cache.prepared) return false;
+	ProgramCache::Prepare prepare(cache, m_driver_cache);
+	// The game is not running: all cores but one, bounded by memory (a large translation takes a
+	// few hundred MiB).
+	const auto threads   = std::clamp(std::thread::hardware_concurrency(), 2u, 7u) - 1u;
+	auto       last_save = std::chrono::steady_clock::now();
+	bool       stopped   = false;
+	const auto run = [&](PrepareProgress::Stage stage, size_t total, const std::function<void(size_t)>& item) {
+		std::atomic<size_t>      next {0};
+		std::atomic<uint32_t>    done {0};
+		std::vector<std::thread> workers;
+		for (uint32_t i = 0; i < std::min<size_t>(threads, total); i++) {
+			workers.emplace_back([&] {
+				for (auto index = next.fetch_add(1); index < total; index = next.fetch_add(1)) {
+					item(index);
+					done.fetch_add(1, std::memory_order_relaxed);
+				}
+			});
+		}
+		const auto progress = [&] {
+			return PrepareProgress {stage, done.load(std::memory_order_relaxed), static_cast<uint32_t>(total),
+			                        prepare.failed.load(std::memory_order_relaxed)};
+		};
+		for (auto now = progress(); now.done < total; now = progress()) {
+			if (!report(now)) { // finish what is being translated, start nothing new
+				stopped = true;
+				next    = total;
+				break;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			// Android may end the app at any time: keep what the driver compiled so far.
+			if (stage == PrepareProgress::Stage::Pipelines &&
+			    std::chrono::steady_clock::now() - last_save > std::chrono::seconds(20)) {
+				(void)WriteDriverCacheFile();
+				last_save = std::chrono::steady_clock::now();
+			}
+		}
+		for (auto& worker: workers) worker.join();
+		(void)report(progress());
+	};
+	const auto programs = cache.prepared->Programs();
+	run(PrepareProgress::Stage::Programs, programs.size(), [&](size_t i) { prepare.Program(programs[i]); });
+	cache.prepared->Flush();
+	if (m_driver_cache != nullptr && !stopped) {
+		const auto graphics = cache.prepared->GraphicsPipelines();
+		const auto compute  = cache.prepared->ComputePipelines();
+		run(PrepareProgress::Stage::Pipelines, graphics.size() + compute.size(), [&](size_t i) {
+			if (i < compute.size()) {
+				prepare.Compute(compute[i]);
+			} else {
+				prepare.Graphics(graphics[i - compute.size()]);
+			}
+		});
+		m_driver_cache_dirty = true;
+		Save();
+	}
+	PipelineCacheLog("Prepared shaders: done, {} items could not be prepared", prepare.failed.load());
+	return true;
+}
 
 template <typename Key, typename Hash, typename MakeJob>
 PipelineCache::Pipeline* PipelineCache::PollPipeline(
@@ -2512,6 +2984,11 @@ PipelineCache::PipelineCache(GraphicContext& graphics)
 		                 "save only after shader workers stop on clean exit");
 	}
 #endif
+	if (Config::PreparedShadersEnabled()) {
+		if (const auto title_id = PipelineCacheTitleId(); !title_id.empty()) {
+			m_program_cache->OpenPrepared(title_id);
+		}
+	}
 	if (Config::ShaderDiskCacheEnabled()) {
 		if (const auto title_id = PipelineCacheTitleId(); !title_id.empty()) {
 			m_program_cache->OpenDiskCache(title_id);
@@ -3498,6 +3975,7 @@ PipelineCache::Pipeline* PipelineCache::GetGraphicsPipeline(
 		}
 		job->programs      = programs;
 		job->static_params = key.static_params;
+		if (!coverage_replay) m_program_cache->RecordGraphics(key, vertex_info, ps_input_info);
 		return job;
 	}, /*blocking=*/m_graphics_readiness.BlockGraphicsPipeline(coverage_replay),
 	   coverage_replay ? nullptr : &command.GetContext().GetCommandScheduler(),
@@ -3528,6 +4006,7 @@ PipelineCache::GetComputePipeline(const ShaderComputeInputInfo& input_info,
 		job->compute      = true;
 		job->program      = input_info.stage.program;
 		job->module       = compute_program.module;
+		m_program_cache->RecordCompute(compute_program.id);
 		return job;
 	}, /*blocking=*/true);
 	EXIT_IF(pipeline == nullptr);
@@ -3548,6 +4027,7 @@ PipelineCache::TryGetMeshEmulationPipeline(const ShaderVertexInputInfo& mesh_inp
 		job->compute      = true;
 		job->program      = mesh_input.stage.program;
 		job->module       = mesh_program.module;
+		m_program_cache->RecordCompute(mesh_program.id);
 		LOGF("Mesh emulation: compute pipeline MS=0x%016" PRIx64 " threads=%u vertices=%u "
 		     "primitives=%u\n",
 		     mesh_input.stage.program->shader_hash, mesh_input.mesh.threads_num[0],
@@ -3568,6 +4048,7 @@ PipelineCache::GetMeshEmulationPipeline(const ShaderVertexInputInfo& mesh_input,
 		job->compute      = true;
 		job->program      = mesh_input.stage.program;
 		job->module       = mesh_program.module;
+		m_program_cache->RecordCompute(mesh_program.id);
 		return job;
 	}, /*blocking=*/true);
 	EXIT_IF(pipeline == nullptr);

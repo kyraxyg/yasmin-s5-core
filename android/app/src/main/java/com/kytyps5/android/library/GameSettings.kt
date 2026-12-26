@@ -1,5 +1,6 @@
 package com.kytyps5.android.library
 
+import com.kytyps5.android.AstroTuning
 import com.kytyps5.android.PresentationOptions
 import com.kytyps5.android.RenderScale
 import com.kytyps5.android.ShadowScale
@@ -70,6 +71,7 @@ data class GameSettings(
     val demonsSoulsLiteLighting: Boolean = false,
     val demonsSoulsLiteGeometry: Boolean = false,
     val presentationOverrides: Map<String,String> = emptyMap(),
+    val astro: AstroTuning = AstroTuning(),
 ) {
     /** Four user-facing groups. Retain legacy fields for reversible migration. */
     fun withDsPatchGroups(shadows: Boolean, reflectionsWater: Boolean, details: Boolean, camera: Boolean): GameSettings =
@@ -121,6 +123,8 @@ data class GameSettings(
         .put("shadowScale", shadowScale?.storageValue ?: JSONObject.NULL)
         .put("env", JSONArray(envVars.map { it.toString() }))
         .put("presentation", JSONObject(PresentationOptions.normalize(presentationOverrides)))
+        .put("astroFoliage", astro.foliage)
+        .put("astroTextures", astro.textures)
         .put("hud", hud ?: JSONObject.NULL)
         .put("hudMode", hudMode?.storageValue ?: JSONObject.NULL)
         .put("touchControls", touchControls ?: JSONObject.NULL)
@@ -254,6 +258,9 @@ data class GameSettings(
                     resolution = Resolution.entries.firstOrNull { it.storageValue == obj.stringOr("resolution") },
                     envVars = EnvVars.parse((0 until env.length()).joinToString("\n") { env.stringAt(it) }).vars,
                     presentationOverrides = overrides,
+                    astro = AstroTuning(
+                        obj.optInt("astroFoliage", AstroTuning.DEFAULT_FOLIAGE).coerceIn(AstroTuning.CHOICES),
+                        obj.optInt("astroTextures", AstroTuning.DEFAULT_TEXTURES).coerceIn(AstroTuning.CHOICES)),
                     hud = obj.optionalBoolean("hud"),
                     hudMode = HudMode.entries.firstOrNull { it.storageValue == obj.stringOr("hudMode") },
                     touchControls = obj.optionalBoolean("touchControls"),

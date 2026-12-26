@@ -1,0 +1,68 @@
+#ifndef EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PIPELINE_SHADERENVIRONMENT_H_
+#define EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PIPELINE_SHADERENVIRONMENT_H_
+
+namespace Libs::Graphics {
+
+// Part of the signature of prepared shaders (preparedShaders.h).
+inline constexpr const char* TranslationEnvironment[] = {
+    "KYTY_BDA_WRITES",
+    "KYTY_CLAMP_SAMPLER_SHADERS",
+    "KYTY_DEFAULT_SAMPLER_CLAMP",
+    "KYTY_DS_DPP_SKIP_INACTIVE",
+    "KYTY_DS_HALF_RATE",
+    "KYTY_DS_LDS64_STORAGE",
+    "KYTY_DS_MATRIX",
+    "KYTY_DS_PC_DPP",
+    "KYTY_DS_PC_RENDER_PARITY",
+    "KYTY_LANE_BRANCHES_HAZARDS",
+    "KYTY_LANE_BRANCHES_ONLY",
+    "KYTY_LANE_BRANCHES_REGION_SKIP",
+    "KYTY_LANE_BRANCHES_SKIP",
+    "KYTY_LOOP_GUARD",
+    "KYTY_LOOP_GUARD_N",
+    "KYTY_MESH_BOUNDS",
+    "KYTY_MESH_CULL_BAD",
+    "KYTY_MESH_DEFINED_OUTPUTS",
+    "KYTY_MESH_MERGE_UBO",
+    "KYTY_RT_HALF",
+    "KYTY_RT_HALF_CHECK",
+    "KYTY_RT_HALF_LOOP",
+    "KYTY_RT_HALF_LOOP_LANES",
+    "KYTY_RT_HALF_RETRACE_ODD",
+    "KYTY_RT_HALF_RETRACE_RED",
+    "KYTY_RT_HALF_RETRACE_SAMPLES",
+    "KYTY_SRT_VARIANT_READS",
+    "KYTY_WAVE_SLICES_ONLY",
+    "KYTY_WAVE_SLICES_SKIP",
+    "KYTY_WQM_LANE_FOLD_ONLY",
+    "KYTY_WQM_LANE_FOLD_SKIP",
+};
+
+// Read under src/graphics/shader, but only while descriptors are resolved for a draw (or for
+// logging): results do not depend on them.
+inline constexpr const char* RunTimeEnvironment[] = {
+    "KYTY_ASTRO_FOLIAGE", // a program's variant is part of its recorded inputs
+    "KYTY_ASTRO_PERF",
+    "KYTY_ASTRO_SRT_ARITHMETIC",
+    "KYTY_DS_LOOKUP_FAST",
+    "KYTY_DS_SRT_EXACT",
+    "KYTY_DS_SRT_EXACT_BUFFER_REBASE",
+    "KYTY_DS_SRT_EXTENDED_BATCH",
+    "KYTY_DS_SRT_OBSERVED_USER_DATA",
+    "KYTY_DS_SRT_ORDERED_FLAT",
+    "KYTY_DS_SRT_ROOT_REPLAY",
+    "KYTY_LANE_BRANCHES_LOG",
+    "KYTY_SRT_EXACT_SLOTS",
+    "KYTY_SRT_MEMO_REBASE",
+    "KYTY_SRT_MEMO_REPORT",
+    "KYTY_SRT_MEMO_SLOTS",
+    "KYTY_SRT_MEMO_TRACE",
+    "KYTY_TABLE_READS",
+    "KYTY_UFC6_EXACT_SRT",
+    "KYTY_UFC6_PERF",
+    "KYTY_UFC6_PURE_SRT",
+};
+
+} // namespace Libs::Graphics
+
+#endif // EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_PIPELINE_SHADERENVIRONMENT_H_

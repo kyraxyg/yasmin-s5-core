@@ -5,6 +5,7 @@
 #include "graphics/host_gpu/graphicContext.h"
 #include "graphics/host_gpu/renderer/image/image.h"
 #include "graphics/host_gpu/renderer/image/imageFormatList.h"
+#include "graphics/host_gpu/renderer/image/mipSkip.h"
 
 #include <algorithm>
 #include <atomic>
@@ -350,6 +351,7 @@ vk::ImageView Image::FindView(const ImageViewInfo& view_info) {
 		const auto layers = HostLayers();
 		// TextureCache::UseLevel makes sure that this level has memory.
 		const auto end         = normalized.base_level + normalized.level_count;
+		normalized.min_lod     = MipSkip::MinLod(normalized.min_lod, normalized.base_level, m_host_level);
 		normalized.base_level  = std::max(normalized.base_level, m_host_level) - m_host_level;
 		normalized.level_count = std::max(end, m_host_level + 1) - m_host_level - normalized.base_level;
 		const bool cube = normalized.type == vk::ImageViewType::eCube ||

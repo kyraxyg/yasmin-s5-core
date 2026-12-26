@@ -1700,6 +1700,7 @@ void DefineGetBdaPointer(EmitterState& state) {
 
 uint32_t EmitAtomic32(ValueEmitContext& ctx, const IR::Inst& inst) {
 	const auto& mem = ctx.Memory(inst);
+	if (mem.elided) return ConstantU32(ctx.state, 0u);
 	if (mem.kind == IR::ResourceKind::IndirectBuffer) {
 		return EmitIndirectBdaAtomic(ctx, inst, false, [&](uint32_t pointer) {
 			const auto old = EmitAtomicOperation(ctx, inst, pointer, spv::ScopeDevice);
@@ -1719,6 +1720,7 @@ uint32_t EmitAtomic32(ValueEmitContext& ctx, const IR::Inst& inst) {
 uint32_t EmitBufferAtomic64(ValueEmitContext& ctx, const IR::Inst& inst) {
 	const auto& mem   = ctx.Memory(inst);
 	auto&       state = ctx.state;
+	if (mem.elided) return ConstantU64(state, 0u);
 	if (mem.kind == IR::ResourceKind::IndirectBuffer) {
 		return EmitIndirectBdaAtomic(ctx, inst, true, [&](uint32_t pointer) {
 			const auto old = EmitAtomicOperation(ctx, inst, pointer, spv::ScopeDevice);
@@ -1796,6 +1798,7 @@ void EmitSharedAtomic64(ValueEmitContext& ctx, const IR::Inst& inst) {
 uint32_t EmitBufferFloatAtomic(ValueEmitContext& ctx, const IR::Inst& inst) {
 	const auto& mem       = ctx.Memory(inst);
 	const bool  max_value = inst.GetOpcode() == IR::ValueOpcode::BufferAtomicFMax32;
+	if (mem.elided) return ConstantU32(ctx.state, 0u);
 	if (mem.kind == IR::ResourceKind::IndirectBuffer) {
 		return EmitIndirectBdaAtomic(ctx, inst, false, [&](uint32_t pointer) {
 			return AtomicUpdate(ctx.state, pointer, IR::ResourceKind::Buffer, [&](uint32_t old) {

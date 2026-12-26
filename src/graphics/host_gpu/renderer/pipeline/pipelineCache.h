@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <thread>
 #include <span>
@@ -156,6 +157,18 @@ public:
 	// not live VkPipeline objects (a draw can still hold one while binding images).
 	// Safe only after all pending pipeline jobs and the GPU timeline have drained.
 	[[nodiscard]] bool ReleaseDriverCacheForImageOom(CommandScheduler& scheduler);
+
+	// --prepare-shaders: without a game running, makes everything the title's recorded recipes ask
+	// for (preparedShaders.h) and stores it. Blocks; report runs on the calling thread about ten
+	// times a second and ends the run by returning false. False when nothing can be stored.
+	struct PrepareProgress {
+		enum class Stage : uint8_t { Programs, Pipelines };
+		Stage    stage  = Stage::Programs;
+		uint32_t done   = 0;
+		uint32_t total  = 0;
+		uint32_t failed = 0;
+	};
+	bool PrepareShaders(const std::function<bool(const PrepareProgress&)>& report);
 
 	struct Pipeline {
 		vk::PipelineLayout      pipeline_layout       = nullptr;

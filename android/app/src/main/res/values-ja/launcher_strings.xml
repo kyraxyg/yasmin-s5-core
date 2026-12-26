@@ -383,4 +383,26 @@
     <string name="ui_381" formatted="false">"GPUメモリ不足"</string>
     <string name="ui_382" formatted="false">"原因を調べるには、設定 → デバッグ → GPUクラッシュを選び、ゲームをもう一度起動してください。"</string>
     <string name="ui_383" formatted="false">"この値を使うゲームはわずかです。映像は常に画面全体に表示されます。鮮明さは下の内部解像度で決まります。"</string>
+    <string name="ui_384" formatted="false">"シェーダーを準備"</string>
+    <string name="ui_385" formatted="false">"準備する"</string>
+    <string name="ui_386" formatted="false">"停止"</string>
+    <string name="ui_387" formatted="false">"開始しています…"</string>
+    <string name="ui_388" formatted="false">"現在の処理を完了しています…"</string>
+    <string name="ui_389" formatted="false">"ステップ 1/2 · シェーダー %1$s / %2$s"</string>
+    <string name="ui_390" formatted="false">"ステップ 2/2 · パイプライン %1$s / %2$s"</string>
+    <string name="ui_391" formatted="false">"ゲームは起動しません。いつでも停止でき、完了した分は保存されます。"</string>
+    <string name="ui_392" formatted="false">"以前のプレイ中に記録されたシェーダーを事前に変換し、プレイ中の変換を不要にします。初回は数分かかることがあります。本体を充電し、熱がこもらないようにしてください。アプリやドライバーの更新後は再度実行してください。"</string>
+    <string name="ui_393" formatted="false">"まだ準備するものがありません。一度プレイすると、その間にシェーダーが記録されます。"</string>
+    <string name="ui_394" formatted="false">"準備完了: プログラム %1$s、パイプライン %2$s（失敗 %3$s）。"</string>
+    <string name="ui_395" formatted="false">"準備を停止しました。完了した分は保存され、残りは次回続行します。"</string>
+    <string name="ui_396" formatted="false">"このゲームのシェーダーは準備できません。"</string>
+    <string name="ui_397" formatted="false">"準備が途中で終了しました。続けるにはもう一度ボタンを押してください。"</string>
+    <string name="ui_398" formatted="false">"植物と草"</string>
+    <string name="ui_399" formatted="false">"高速"</string>
+    <string name="ui_400" formatted="false">"静止"</string>
+    <string name="ui_401" formatted="false">"「高速」は見た目を変えずに、画像に不要な処理を省きます。「静止」は植物の揺れも止めます。"</string>
+    <string name="ui_402" formatted="false">"テクスチャメモリ"</string>
+    <string name="ui_403" formatted="false">"削減"</string>
+    <string name="ui_404" formatted="false">"最小"</string>
+    <string name="ui_405" formatted="false">"大きなテクスチャの最も細かい部分を読み込みません。メモリ不足で Android がゲームを終了する場合に有効です。"</string>
 </resources>
