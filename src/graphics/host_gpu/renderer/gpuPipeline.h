@@ -69,6 +69,7 @@ private:
 
 	uint32_t                                 m_depth = kMaxQueued; // front only
 	uint32_t                                 m_depth_age = 0;      // front only
+	bool                                     m_quiet_wanted = false; // front only
 	mutable std::mutex                       m_mutex;
 	std::condition_variable                  m_work;
 	std::condition_variable                  m_done;
@@ -81,6 +82,9 @@ private:
 	bool                                     m_sleeping      = false;
 	uint32_t                                 m_full_waiters  = 0;
 	uint32_t                                 m_drain_waiters = 0;
+	// QuietHandoff: no wake-up without a thread that can go on (written under m_mutex).
+	bool                                     m_quiet         = false;
+	uint32_t                                 m_full_target   = 0; // the waiting front goes on below it
 	std::atomic<uint32_t>                    m_full_waiters_hint {0};
 	// KYTY_PIPE_SPIN (pipeSpin.h): lock-free mirrors that the spinning waits poll. Written under
 	// m_mutex, read without it: jobs queued or taken but unfinished (m_jobs.size() + m_running),

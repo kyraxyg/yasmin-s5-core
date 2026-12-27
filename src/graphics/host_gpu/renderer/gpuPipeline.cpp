@@ -153,6 +153,18 @@ bool BatchEnabled() {
 	return LiveKnobs::Int("pipe_batch", env_on ? 1 : 0) != 0;
 }
 
+// KYTY_PIPE_QUIET=1 (live key pipe_quiet): the handoff wakes a thread only when that thread sleeps
+// and can go on, and a front that found the queue full sleeps until half of it is recorded. Without
+// it every job costs two wake-ups here and one on the front, each a system call even when no thread
+// waits, and a full queue wakes the front for every single slot.
+bool QuietHandoff() {
+	static const bool env_on = [] {
+		const char* value = std::getenv("KYTY_PIPE_QUIET");
+		return value != nullptr && std::strcmp(value, "1") == 0;
+	}();
+	return LiveKnobs::Int("pipe_quiet", env_on ? 1 : 0) != 0;
+}
+
 uint32_t QueueDepth() {
 	const auto clamp = [](int64_t depth) {
 		return static_cast<uint32_t>(std::clamp<int64_t>(depth, 1, RecordThread::kMostQueued));
@@ -208,31 +220,39 @@ void* RecordThread::Entry(void* self) {
 }
 
 void RecordThread::Enqueue(Common::UniqueFunction<void>&& job) {
-	if ((m_depth_age++ & 255u) == 0u) m_depth = QueueDepth();
+	if ((m_depth_age++ & 255u) == 0u) {
+		m_depth        = QueueDepth();
+		m_quiet_wanted = QuietHandoff();
+	}
+	const bool quiet = m_quiet_wanted;
 	const uint32_t most = m_depth;
 	// One pipe_full wait over the spin and the sleep.
 	std::optional<Common::PerfStats::ScopedWait> full_wait;
 	if (m_outstanding.load(std::memory_order_relaxed) >= most + 1) {
 		full_wait.emplace(Common::PerfStats::Wait::GpuPipeFull);
-		(void)PipeSpin::SpinFor(PipeSpin::Current(), [this, most] {
-			return m_outstanding.load(std::memory_order_acquire) < most + 1;
-		});
+		if (!quiet) {
+			(void)PipeSpin::SpinFor(PipeSpin::Current(), [this, most] {
+				return m_outstanding.load(std::memory_order_acquire) < most + 1;
+			});
+		}
 	}
 	std::unique_lock lock(m_mutex);
+	m_quiet = quiet;
 	if (m_jobs.size() + m_running >= most + 1) {
 		if (!full_wait) {
 			full_wait.emplace(Common::PerfStats::Wait::GpuPipeFull);
 		}
 		++m_full_waiters;
 		m_full_waiters_hint.store(m_full_waiters, std::memory_order_relaxed);
-		m_done.wait(lock, [this, most] { return m_jobs.size() + m_running < most + 1; });
+		m_full_target = quiet ? most + 1 - most / 2 : most + 1;
+		m_done.wait(lock, [this] { return m_jobs.size() + m_running < m_full_target; });
 		--m_full_waiters;
 		m_full_waiters_hint.store(m_full_waiters, std::memory_order_relaxed);
 	}
 	m_jobs.push_back(std::move(job));
 	m_outstanding.fetch_add(1, std::memory_order_relaxed);
 	m_queued.fetch_add(1, std::memory_order_release);
-	if (!m_batch || m_sleeping) {
+	if (m_sleeping || (!m_batch && !quiet)) {
 		m_work.notify_one();
 	}
 }
@@ -296,6 +316,7 @@ void RecordThread::Run(const std::stop_token& stop) {
 	std::deque<Common::UniqueFunction<void>> batch;
 	for (;;) {
 		const bool batched = BatchEnabled();
+		bool       quiet   = false;
 		// KYTY_PIPE_SPIN: the next job usually follows within microseconds (the front's inline
 		// packet after a drain); spinning saves a futex sleep here and a wake-up on the front.
 		(void)PipeSpin::SpinFor(PipeSpin::Current(), [&] {
@@ -304,6 +325,7 @@ void RecordThread::Run(const std::stop_token& stop) {
 		{
 			std::unique_lock lock(m_mutex);
 			m_batch    = batched;
+			quiet      = m_quiet;
 			m_sleeping = true;
 			m_work.wait(lock, [&] { return stop.stop_requested() || !m_jobs.empty(); });
 			m_sleeping = false;
@@ -320,7 +342,7 @@ void RecordThread::Run(const std::stop_token& stop) {
 			m_running = static_cast<uint32_t>(batch.size());
 			m_busy    = true;
 		}
-		if (!batched) {
+		if (!batched && !quiet) {
 			m_done.notify_all(); // a slot is free
 		}
 		const size_t batch_size = batch.size();
@@ -337,7 +359,7 @@ void RecordThread::Run(const std::stop_token& stop) {
 				m_outstanding.fetch_sub(1, std::memory_order_release);
 				continue;
 			}
-			bool wake = !batched;
+			bool wake = false;
 			{
 				std::lock_guard lock(m_mutex);
 				m_running = static_cast<uint32_t>(batch_size - (bi + 1u));
@@ -346,7 +368,8 @@ void RecordThread::Run(const std::stop_token& stop) {
 				}
 				m_outstanding.fetch_sub(1, std::memory_order_release);
 				// Batched: wake the front only if it waits for a slot, or for a drain that is now done.
-				wake = wake || m_full_waiters != 0 ||
+				wake = (!batched && !m_quiet) ||
+				       (m_full_waiters != 0 && (!m_quiet || m_jobs.size() + m_running < m_full_target)) ||
 				       (m_drain_waiters != 0 && m_running == 0 && m_jobs.empty());
 			}
 			if (wake) {

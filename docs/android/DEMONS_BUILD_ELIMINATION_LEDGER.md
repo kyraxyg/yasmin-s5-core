@@ -1720,3 +1720,14 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   chose, for the same request and unchanged geometry; 2 checks each hit against the full search ([IMAGE_MEMO] in the log).
   About half of the record thread's time in FindImage (6.6 % of its samples) is that search. Off by default, not measured yet.
   No Demon's Souls branch was cut.
+  158's run 52097350497 failed: the memo's declarations stood inside the part of textureCache.h that
+  tests/manual/empty_image_range_cache_test.py compiles on its own. No APK.
+- 159: 158 with the declarations moved. Revision c84148d7, run 52097785383, artifact 17971617206, APK SHA-256
+  fbc7f35b16a05fe9946e41ec440e66d098d2b9884ffdf3f7d029c95d2c91aaf0. image_memo=2: more than 8 million hits checked, none wrong. FindImage
+  falls from 6.6 to 3.4 % of the record thread's samples, but no gain in the game: 10.7 and 11.6 fps without, 11.3 with
+  image_memo=1, 11.1 and 11.1 with bind-memo=11 as well (record thread 77 to 79 ms per frame in all). CPU 88 to 92 C. Both stay off.
+  With kernel samples: 13 % of the record thread's time is in the kernel, 4 % of it wake-ups of the front, 4 % pread of
+  uploads above 1 MiB, 2.4 % mprotect. 1,200 page faults per frame, 58 % of them on the guest's job threads.
+- 160 (this change): KYTY_PIPE_QUIET=1 / live pipe_quiet=1 (default off): the front/record handoff wakes only a thread that sleeps
+  and can go on, and a front that found the queue full sleeps until half of it is recorded. For every title, without a
+  switch: a guest semaphore signal makes no wake-up call when it frees no waiter. Not measured yet. No Demon's Souls branch was cut.

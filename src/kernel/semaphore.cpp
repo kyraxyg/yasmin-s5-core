@@ -59,7 +59,7 @@ private:
 
 	void AddWaiter(WaitingThread* waiter);
 	void RemoveWaiter(WaitingThread* waiter);
-	void WakeWaiters();
+	bool WakeWaiters();
 
 	Common::Mutex               m_mutex;
 	Common::CondVar             m_cond_var;
@@ -143,9 +143,8 @@ KernelSemaPrivate::Result KernelSemaPrivate::Signal(int signal_count) {
 
 	m_count += signal_count;
 
-	WakeWaiters();
-
-	m_cond_var.SignalAll();
+	// Waiters sleep until they are marked ready; without a new one there is nobody to wake.
+	if (WakeWaiters()) m_cond_var.SignalAll();
 
 	return Result::Ok;
 }
@@ -170,14 +169,17 @@ void KernelSemaPrivate::RemoveWaiter(WaitingThread* waiter) {
 	}
 }
 
-void KernelSemaPrivate::WakeWaiters() {
+bool KernelSemaPrivate::WakeWaiters() {
+	bool any = false;
 	for (auto* waiter: m_waiting_threads) {
 		if (!waiter->ready && waiter->need_count <= m_count) {
 			m_count -= waiter->need_count;
 			waiter->result = Result::Ok;
 			waiter->ready  = true;
+			any            = true;
 		}
 	}
+	return any;
 }
 
 KernelSemaPrivate::Result KernelSemaPrivate::Wait(int need_count, uint32_t* ptr_micros) {
@@ -459,7 +461,7 @@ public:
 
 		m_count++;
 		SyncGuest();
-		m_cond_var.Signal();
+		if (m_waiters != 0) m_cond_var.Signal();
 
 		return OK;
 	}
