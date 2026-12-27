@@ -1958,10 +1958,17 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   submission waits for it. In the profile of 168 these copies take 10 % of the record thread. The FSR 4 log line has the time the GPU waits between the first
   and the last pass (gap). host_copies_tests passes on the Mac with the thread sanitizer. Not measured yet. No Demon's Souls branch was cut.
 - 182 results (959e3426, run 52177044431, artifact 18003052132, APK SHA-256
-  df5f8d05f83f282ec7a0471aa7e0f634bf3c8b92bb41a03c6092589cbfaa9e9e, same signer, installed). FSR 4 on the NPU, same scene and sky colour. async_upload=0
-  11.2 fps, 1: 11.4 / 11.1 fps: no gain in fps, but the recorder needs 32,800 to 32,900 cycles per item against 36,000 to 36,200 (9 % less). GPU busy 75 to 87 ms of a
+  df5f8d05f83f282ec7a0471aa7e0f634bf3c8b92bb41a03c6092589cbfaa9e9e, same signer, installed). FSR 4 on the NPU, same scene and sky colour. 11.1 to
+  11.4 fps. The async_upload and diag_indices phases are void: the live settings were written with the wrong separator and did not apply. GPU busy 75 to 87 ms of a
   frame of 89 ms: the GPU limits. The GPU waits 4.5 to 5.4 ms per frame between FSR 4's first and last pass, the NPU runs 3.8 to 5.5 ms of it. CPU 88 to 90 C.
-  diag_indices=3 left the GPU time unchanged this time, so its two phases say nothing about the CPU's limit.
 - 183 (this change): the GPU writes FSR 4's first pass straight into the NPU's memory and reads the output there (dma-buf import), when the driver can; else as
   before. Alone on the device with a run every 70 ms: 2.8 ms per run against 5.3 with copies, same output bytes. The system driver has no such import, the way back to
   copies passes there (35.8 dB); the import itself is not tested yet. No Demon's Souls branch was cut.
+- 183 results (fb93add6, run 52179352459, artifact 18002504552, APK SHA-256
+  4de3b93111ad04b5ca5053e037b7b95e64673d6ad5a7572fbd997093e8bca922, same signer, installed). FSR 4, two starts, same scene and sky colour. The driver imports the
+  NPU's memory: the NPU runs 2.8 to 3.2 ms and the GPU waits 3.2 to 4.2 ms (182: 3.8 to 5.5 and 4.5 to 5.4). No gain in fps outside the spread.
+  async_upload off 11.5 / 11.4, on 11.3 / 11.4 fps; with diag_indices=3 off 14.8 / 14.5, on 14.4 / 14.3: no gain, stays off, closed. mesh_hoist=1 (with
+  async_upload=1) 11.3 / 10.9 against 10.9 / 10.8: within the spread.
+  Where the GPU's 80 to 82 ms go: 46 to 54 ms are left with three indices per draw, 68 to 74 with one pixel per pass. Without the triangles the CPU limits at 14.3 to
+  14.8 fps (one phase each of 10.9 and 12.7 in the first start). CPU 88 to 95 C.
+  With the camera turning (4 s video) edges stay sharp and there are no trails. Flying leaves are dark or black, with GSR 2 too.
