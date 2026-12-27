@@ -1989,3 +1989,9 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   against 82.3 / 82.7 / 83.5 ms per frame, hottest CPU sensor 95 to 96 against 94 to 96 C. No fault seen in one still picture of each.
 - 185 (this change): both on by default. plant_steps acts only on Astro Bot's plant programs (by their hash), mesh_hoist defaults to 1 for Astro Bot only.
   KYTY_ASTRO_FOLIAGE_STEPS=0 and KYTY_MESH_HOIST=0 turn them off. Not looked at in motion yet. No Demon's Souls branch was cut.
+- 185 results (99085de1, run 52186976391, artifact 18005843908, APK SHA-256
+  d2e26de041865aa30a0602b2f0023175db362b22e5338a79430b4b189829c854, same signer, installed). FSR 4, new defaults against plant_steps=0 mesh_hoist=0, two phases each in
+  turn: GPU 76.5 / 76.8 against 80.1 / 79.4 ms per frame, 11.3 / 11.8 against 11.4 / 11.5 fps: the GPU's gain repeats, the frame rate's does not clearly. CPU 90 to
+  94 C. With the camera turning (4 s) no fault seen and no frame jumps back. With one generated frame per real one 23.2 frames per second are shown.
+- 186 (this change), for tests, off by default: KYTY_GPU_DRIVER=<folder> loads a Vulkan driver package (meta.json and its library) from there instead of the one chosen
+  in the app, after copying it into the app's own folder. All results up to 185 are with Gungnir 0.03-Alpha. No Demon's Souls branch was cut.

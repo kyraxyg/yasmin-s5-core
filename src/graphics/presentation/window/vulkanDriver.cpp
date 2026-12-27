@@ -4,6 +4,7 @@
 #include "common/processExitHooks.h"
 #include "graphics/presentation/window/vulkanDriverLoader.h"
 
+#include <SDL3/SDL_system.h>
 #include <SDL3/SDL_vulkan.h>
 
 #include <array>
@@ -271,6 +272,30 @@ std::optional<std::string> NativeLibraryDirectory() {
 	return std::filesystem::path(info.dli_fname).parent_path().string() + "/";
 }
 
+// KYTY_GPU_DRIVER=<folder>: a driver package (meta.json and its library) for tests, in place of the
+// one chosen in the app. It is copied into the app's own folder first, because the linker loads
+// nothing from shared storage. Empty when there is none or it cannot be copied.
+std::string TestDriverDirectory() {
+	namespace fs            = std::filesystem;
+	const char* const from  = std::getenv("KYTY_GPU_DRIVER");
+	if (from == nullptr || *from == '\0') return {};
+	const char* const root = SDL_GetAndroidInternalStoragePath();
+	if (root == nullptr) return {};
+	const auto      target = fs::path(root) / "gpu_driver_test";
+	std::error_code ec;
+	fs::remove_all(target, ec);
+	ec.clear();
+	fs::create_directories(target, ec);
+	for (fs::directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
+		if (it->is_regular_file(ec)) fs::copy_file(it->path(), target / it->path().filename(), ec);
+	}
+	if (ec) {
+		Report(fmt::format("GPU driver: copying {} failed: {}", from, ec.message()));
+		return {};
+	}
+	return target.string();
+}
+
 PFN_vkGetInstanceProcAddr OpenCustomDriver(const std::string& directory) {
 	const auto package = ReadDriverPackage(directory);
 	if (!package) {
@@ -394,6 +419,9 @@ bool CustomDriverActive() {
 
 PFN_vkGetInstanceProcAddr LoadInstanceProcAddr() {
 	auto& state = State();
+#if defined(KYTY_ANDROID)
+	if (auto test = TestDriverDirectory(); !test.empty()) state.custom_directory = std::move(test);
+#endif
 	if (!state.custom_directory.empty()) {
 #if defined(KYTY_ANDROID)
 		state.custom_gipa = OpenCustomDriver(state.custom_directory);
