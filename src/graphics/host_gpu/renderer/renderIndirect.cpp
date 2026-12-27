@@ -240,6 +240,8 @@ IndirectDrawFixup::Output IndirectDrawFixup::Dispatch(CommandBuffer& buffer, uin
 	auto& fixup       = *static_cast<FixupParams*>(params);
 	fixup.destination = output.address;
 	const bool prev_compute_drained = buffer.ComputeBarrierJustEmitted();
+	const bool pass_open = buffer.IsRendering();
+	if (!pass_open) buffer.MarkGpu("misc-before-fixup"); // work not named by a region of its own
 	const auto command = buffer.Handle();
 	// Guest records were written by earlier shaders or copies of this command buffer; a reused
 	// ring range was read by earlier indirect draws.

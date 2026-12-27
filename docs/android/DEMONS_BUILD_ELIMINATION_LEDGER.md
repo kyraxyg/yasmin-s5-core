@@ -1583,3 +1583,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 141 (this change): KYTY_AUTO_LOD=2 (live auto_lod=2) sorts static index lists for the vertex cache and keeps every
   triangle and its corner order; blended draws keep the game's list. Off by default. MeshDecimateTests passed on the
   host. Frame rate not measured.
+- 140 on the device: revision edcbc3f8, run 52042008342, artifact 17949336177, APK SHA-256
+  2900e0e5328972f196cfaf209964497fd6ef2a62d8ef4da49fb4a480163f50ba. The sky is right with KYTY_PIPELINE_STATS on (one
+  load; every such load before was wrong), no draw was dropped. Price: pauses of 1.3 to 3.4 s during the first start.
+  Level start on foot: 10.1 to 10.3 fps, 91 to 92 ms GPU per frame, unchanged.
+- 141 on the device: revision 14f164a7, run 52043562063, artifact 17949227965, APK SHA-256
+  5dfdca0b713f0b40e50b4af2fb9487c2beb6375c7f98ba291306fa3c0178e871. auto_lod=2 gains nothing: the game's lists are sorted
+  already (0.978 vertex runs per triangle, 0.944 after sorting 5.1 million triangles); 9.9 to 10.0 fps with it, 9.8 and
+  10.1 without. Closed, stays off.
+- 142 (this change): diagnostics only. The GPU timer names image copies (img-up, img-down with the guest address), and
+  the log describes each kind of copy once.

@@ -54,6 +54,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <set>
 #include <span>
 #include <tuple>
 #include <unordered_map>
@@ -1819,7 +1820,36 @@ static void RetainGpuArraySlices(std::vector<vk::BufferImageCopy>& copies,
 	copies = std::move(selected);
 }
 
+// --perf-stats: closes the GPU time region "img-up" or "img-down" of one image copy; the hash is
+// the image's guest address. Every copy of a new kind is described once in the log.
+static void MarkImageCopy(CommandScheduler& scheduler, const char* kind, const ImageInfo& info, uint64_t bytes) {
+	if (!Common::PerfStats::Enabled()) return;
+	scheduler.Current().MarkGpu(kind, info.data.address);
+	static std::mutex                            mutex;
+	static std::set<std::pair<const char*, uint64_t>> seen;
+	const std::lock_guard                        lock(mutex);
+	if (seen.size() >= 512 || !seen.emplace(kind, info.data.address ^ (bytes << 1u)).second) return;
+	Log::PrintfAlways("[image-copy] %s 0x%016" PRIx64 " %ux%u layers=%u levels=%u format=%u tiled=%d bytes=%" PRIu64
+	                  "\n",
+	                  kind, info.data.address, info.extent.width, info.extent.height, info.resources.layers,
+	                  info.resources.levels, static_cast<uint32_t>(info.guest_format), info.IsTiled() ? 1 : 0, bytes);
+}
+
+template <typename Function>
+struct AtScopeEnd {
+	Function function;
+	explicit AtScopeEnd(Function f): function(std::move(f)) {}
+	~AtScopeEnd() { function(); }
+	KYTY_CLASS_NO_COPY(AtScopeEnd);
+};
+
+static void MarkBeforeImageCopy(CommandScheduler& scheduler) {
+	if (Common::PerfStats::Enabled() && !scheduler.Current().IsRendering()) scheduler.Current().MarkGpu("misc-image");
+}
+
 void TextureCache::UploadImage(Image& image, Buffer& source, uint64_t source_offset) {
+	MarkBeforeImageCopy(m_scheduler);
+	const AtScopeEnd mark([&] { MarkImageCopy(m_scheduler, "img-up", image.info, image.info.data.size); });
     DemonsPrelightTrace::Cache(m_scheduler.CurrentTick(),image,"upload_record",source_offset);
     if(Config::IsDsLightingDump() &&
        image.info.data.address==0x208a30000ull){
@@ -3817,6 +3847,8 @@ void TextureCache::DownloadImage(Image& image, Buffer& destination, uint64_t des
 		EXIT("TextureCache: invalid image download\n");
 	}
 	Common::PerfStats::Count(Common::PerfStats::Counter::ImageDownloadBytes, destination_size);
+	MarkBeforeImageCopy(m_scheduler);
+	const AtScopeEnd mark([&] { MarkImageCopy(m_scheduler, "img-down", image.info, destination_size); });
 	// Buffer copies address guest texels.
 	image.SetScaled(false);
 	if (UploadBinding(image) == BindingType::DepthTarget) {
