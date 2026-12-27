@@ -1829,3 +1829,18 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   stencil, indirect draws, shaders that write buffers, images or GDS. KYTY_DRAW_TRACE=<file> with live draw_trace=<frames> writes what
   each draw reads, to find out what names an object across frames. live diag_scissor=1 leaves one pixel per pass with a depth buffer
   (vertex cost without pixel cost). draw_visibility_tests passes on the device. No Demon's Souls branch was cut. Not measured yet.
+- With 168, TU_DEBUG=gmem (the driver's tiled mode) ended in VK_ERROR_DEVICE_LOST on the way to the level, like gmem,forcebin before. Closed.
+- 169 results (3c21742a, run 52126291562, artifact 17983306706, APK SHA-256
+  e715570c0cc8de36e8227fb355bf53db11830918addfe238e87f95b080ec5302, same signer, installed): Astro Bot level, same scene and sky
+  colour, two rounds. vis_skip=1 (count only): 30 % of the 2,745 colour draws, 40 % of the 409 prepass draws and 9 % of the 1,569 shadow
+  draws per frame belong to keys whose draws all put nothing on the screen; counting costs 3 ms of GPU time per frame. vis_skip=2:
+  12.0 / 12.0 fps against 11.7 / 11.7, items per frame 5,460 against 6,270, walks 72 / 68 ms against 88 / 90, GPU 78 / 76 ms against
+  81 / 80. vis_key=1 (the vertex program's user data in the key) recognises nothing, because that data changes every frame; everything is
+  counted then, which costs 18 ms of GPU time and makes 9.6 to 10 fps. Hottest CPU sensor 87 to 92 C. Pictures with the camera turning not
+  yet compared; default unchanged.
+- 170 (this change), all off by default: KYTY_SCENE_PARAMS=<Name=Value;...> hands Astro Bot's scene files (data/prein/spx/*.spx, plain XML:
+  LOD distances, occlusion culling, shadow maps, screen effects) to the game with other values; the changed copy lies in the app's own
+  folder and the game's folder is never written. KYTY_FILE_OVERLAY=<folder> does the same with whole files, for tests. live mem=<command>
+  finds and changes values in the game's memory while it runs (only with live knobs on). Tests on the device: scene_params_tests,
+  memory_search_tests, case_insensitive_path_tests pass; kernel_file_system_tests does not build with the NDK (std::atomic_ref), as before.
+  No Demon's Souls branch was cut. Not measured yet.

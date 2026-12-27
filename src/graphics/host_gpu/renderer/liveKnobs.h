@@ -30,6 +30,7 @@
 //                         to fix Astro") on a tablet with on-screen controls
 //   pad=<script>          timed left stick + buttons (libs/padScript.h), starting when the file
 //                         changes, e.g. pad=3000:128,0;400:128,0,cross;2000:128,0
+//   mem=<command>         finds and changes values in the game's memory (kernel/memorySearch.h)
 //   <name>=<integer>      any other key with a decimal integer value, read with Int() (A/B
 //                         phases of CPU-side options, e.g. cpu_place=1)
 //
@@ -43,6 +44,7 @@ struct Snapshot {
 	bool                     draw_marks = false;
 	int                      shake_seconds = 0;
 	std::string              pad_script;
+	std::string              memory_command;
 	// Other keys with integer values, in file order.
 	std::vector<std::pair<std::string, int64_t>> ints;
 	// One bit per IntBit of a name in `ints`: draws ask for many names, nearly all of them absent.

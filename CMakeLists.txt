@@ -930,6 +930,17 @@ add_executable(ds_swizzle_lanes_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/DsSwiz
 target_include_directories(ds_swizzle_lanes_tests PRIVATE ${inc_headers})
 add_executable(knob_defaults_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/KnobDefaultsTests.cpp")
 target_include_directories(knob_defaults_tests PRIVATE ${inc_headers})
+add_executable(memory_search_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/MemorySearchTests.cpp"
+	"${KYTY_SOURCE_DIR}/kernel/memorySearch.cpp"
+)
+target_link_libraries(memory_search_tests common)
+target_include_directories(memory_search_tests PRIVATE ${inc_headers})
+add_executable(scene_params_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/SceneParamsTests.cpp"
+	"${KYTY_SOURCE_DIR}/loader/sceneParams.cpp"
+)
+target_include_directories(scene_params_tests PRIVATE ${inc_headers})
 add_executable(draw_visibility_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/DrawVisibilityTests.cpp"
 	"${KYTY_SOURCE_DIR}/graphics/host_gpu/renderer/drawVisibility.cpp"
@@ -1121,6 +1132,8 @@ if(BUILD_TESTING)
 	add_test(NAME register_override COMMAND $<TARGET_FILE:register_override_tests>)
 	add_test(NAME walk_fan COMMAND $<TARGET_FILE:walk_fan_tests>)
 	add_test(NAME draw_visibility COMMAND $<TARGET_FILE:draw_visibility_tests>)
+	add_test(NAME scene_params COMMAND $<TARGET_FILE:scene_params_tests>)
+	add_test(NAME memory_search COMMAND $<TARGET_FILE:memory_search_tests>)
 	add_test(NAME ftz32 COMMAND $<TARGET_FILE:ftz32_tests>)
 	add_test(NAME bda_table_size COMMAND $<TARGET_FILE:bda_table_size_tests>)
 	add_test(NAME loop_guard COMMAND $<TARGET_FILE:loop_guard_tests>)

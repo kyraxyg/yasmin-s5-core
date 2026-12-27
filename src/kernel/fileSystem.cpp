@@ -1,5 +1,6 @@
 #include "kernel/fileSystem.h"
 #include "kernel/fileDescriptorLease.h"
+#include "kernel/gameFileEdits.h"
 
 #include "common/archive.h"
 #include "common/assert.h"
@@ -67,6 +68,7 @@ private:
 	struct HostPath {
 		std::filesystem::path path;
 		bool                  match_case = false; // a host directory, not an archive or no mount
+		std::string           app_path;           // the path below /app0, only while files are replaced
 	};
 
 	// Host path for a guest path, before case-insensitive matching.
@@ -264,9 +266,12 @@ std::filesystem::path MountPoints::ResolvePath(const std::string& mounted_name) 
 	// Case-insensitive matching may list a directory (slow on FUSE storage), so it runs outside
 	// the mount lock: other threads keep opening files meanwhile.
 	if (host.match_case) {
-		return m_case_resolver.Resolve(host.path);
+		host.path = m_case_resolver.Resolve(host.path);
 	}
 #endif
+	if (!host.app_path.empty()) {
+		if (auto edited = GameFileEdits::Find(host.app_path, host.path); !edited.empty()) return edited;
+	}
 	return std::move(host.path);
 }
 
@@ -298,9 +303,11 @@ MountPoints::HostPath MountPoints::MapToHost(const std::string& mounted_name) {
 			}
 		}
 #endif
-		const auto native_rel_path = Common::PathFromUtf8(rel_path);
+		const auto  native_rel_path = Common::PathFromUtf8(rel_path);
+		std::string app_path;
+		if (GameFileEdits::Active() && p.point == "/app0/") app_path = rel_path;
 		if (Common::IsArchivePath(p.dir)) {
-			return {p.dir / native_rel_path, false};
+			return {p.dir / native_rel_path, false, std::move(app_path)};
 		}
 
 #if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
@@ -308,7 +315,7 @@ MountPoints::HostPath MountPoints::MapToHost(const std::string& mounted_name) {
 			::printf("FileSystem: Windows-incompatible guest filename: %s\n", mounted_name.c_str());
 		}
 #endif
-		return {p.dir / native_rel_path, true};
+		return {p.dir / native_rel_path, true, std::move(app_path)};
 	}
 
 	// Unmounted guest paths must not fall through to the host filesystem.

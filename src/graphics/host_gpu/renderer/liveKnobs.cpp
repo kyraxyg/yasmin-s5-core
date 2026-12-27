@@ -5,6 +5,7 @@
 #include "common/logging/log.h"
 #include "common/perfWaits.h"
 #include "graphics/host_gpu/renderer/pipeline/pipelineStats.h"
+#include "kernel/memorySearch.h"
 #include "libs/controller.h"
 #include "loader/systemContent.h"
 
@@ -208,6 +209,7 @@ void PollNow() {
 	if (!snapshot->pad_script.empty()) {
 		(void)Libs::Controller::StartPadScript(snapshot->pad_script);
 	}
+	Libs::LibKernel::MemorySearch::Run(snapshot->memory_command);
 	Detail::g_current.store(snapshot, std::memory_order_release);
 }
 
@@ -235,6 +237,8 @@ Snapshot Parse(std::string_view text) {
 			snapshot.draw_marks = value == "1";
 		} else if (key == "pad") {
 			snapshot.pad_script = std::string(value);
+		} else if (key == "mem") {
+			snapshot.memory_command = std::string(value);
 		} else if (key == "shake") {
 			int seconds = 0;
 			const auto [ptr, error] = std::from_chars(value.data(), value.data() + value.size(), seconds);
