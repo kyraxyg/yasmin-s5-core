@@ -518,6 +518,7 @@ endfunction()
 
 add_kyty_full_emulator_test(shader_cfg_tests "${KYTY_TESTS_DIR}/shaderCfgTests.cpp")
 add_kyty_full_emulator_test(bindless_shader_topology_tests "${KYTY_TESTS_DIR}/BindlessShaderTopologyTests.cpp")
+add_kyty_full_emulator_test(lane_loop_tests "${KYTY_TESTS_DIR}/LaneLoopTests.cpp")
 add_kyty_full_emulator_test(realtime_clock_tests "${KYTY_TESTS_DIR}/RealtimeClockTests.cpp")
 add_kyty_full_emulator_test(segmented_buffer_tests "${KYTY_TESTS_DIR}/SegmentedBufferTests.cpp")
 

@@ -67,6 +67,13 @@ public:
 		for (auto* block: m_program.blocks) {
 			m_stats.converted += TryConvert(*block) ? 1u : 0u;
 		}
+		if (LoopsEnabled()) {
+			for (auto* block: m_program.blocks) {
+				if (block->terminator.loop_header) m_stats.loops += TryConvertLoop(*block) ? 1u : 0u;
+			}
+		}
+		// Only after every proof: they read the predicates this replaces.
+		for (const auto& [predicate, blocks]: m_folds) FoldPredicate(predicate, blocks);
 	}
 
 private:
@@ -79,8 +86,17 @@ private:
 
 	bool ResolveVote(const Block& block, VoteBranch& out) const {
 		const auto& term = block.terminator;
-		if (term.kind != CFG::TerminatorKind::ConditionalBranch || term.loop_header ||
-		    term.merge_block == nullptr || term.true_block == nullptr ||
+		if (term.loop_header || term.merge_block == nullptr || !ResolveCondition(block, out)) {
+			return false;
+		}
+		const Block* skip = out.region == term.true_block ? term.false_block : term.true_block;
+		return skip == term.merge_block && out.region != term.merge_block;
+	}
+
+	// The predicate of a two-way branch on an exec/vcc vote; `region` is the edge active lanes take.
+	bool ResolveCondition(const Block& block, VoteBranch& out) const {
+		const auto& term = block.terminator;
+		if (term.kind != CFG::TerminatorKind::ConditionalBranch || term.true_block == nullptr ||
 		    term.false_block == nullptr || block.condition.IsEmpty()) {
 			return false;
 		}
@@ -95,13 +111,13 @@ private:
 		const auto arg  = inst->Arg(0).Resolve();
 		// The vote is true when EXEC is zero (ExecZero) or nonzero (ExecNonZero).
 		bool vote_means_active;
-		if (kind == CFG::BranchCondition::ExecZero) {
+		if (kind == CFG::BranchCondition::ExecZero || kind == CFG::BranchCondition::VccZero) {
 			const auto* not_inst = InstOf(arg);
 			if (not_inst == nullptr || not_inst->GetOpcode() != ValueOpcode::LogicalNot) return false;
 			out.predicate     = not_inst->Arg(0).Resolve();
 			out.not_predicate = arg;
 			vote_means_active = false;
-		} else if (kind == CFG::BranchCondition::ExecNonZero) {
+		} else if (kind == CFG::BranchCondition::ExecNonZero || kind == CFG::BranchCondition::VccNonZero) {
 			out.predicate     = arg;
 			vote_means_active = true;
 		} else {
@@ -110,8 +126,7 @@ private:
 		// The condition is true when (vote == vote_means_active) != negated.
 		const bool true_is_active = vote_means_active != negated;
 		out.region = true_is_active ? term.true_block : term.false_block;
-		Block* skip = true_is_active ? term.false_block : term.true_block;
-		return skip == term.merge_block && out.region != term.merge_block;
+		return true;
 	}
 
 	// Blocks reachable from the region entry before the merge; false if the region has another
@@ -371,7 +386,209 @@ private:
 			}
 			branch.condition = vote.not_predicate;
 		}
+		m_folds.emplace_back(vote.predicate, std::move(region));
 		return true;
+	}
+
+	// KYTY_LANE_LOOPS=0 keeps the vote on loop exits.
+	static bool LoopsEnabled() {
+		static const bool enabled = [] {
+			const char* value = std::getenv("KYTY_LANE_LOOPS");
+			return value == nullptr || value[0] != '0';
+		}();
+		return enabled;
+	}
+
+	bool LoopRefused(const Block& header, const char* reason) const {
+		if (LogRegions()) {
+			LOGF("lane loop hash=0x%016" PRIx64 " header=%u kept: %s\n", m_program.shader_hash, header.id, reason);
+		}
+		return false;
+	}
+
+	// A loop that ends when no lane is left: `P = active && ...; if (none of P) break;` becomes
+	// `if (!P) break;`. Required for that:
+	//  - the exit test is the loop's only exit and is reached from the header through straight-line
+	//    blocks without side effects (the "head"),
+	//  - P stays false once it is false: it implies a header Phi whose next value implies P,
+	//  - everything used after the loop keeps its value in the iterations a lane would no longer
+	//    run: header Phis whose next value falls back to themselves when P is false, and values
+	//    that imply P (false at the exit either way),
+	//  - the usual lane-local checks for every block of the loop.
+	bool TryConvertLoop(Block& header) {
+		auto* merge = header.terminator.merge_block;
+		if (merge == nullptr || header.terminator.continue_block == nullptr) {
+			return LoopRefused(header, "no merge");
+		}
+		std::unordered_set<const Block*> head {&header};
+		Block* exit = &header;
+		while (exit->terminator.kind == CFG::TerminatorKind::Branch) {
+			auto* next = exit->terminator.true_block;
+			if (next == nullptr || next == merge || next->ImmPredecessors().size() != 1u ||
+			    !head.insert(next).second) {
+				return LoopRefused(header, "no exit test");
+			}
+			exit = next;
+		}
+		VoteBranch vote;
+		if (!ResolveCondition(*exit, vote)) return LoopRefused(header, "exit is not a vote");
+		auto* leave = vote.region == exit->terminator.true_block ? exit->terminator.false_block
+		                                                         : exit->terminator.true_block;
+		// ... directly, or through a block that only branches to the merge.
+		if (leave != merge) {
+			if (leave->terminator.kind != CFG::TerminatorKind::Branch ||
+			    leave->terminator.true_block != merge || leave->ImmPredecessors().size() != 1u ||
+			    !leave->empty()) {
+				return LoopRefused(header, "first test does not leave the loop");
+			}
+		}
+		// The body: everything after the exit test up to the header.
+		std::unordered_set<const Block*> body;
+		std::vector<Block*>              pending {vote.region};
+		while (!pending.empty()) {
+			auto* block = pending.back();
+			pending.pop_back();
+			if (block == &header) continue;
+			if (block == merge || head.contains(block)) return LoopRefused(header, "another exit");
+			if (!body.insert(block).second) continue;
+			for (auto* next: block->ImmSuccessors()) pending.push_back(next);
+		}
+		for (const auto* block: body) {
+			for (const auto* pred: block->ImmPredecessors()) {
+				if (!body.contains(pred) && pred != exit) return LoopRefused(header, "another entry");
+			}
+		}
+		for (const auto* pred: merge->ImmPredecessors()) {
+			if (body.contains(pred)) return LoopRefused(header, "another exit");
+		}
+		const auto predicate = vote.predicate;
+		if (const auto* inst = InstOf(predicate); inst == nullptr || !head.contains(inst->Parent())) {
+			return LoopRefused(header, "test is not computed in the head");
+		}
+		m_region           = &body;
+		const bool proved  = LoopConvertible(header, *exit, predicate, head, body);
+		m_region           = nullptr;
+		if (!proved) return false;
+		if (exit->terminator.true_block == vote.region) {
+			exit->condition = predicate;
+		} else {
+			if (vote.not_predicate.IsEmpty()) {
+				vote.not_predicate = Value(&exit->AppendNewInst(ValueOpcode::LogicalNot, {predicate}));
+			}
+			exit->condition = vote.not_predicate;
+		}
+		if (LogRegions()) {
+			LOGF("lane loop hash=0x%016" PRIx64 " header=%u converted, body blocks=%zu\n", m_program.shader_hash,
+			     header.id, body.size());
+		}
+		m_folds.emplace_back(predicate, std::move(body));
+		return true;
+	}
+
+	bool LoopConvertible(const Block& header, const Block& exit, Value predicate,
+	                     const std::unordered_set<const Block*>& head,
+	                     const std::unordered_set<const Block*>& body) const {
+		// Header Phis by what happens to them while P is false.
+		std::unordered_set<const Inst*> stable;
+		Value                           active; // the Phi that keeps P false
+		for (const auto& inst: header) {
+			if (inst.GetOpcode() != ValueOpcode::Phi) continue;
+			const Value self(const_cast<Inst*>(&inst));
+			bool        keeps = true, narrows = inst.GetType() == IR::Type::U1 && Implies(predicate, self);
+			for (size_t i = 0; i < inst.NumArgs(); i++) {
+				if (!body.contains(inst.PhiBlock(i))) continue;
+				std::unordered_set<const Inst*> visiting;
+				keeps   = keeps && Guarded(inst.Arg(i), self, predicate, body, visiting);
+				narrows = narrows && Implies(inst.Arg(i), predicate);
+			}
+			if (keeps) stable.insert(&inst);
+			if (narrows && active.IsEmpty()) active = self;
+		}
+		if (active.IsEmpty()) return LoopRefused(header, "the test may become true again");
+		const auto survives = [&](const Inst& inst) {
+			if (stable.contains(&inst)) return true;
+			const Value value(const_cast<Inst*>(&inst));
+			if (inst.GetType() == IR::Type::U1 && (Implies(value, predicate))) return true;
+			return inst.GetOpcode() == ValueOpcode::LogicalNot && Implies(inst.Arg(0), predicate);
+		};
+		const auto inside = [&](const Block* block) { return head.contains(block) || body.contains(block); };
+		for (const auto* blocks: {&head, &body}) {
+			const bool in_head = blocks == &head;
+			for (const auto* block: *blocks) {
+				const auto kind = block->terminator.kind;
+				if (kind != CFG::TerminatorKind::Branch && kind != CFG::TerminatorKind::ConditionalBranch) {
+					return LoopRefused(header, "terminator");
+				}
+				for (const auto& inst: *block) {
+					const auto op = inst.GetOpcode();
+					if (in_head) {
+						if (CrossesLanes(m_program, inst) || op == ValueOpcode::ImageQueryLod ||
+						    (inst.MayHaveSideEffects() && op != ValueOpcode::Reference &&
+						     op != ValueOpcode::ReferenceU32)) {
+							return LoopRefused(header, "head instruction");
+						}
+						if (!MaskWithin(inst, predicate) && !MaskWithin(inst, active)) {
+							return LoopRefused(header, "head mask");
+						}
+					} else if (InstHazards(inst, predicate) != 0u) {
+						return LoopRefused(header, IR::ValueOpcodeName(op).data());
+					}
+					for (const auto& use: inst.Uses()) {
+						const auto* user = use.user->Parent();
+						// A Phi reads its operand at the end of the incoming block.
+						if (inside(user) || op == ValueOpcode::Identity) continue;
+						if (use.user->GetOpcode() == ValueOpcode::Void) continue;
+						if (!survives(inst)) return LoopRefused(header, "value used after the loop");
+					}
+				}
+			}
+		}
+		for (const auto* block: m_program.blocks) {
+			if (inside(block)) continue;
+			for (const auto& value: {block->condition, block->indirect_target}) {
+				const auto* inst = InstOf(value);
+				if (inst != nullptr && inside(inst->Parent()) && !survives(*inst)) {
+					return LoopRefused(header, "value tested after the loop");
+				}
+			}
+		}
+		(void)exit;
+		return true;
+	}
+
+	// Inside the blocks only lanes with P run, so P (and every term of its conjunction) reads as
+	// true there; the driver folds the selects. Branch conditions keep the value itself.
+	void FoldPredicate(Value predicate, const std::unordered_set<const Block*>& blocks) {
+		std::unordered_set<const Inst*> known;
+		std::vector<Value>              pending {predicate};
+		while (!pending.empty()) {
+			const auto* inst = InstOf(pending.back());
+			pending.pop_back();
+			if (inst == nullptr || blocks.contains(inst->Parent()) || !known.insert(inst).second) continue;
+			if (inst->GetOpcode() == ValueOpcode::LogicalAnd) {
+				pending.push_back(inst->Arg(0));
+				pending.push_back(inst->Arg(1));
+			}
+		}
+		if (known.empty()) return;
+		for (auto* block: m_program.blocks) {
+			const bool in_region = blocks.contains(block);
+			for (auto& inst: *block) {
+				const auto op = inst.GetOpcode();
+				// A Phi outside (the merge, the loop header) reads its operand at the end of the
+				// incoming block.
+				if (!in_region && op != ValueOpcode::Phi) continue;
+				if (op != ValueOpcode::Phi && op != ValueOpcode::LogicalAnd && op != ValueOpcode::LogicalOr &&
+				    op != ValueOpcode::LogicalNot && !IsSelect(op)) {
+					continue;
+				}
+				for (size_t i = 0; i < inst.NumArgs(); i++) {
+					if (op == ValueOpcode::Phi && !blocks.contains(inst.PhiBlock(i))) continue;
+					const auto* arg = InstOf(inst.Arg(i));
+					if (arg != nullptr && known.contains(arg)) inst.SetArg(i, Value(true));
+				}
+			}
+		}
 	}
 
 	bool Convertible(const Block& branch, const Block& merge, const VoteBranch& vote,
@@ -418,6 +635,8 @@ private:
 	uint32_t                                m_allowed_hazards = 0;
 	uint32_t                                m_candidates      = 0;
 	const std::unordered_set<const Block*>* m_region          = nullptr;
+	// Converted regions: the predicate that is true in all of their blocks.
+	std::vector<std::pair<Value, std::unordered_set<const Block*>>> m_folds;
 	LaneBranchStats                         m_stats;
 };
 

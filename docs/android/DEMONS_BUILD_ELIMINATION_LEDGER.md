@@ -1542,3 +1542,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   Measured on an AYN Odin 3, same APK, one start each, level start on foot, probe 4.5 ms, four phases each: both off
   8.2 to 8.3 fps and 116 to 121 ms GPU per frame; both on 9.0 to 9.2 fps and 100 to 101 ms. The main colour pass went
   from 44.5 to 28.1 ms. The two switches were not separated, and the profile's own share was not measured.
+- 136: revision b3c25958, run 52030948936, artifact 17944951596, APK SHA-256
+  ed654be680b7bcfcf0e97714f1afc31fe106f6d22996d5ddc0eb7adf614b3ca7. Diagnostics only (KYTY_PIPELINE_STATS_FILE).
+  The driver's statistics: the plant vertex programs run about 4200 instructions per vertex, 95ab96b3 about 7800, some
+  45 % of them NOPs, with nearly as many selects as multiplies: every value written under EXEC kept its old value.
+  Multiply-adds are already fused, so the NoContraction decorations are not a cost (closed).
+  KYTY_LANE_BRANCHES=1 for all shaders: 95ab96b3 fell to about 3400 instructions, but the particles of 758957a1 broke.
+  Cause: MBCNT_LO counted 32 for lanes 32 to 63 of a wave32 vertex program, so EXEC was false for them.
+- 137 (this change): that MBCNT is fixed, vertex and pixel programs get per-lane branches on Mesa Turnip by default (not
+  for PPSA01341), and loop exits can become per-lane (KYTY_LANE_LOOPS). LaneLoopTests passed on the device.
+  Unconfirmed until a device run: picture and frame rate.

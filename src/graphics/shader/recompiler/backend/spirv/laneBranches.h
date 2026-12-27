@@ -28,6 +28,7 @@ enum LaneBranchHazard : uint32_t {
 
 struct LaneBranchStats {
 	uint32_t converted = 0;
+	uint32_t loops     = 0; // loop exits that became per-lane
 	// Regions that passed every other check and have this hazard (index = bit number); they are
 	// converted only when the bit is allowed.
 	std::array<uint32_t, LaneBranchHazardCount> hazard_regions {};

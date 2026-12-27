@@ -398,10 +398,10 @@ std::vector<uint32_t> EmitProgram(IR::Program& program, ShaderStageInputInfo inp
 	    state.mesh_passes==1u) {
 		const auto stats = ConvertExecVoteBranches(program, LaneBranchAllowedHazards());
 		const auto& hazard = stats.hazard_regions;
-		if (stats.converted != 0u || hazard[0] + hazard[1] + hazard[2] + hazard[3] != 0u) {
+		if (stats.converted + stats.loops != 0u || hazard[0] + hazard[1] + hazard[2] + hazard[3] != 0u) {
 			LOGF("SPIR-V hash=0x%016" PRIx64
-			     " lane branches: %u (hazard regions: vm=%u ret=%u mask=%u lod=%u)\n",
-			     program.shader_hash, stats.converted, hazard[0], hazard[1], hazard[2], hazard[3]);
+			     " lane branches: %u loops: %u (hazard regions: vm=%u ret=%u mask=%u lod=%u)\n",
+			     program.shader_hash, stats.converted, stats.loops, hazard[0], hazard[1], hazard[2], hazard[3]);
 		}
 	}
 	if(state.mesh_passes>1u) {

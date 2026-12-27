@@ -18,6 +18,7 @@ inline constexpr const char* TranslationEnvironment[] = {
     "KYTY_LANE_BRANCHES_ONLY",
     "KYTY_LANE_BRANCHES_REGION_SKIP",
     "KYTY_LANE_BRANCHES_SKIP",
+    "KYTY_LANE_LOOPS",
     "KYTY_LOOP_GUARD",
     "KYTY_LOOP_GUARD_N",
     "KYTY_MESH_BOUNDS",

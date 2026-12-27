@@ -1457,7 +1457,10 @@ struct PipelineCache::ProgramCache {
 		         .uniform_buffers_per_stage     = ubo_stage ? fast_paths.uniform_buffers_per_stage : 0u,
 		         .native_float16                = graphics.optional_features.native_float16,
 		         .lane_exec_branches   = (fast_paths.lane_exec_branches ||
-		                                  (fast_paths.lane_branch_defaults && LaneBranchesByDefault(hash))) &&
+		                                  (fast_paths.lane_branch_defaults &&
+		                                   (LaneBranchesByDefault(hash) ||
+		                                    (!demons_invariant_position &&
+		                                     (stage == ShaderType::Vertex || stage == ShaderType::Pixel))))) &&
 		                               LaneFastPathAllowed(LaneFastPath::LaneBranches, hash),
 		         .wqm_entry_lane_fold  = fast_paths.wqm_entry_lane_fold &&
 		                               LaneFastPathAllowed(LaneFastPath::WqmLaneFold, hash),

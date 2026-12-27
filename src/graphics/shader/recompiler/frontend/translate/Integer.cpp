@@ -334,9 +334,15 @@ void Translator::V_BCNT_U32_B32(const Decoder::Instruction& inst) {
 }
 
 void Translator::V_MBCNT_U32_B32(const Decoder::Instruction& inst, bool low) {
-	const auto lane  = IR::U32(ir.Emit(IR::ValueOpcode::LaneId));
+	auto       lane  = IR::U32(ir.Emit(IR::ValueOpcode::LaneId));
 	const auto local = ir.BitwiseAnd(lane, IR::U32(IR::Value(31u)));
 	const auto below = RightMask32(local);
+	if (program.stage == ShaderType::Vertex && program.wave_size == 32u) {
+		// A host vertex subgroup of 64 runs two guest waves of 32. Lanes 32-63 would count the
+		// whole low mask (32), which the NGG prologue compares with a vertex count of 32: EXEC
+		// was false for every vertex of the second wave.
+		lane = local;
+	}
 	const auto high_lane =
 	    IR::U1(ir.Emit(IR::ValueOpcode::UGreaterThanEqual32, {lane, IR::Value(32u)}));
 	const auto thread_mask = low ? ir.Select(high_lane, IR::U32(IR::Value(0xffffffffu)), below)
