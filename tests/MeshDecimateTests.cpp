@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <numbers>
@@ -152,6 +153,45 @@ int main() {
 	const std::vector<uint32_t> faces {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4,
 	                                   1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7};
 	Check(Decimate(faces, box, {}).empty(), "a box has nothing to lose");
+
+	// A paved path: round stones of 1 m along 100 m in one mesh. With the settings of the emulator they stay round.
+	{
+		Mesh               path;
+		constexpr uint32_t Sides = 32, Stones = 80;
+		for (uint32_t s = 0; s < Stones; s++) {
+			const auto first = static_cast<uint32_t>(path.positions.size());
+			for (const float z: {0.1f, 0.0f}) {
+				for (uint32_t i = 0; i < Sides; i++) {
+					const auto t = 2 * std::numbers::pi_v<float> * static_cast<float>(i) / Sides;
+					path.positions.push_back({1.25f * s + 0.5f * std::cos(t), 0.5f * std::sin(t), z});
+				}
+			}
+			path.positions.push_back({1.25f * s, 0, 0.1f});
+			for (uint32_t i = 0; i < Sides; i++) {
+				const auto n = first + (i + 1) % Sides, c = first + i;
+				for (const auto v: {first + 2 * Sides, c, n, c + Sides, n + Sides, n, c + Sides, n, c}) path.indices.push_back(v);
+			}
+		}
+		const auto worst = [&](float piece_error, size_t& left) {
+			auto out = Decimate(path.indices, path.positions, {.relative_error = 0.001f, .edge_error = 0.5f, .piece_error = piece_error});
+			left     = out.size();
+			if (out.empty()) return 1.0f;
+			std::vector<float> top(Stones);
+			for (size_t i = 0; i < out.size(); i += 3) {
+				const std::vector<uint32_t> one(out.begin() + i, out.begin() + i + 3);
+				const auto& c = path.positions[one[0]];
+				if (c.z > 0.05f && path.positions[one[1]].z > 0.05f && path.positions[one[2]].z > 0.05f)
+					top[static_cast<size_t>(std::lround(c.x / 1.25f))] += Area(path, one, true);
+			}
+			return *std::ranges::min_element(top) / (Sides / 2.0f * 0.25f * std::sin(2 * std::numbers::pi_v<float> / Sides));
+		};
+		size_t     before = 0, after = 0;
+		const auto old = worst(1.0f, before), now = worst(Options {}.piece_error, after);
+		std::printf("path: %zu indices; old limit %zu, worst stone %.3f; new limit %zu, worst stone %.3f\n", path.indices.size(),
+		            before, old, after, now);
+		Check(old < 0.9f, "the old limit cuts the corners off the stones");
+		Check(now > 0.97f, "the stones stay round");
+	}
 
 	Check(Decimate(std::vector<uint32_t> {0, 1, 9, 0, 1, 2}, box, {}).empty(), "an index past the vertices");
 	Check(Decimate(std::vector<uint32_t> {0, 1, 2}, box, {}).empty(), "too small");

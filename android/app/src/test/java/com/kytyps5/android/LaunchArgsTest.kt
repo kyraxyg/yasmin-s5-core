@@ -430,6 +430,7 @@ class LaunchArgsTest {
                 env(title).filter { e -> keys.any { e.startsWith(it) } })
             assertEquals(1, env(title).count { it == "KYTY_DS_LOOKUP_FAST=1" })
             for (one in listOf("KYTY_IMAGE_LOOKUP_MEMO=1", "KYTY_BIND_MEMO=11", "KYTY_BIND_FAST=1",
+                "KYTY_PIPE_QUIET=1", "KYTY_FAN_COMPACT=1", "KYTY_BUDGET_LATCH=1",
                 "KYTY_SCENE_PARAMS=ShadowRatioCullingPixelCount=10;DirShadowCascadeCap=2;DirShadowFar<=30;DepthPrePassEnable=0")) {
                 assertEquals(1, env(title).count { it == one })
             }

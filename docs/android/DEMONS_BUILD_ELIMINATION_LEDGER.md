@@ -1864,3 +1864,16 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   DirShadowFar at most 30, DepthPrePassEnable=0) through KYTY_SCENE_PARAMS, without b's LOD values, and KYTY_IMAGE_LOOKUP_MEMO=1, KYTY_BIND_MEMO=11,
   KYTY_BIND_FAST=1 (measured since 163/164). Name<=Value lowers a setting only where a scene has a larger number. This exact set is not
   measured yet, nor any other level. No Demon's Souls branch was cut.
+- 171 results (807d884a, run 52137556108, artifact 17987576933, APK SHA-256
+  9c5bc80730c6de3a64fee054a9fd5e69a751f43153152fcdd8d733d94dc25ca7, same signer, installed). The game takes the four settings in every scene file.
+  Own defaults 12.2 / 12.2 fps, with the test knobs 12.3 / 12.0; GPU 77 to 79 ms; CPU 93 to 94 C and 6.0 to 6.2 busy cores with the
+  defaults, 90 to 91 C and 5.3 to 5.4 with the knobs. No black sky in the video.
+  DEFECT: the stones of the pink path lie tilted and apart. The same in set c of 170, where Lod_ScreenSize was blamed too early. Whole in about
+  35 older starts and in b and d of 170, which also had DepthPrePassEnable=0. Cause open.
+  Cause found: auto LOD, on by default for PPSA21567 since before 170. The path is one mesh of many small stones, and the allowed deviation was a share of the whole
+  mesh, so the stones lost their corners. Three more starts of 171 showed it whole; making the reduced lists anew in one start (lod_err=11) broke
+  it at once, auto_lod=0 repaired it at once. Whether the path gets reduced varies by start; why is not known.
+- 172 (this change): the deviation is also limited to 0.5 % of the extent of each connected piece. MeshDecimateTests has a path of 80 round stones:
+  with the old limit the worst stone loses its whole top, with the new one 2 %. New defaults for PPSA21567: KYTY_PIPE_QUIET=1,
+  KYTY_FAN_COMPACT=1, KYTY_BUDGET_LATCH=1. Meshes of many pieces keep more triangles than before; the cost is not measured yet.
+  No Demon's Souls branch was cut.

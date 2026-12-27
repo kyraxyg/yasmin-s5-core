@@ -26,6 +26,9 @@ struct Position {
 struct Options {
 	float    relative_error = 0.003f; // of the mesh's largest extent
 	float    edge_error     = 0.5f;   // of the mean edge length; the smaller of both limits holds
+	// Of the extent of the connected piece a vertex belongs to: a paved path is one mesh of many small
+	// stones, and what is little for the path cuts the corners off a stone.
+	float    piece_error    = 0.005f;
 	uint32_t max_passes     = 24;
 };
 
@@ -120,7 +123,34 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 	const float  extent = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z});
 	const double limit  = std::min<double>(extent * options.relative_error,
 	                                       edge_sum / static_cast<double>(out.size()) * options.edge_error);
-	const double limit2 = limit * limit;
+
+	// Per point: the square of the limit within its connected piece.
+	std::vector<double> limit2(at.size());
+	{
+		std::vector<uint32_t> root(at.size());
+		for (uint32_t p = 0; p < root.size(); p++) root[p] = p;
+		const auto find = [&](uint32_t p) {
+			while (root[p] != p) p = root[p] = root[root[p]];
+			return p;
+		};
+		for (size_t i = 0; i < out.size(); i += 3) {
+			const auto a = find(point[out[i]]);
+			root[find(point[out[i + 1]])] = a;
+			root[find(point[out[i + 2]])] = find(a);
+		}
+		std::vector<Position> low(at.size(), {INFINITY, INFINITY, INFINITY}), high(at.size(), {-INFINITY, -INFINITY, -INFINITY});
+		for (uint32_t p = 0; p < at.size(); p++) {
+			auto &l = low[find(p)], &h = high[find(p)];
+			l = {std::min(l.x, at[p].x), std::min(l.y, at[p].y), std::min(l.z, at[p].z)};
+			h = {std::max(h.x, at[p].x), std::max(h.y, at[p].y), std::max(h.z, at[p].z)};
+		}
+		for (uint32_t p = 0; p < at.size(); p++) {
+			const auto  &l = low[find(p)], &h = high[find(p)];
+			const double piece = std::max({h.x - l.x, h.y - l.y, h.z - l.z});
+			const double own   = std::min(limit, piece * options.piece_error);
+			limit2[p]          = own * own;
+		}
+	}
 
 	std::vector<Quadric> quadrics(at.size());
 	for (size_t i = 0; i < out.size(); i += 3) {
@@ -205,7 +235,7 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 			auto q = quadrics[from];
 			q.Add(quadrics[to]);
 			const auto error = q.Error(at[to]);
-			if (error <= limit2) candidates.push_back({error, from, to});
+			if (error <= limit2[from]) candidates.push_back({error, from, to});
 		};
 		for (size_t i = 0; i < edges.size(); i++) {
 			const auto& e = edges[i];
