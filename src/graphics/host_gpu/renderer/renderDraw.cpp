@@ -3837,6 +3837,13 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 			     AstroCrashEvidence::Kind::Draw, draw.index_count, draw.instance_count,
 			     static_cast<uint32_t>(topology), mesh_emulated ? 2u : mesh_active ? 1u : 0u});
 		}
+		auto&      prims   = m_context.GetCommandScheduler().Prims();
+		const bool counted = PrimCounter::Requested() &&
+		                     prims.BeginDraw(vk_buffer, {.vertex_shader = label_vs != nullptr ? label_vs->shader_hash : 0,
+		                                                 .width     = rendering.width,
+		                                                 .height    = rendering.height,
+		                                                 .colors    = rendering.num_color_attachments,
+		                                                 .instances = draw.instance_count});
 		if (mesh_emulated && indirect != nullptr) {
 			vk_buffer.drawIndexedIndirect(emulated_mesh.draw_buffer, emulated_mesh.draw_offset, 1,
 			                              5 * sizeof(uint32_t));
@@ -3853,6 +3860,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		} else {
 			EmitDraw(ucfg, vk_buffer, emitted, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
 		}
+		if (counted) prims.EndDraw(vk_buffer);
 	}
 
 	if (draw_marks) {

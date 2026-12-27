@@ -14,6 +14,7 @@
 #include "graphics/host_gpu/graphicContext.h"
 #include "graphics/shader/realtimeClockPolicy.h"
 #include "graphics/host_gpu/renderer/image/ubwcProbe.h"
+#include "graphics/host_gpu/renderer/primCounter.h"
 #include "graphics/host_gpu/renderer/pipeline/pipelineStats.h"
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/host_gpu/renderer/renderContext.h"
@@ -810,6 +811,11 @@ static vk::Device VulkanCreateDevice(GraphicContext& graphics,
 	optional.geometry_shader = !optional.fragment_shader_barycentric &&
 	                           supported_features2.features.geometryShader == VK_TRUE;
 	device_features.geometryShader = optional.geometry_shader ? VK_TRUE : VK_FALSE;
+	// Only for the measurement KYTY_GPU_PRIMS=1 (renderer/primCounter.h).
+	if (PrimCounter::Requested()) {
+		device_features.pipelineStatisticsQuery = supported_features2.features.pipelineStatisticsQuery;
+		PrimCounter::SetSupported(supported_features2.features.pipelineStatisticsQuery == VK_TRUE);
+	}
 	optional.geometry_point_size =
 	    optional.geometry_shader &&
 	    supported_features2.features.shaderTessellationAndGeometryPointSize == VK_TRUE;

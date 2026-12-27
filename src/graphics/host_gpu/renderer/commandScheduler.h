@@ -5,6 +5,7 @@
 #include "common/uniqueFunction.h"
 #include "graphics/host_gpu/renderer/dynamicState.h"
 #include "graphics/host_gpu/renderer/gpuTimer.h"
+#include "graphics/host_gpu/renderer/primCounter.h"
 #include "graphics/host_gpu/renderer/masterSemaphore.h"
 #include "graphics/host_gpu/renderer/render.h"
 
@@ -122,6 +123,7 @@ public:
 	// A free secondary command buffer for one deferred render pass (CommandBuffer owns it).
 	[[nodiscard]] vk::CommandBuffer CommitPassBuffer() { return m_pass_pool.Commit(); }
 	[[nodiscard]] GpuTimer&        Timer() noexcept { return m_gpu_timer; }
+	[[nodiscard]] PrimCounter&     Prims() noexcept { return m_prim_counter; }
 	[[nodiscard]] RenderContext&   Context() const noexcept { return m_context; }
 	[[nodiscard]] GraphicContext&  Graphics() const noexcept { return m_graphics; }
 
@@ -195,6 +197,7 @@ private:
 	RenderContext&               m_context;
 	GraphicContext&              m_graphics;
 	GpuTimer                     m_gpu_timer;
+	PrimCounter                  m_prim_counter;
 	CommandPool                  m_command_pool;
 	CommandPool                  m_pass_pool;
 	CommandBuffer                m_command;

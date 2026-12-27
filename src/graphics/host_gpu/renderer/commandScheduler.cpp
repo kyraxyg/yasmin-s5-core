@@ -117,6 +117,7 @@ bool CommandScheduler::InDeferredOperation() noexcept {
 CommandScheduler::CommandScheduler(RenderContext& context, GraphicContext& graphics,
                                    bool threaded_submit)
     : m_master(graphics), m_context(context), m_graphics(graphics), m_gpu_timer(graphics, m_master),
+      m_prim_counter(graphics, m_master),
       m_command_pool(graphics, m_master),
       m_pass_pool(graphics, m_master, vk::CommandBufferLevel::eSecondary, 64), m_command(*this),
       m_priority_thread([this](std::stop_token stop) { PriorityOperationsThread(stop); }) {
@@ -515,6 +516,7 @@ CommandBuffer& CommandScheduler::BeginCommand() {
 	m_command.m_buffer = m_command_pool.Commit();
 	m_command.Begin();
 	m_gpu_timer.Begin(m_command.m_buffer);
+	m_prim_counter.Begin(m_command.m_buffer);
 	m_dynamic_state.Invalidate();
 	return m_command;
 }
@@ -572,6 +574,7 @@ uint64_t CommandScheduler::SubmitInternal(SubmitInfo submit, bool wait_immediate
 
 	SubmitPending(pending, external_semaphores, wait_immediately);
 	m_gpu_timer.Submitted(pending.tick);
+	m_prim_counter.Submitted(pending.tick);
 
 	m_command.m_buffer  = nullptr;
 	m_work_since_submit = 0;

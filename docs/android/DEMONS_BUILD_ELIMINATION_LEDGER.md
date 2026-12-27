@@ -1696,3 +1696,9 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   resource_materialization_tests did not link on Android and stops at "exact memo rebuilt a stale entry key" there; with the assertions
   only reported, the failures (72 lines, exact memo and serial walk) are identical before the change, after it, and with the table on.
   No Demon's Souls branch was cut.
+  Revision 2caf56c5, run 52089176979, artifact 17968301867, APK SHA-256
+  665862336c7ff94687341edf7d3fecc99b509240c3cb6b5475e976974c425725. Level start: with fan_shadow=1 about 8,800 walks per frame compared, no
+  difference. Walk time per frame 121 and 124.5 ms without the table, 101 and 102 ms with it (17 % less); 11.9 and 11.5 fps without,
+  11.7 and 12.0 with it: no fps gain, CPU 95-98 C either way. The GPU is busy 91 % of the time (79 ms per frame).
+- 156 (this change): KYTY_GPU_PRIMS=1 counts per vertex shader and target how many triangles the clipper drops (renderer/primCounter.h),
+  to see what culling before the draw could save. A measurement, default off. No Demon's Souls branch was cut.
