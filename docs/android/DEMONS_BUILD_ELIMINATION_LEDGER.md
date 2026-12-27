@@ -1731,3 +1731,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 160 (this change): KYTY_PIPE_QUIET=1 / live pipe_quiet=1 (default off): the front/record handoff wakes only a thread that sleeps
   and can go on, and a front that found the queue full sleeps until half of it is recorded. For every title, without a
   switch: a guest semaphore signal makes no wake-up call when it frees no waiter. Not measured yet. No Demon's Souls branch was cut.
+  Revision b05148b8, run 52100757111, artifact 17973047869, APK SHA-256
+  a9e51dca185f5cc84e9aaa6affd132a78f6f34a8849dee98bd2bb4d903c6c2ca. The handoff tests pass on the Odin in every combination of quiet and
+  batched. Level start: pipe_quiet=0 11.6 and 11.9 fps with 6.0 and 6.1 busy cores, pipe_quiet=1 11.6 and 11.1 with 5.4 and 5.3
+  (the front falls from 102 to 33 % of a core); CPU 90 and 96 C without, 92 and 93 C with it. No fps gain, 11 % less CPU work.
+  pipe_quiet=1 with ahead=1: 11.1 (2 workers, depth 256), 11.5 and 11.5 (3, 256), 10.6 (3, 1024): the prepare thread does not help.
+  In that profile 16.5 % of the record thread is one memcpy inside the Vulkan driver, and it had grown each time other work was
+  taken off the thread.
+- 161 (this change): KYTY_PUSH_RESET=1 / live push_reset=1 (default off): a one-descriptor push between two pushes with the same layout,
+  so that the driver does not copy the old set back from GPU memory. That the memcpy is this copy is an assumption until
+  measured. No Demon's Souls branch was cut.

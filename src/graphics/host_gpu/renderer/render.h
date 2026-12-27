@@ -458,6 +458,7 @@ public:
 	                          const PipelineCache::Pipeline&     pipeline,
 	                          std::span<PreparedBindings* const> bindings);
 	void WriteRescalePushData(std::span<PreparedBindings* const> bindings, float render_scale);
+	void ForgetPushedSet(vk::CommandBuffer target, vk::PipelineBindPoint bind_point, vk::DescriptorSetLayout next);
 	void RecordBindings(vk::CommandBuffer target, vk::PipelineBindPoint pipeline_bind_point,
 	                    const PipelineCache::Pipeline& pipeline, RecordShadow* shadow = nullptr);
 	void CommitBindings(CommandBuffer& buffer, vk::PipelineBindPoint pipeline_bind_point,
@@ -650,6 +651,14 @@ private:
 	std::vector<uint64_t>                 m_written_max_end;
 	std::vector<vk::DescriptorImageInfo>  m_descriptor_images;
 	std::vector<vk::WriteDescriptorSet>   m_descriptor_writes;
+	// ForgetPushedSet: the last push per bind point, and the layout in between (kept until exit).
+	struct LastPush {
+		vk::CommandBuffer       command = nullptr;
+		vk::DescriptorSetLayout layout  = nullptr;
+	};
+	std::array<LastPush, 2>               m_last_push {};
+	vk::DescriptorSetLayout               m_push_reset_set    = nullptr;
+	vk::PipelineLayout                    m_push_reset_layout = nullptr;
 	// Jetsku U59 exact-content descriptor reuse, limited to one GPU submit tick.
 	// No image/view or buffer handle survives cache validation into a later tick.
 	DescriptorSetReuse                    m_descriptor_set_reuse;

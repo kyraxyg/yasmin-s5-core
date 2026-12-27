@@ -2372,6 +2372,44 @@ void RenderExecutor::WriteRescalePushData(std::span<PreparedBindings* const> pre
 	dwords[PushData::RescaleImageMaskDword + 1u] = static_cast<uint32_t>(mask >> 32u);
 }
 
+// KYTY_PUSH_RESET=1 (live knob push_reset): Turnip keeps the contents of a pushed set for the next
+// push with the same layout by copying them, and it reads them back from GPU memory, which is slow for
+// the CPU. PrepareBindingWrites writes every binding of the layout, so nothing of the old set is
+// needed: a push with another, one-descriptor layout in between makes the driver start afresh.
+void RenderExecutor::ForgetPushedSet(vk::CommandBuffer target, vk::PipelineBindPoint bind_point,
+                                     vk::DescriptorSetLayout next) {
+	static const int64_t start = [] {
+		const char* value = std::getenv("KYTY_PUSH_RESET");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+	auto& last = m_last_push[bind_point == vk::PipelineBindPoint::eCompute ? 1 : 0];
+	const bool same = last.command == target && last.layout == next;
+	last            = {target, next};
+	if (!same || LiveKnobs::Int("push_reset", start) == 0) return;
+	const auto device = m_context.GetGraphics().device;
+	if (m_push_reset_layout == nullptr) {
+		vk::DescriptorSetLayoutBinding binding {};
+		binding.descriptorType  = vk::DescriptorType::eStorageBuffer;
+		binding.descriptorCount = 1;
+		binding.stageFlags      = vk::ShaderStageFlagBits::eAll;
+		vk::DescriptorSetLayoutCreateInfo set {};
+		set.flags        = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR;
+		set.bindingCount = 1;
+		set.pBindings    = &binding;
+		EXIT_IF(device.createDescriptorSetLayout(&set, nullptr, &m_push_reset_set) != vk::Result::eSuccess);
+		vk::PipelineLayoutCreateInfo layout {};
+		layout.setLayoutCount = 1;
+		layout.pSetLayouts    = &m_push_reset_set;
+		EXIT_IF(device.createPipelineLayout(&layout, nullptr, &m_push_reset_layout) != vk::Result::eSuccess);
+	}
+	const vk::DescriptorBufferInfo buffer {m_context.GetBufferCache().GetBuffer(NULL_BUFFER_ID).Handle(), 0, 16};
+	vk::WriteDescriptorSet         write {};
+	write.descriptorCount = 1;
+	write.descriptorType  = vk::DescriptorType::eStorageBuffer;
+	write.pBufferInfo     = &buffer;
+	target.pushDescriptorSetKHR(bind_point, m_push_reset_layout, 0, 1, &write);
+}
+
 void RenderExecutor::RecordBindings(vk::CommandBuffer              target,
                                     vk::PipelineBindPoint          pipeline_bind_point,
                                     const PipelineCache::Pipeline& pipeline, RecordShadow* shadow) {
@@ -2401,6 +2439,7 @@ void RenderExecutor::RecordBindings(vk::CommandBuffer              target,
 		}
 		if (shadow != nullptr) RecordShadow::NoteDescriptors(pipeline.uses_push_descriptors, static_cast<uint32_t>(m_descriptor_writes.size()));
 		if (pipeline.uses_push_descriptors) {
+			ForgetPushedSet(target, pipeline_bind_point, pipeline.descriptor_set_layout);
 			target.pushDescriptorSetKHR(pipeline_bind_point, pipeline.pipeline_layout, 0,
 			                            static_cast<uint32_t>(m_descriptor_writes.size()),
 			                            m_descriptor_writes.data());
