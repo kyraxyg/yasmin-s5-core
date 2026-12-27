@@ -245,6 +245,31 @@ struct PendingWriteTicket {
 	return PendingWriteQuery::None;
 }
 
+// Front-only: QueryPendingWrite without the queued jobs whose writes are not known. With the walk
+// fan-out no dispatch's writes are known on the front, so the plain query never knows an answer.
+[[nodiscard]] inline PendingWriteQuery QueryPendingRangedWrite(uint64_t addr, uint64_t size,
+                                                               uint64_t& out_value) noexcept {
+	RetirePendingWrites();
+	if (g_pending_overflow_seq != 0u) return PendingWriteQuery::Unknown;
+	if (size == 0u || addr > UINT64_MAX - size) return PendingWriteQuery::Unknown;
+	const uint64_t end = addr + size;
+	for (uint32_t i = g_pending_tail; i != g_pending_head;) {
+		--i;
+		const auto& e = g_pending_ring[i & (kPendingRingSize - 1u)];
+		if (e.unbounded || addr >= e.end || e.begin >= end) continue;
+		if (e.value_size == size && e.begin == addr) {
+			out_value = e.value;
+			return PendingWriteQuery::ExactValue;
+		}
+		if (e.value_size == 8u && size == 4u && (addr == e.begin || addr == e.begin + 4u)) {
+			out_value = static_cast<uint32_t>(addr == e.begin ? e.value : e.value >> 32u);
+			return PendingWriteQuery::ExactValue;
+		}
+		return PendingWriteQuery::Unknown;
+	}
+	return PendingWriteQuery::None;
+}
+
 // Front-only check: true iff any queued Back job has an explicit ranged write overlapping [addr, addr + size).
 [[nodiscard]] inline bool MayHavePendingRangedWrite(uint64_t addr, uint64_t size) noexcept {
 	if (__builtin_expect(g_pending_head == g_pending_tail && g_pending_overflow_seq == 0u, 1)) {

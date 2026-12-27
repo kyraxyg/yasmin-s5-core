@@ -209,6 +209,7 @@ private:
 	bool                m_pipe_on = false; // KYTY_GPU_PIPELINE for the packets being processed
 	bool                m_fan_on  = false; // KYTY_GPU_FAN (implies m_pipe_on): walks fan out to WalkFan workers
 	bool                m_drain_lite = false; // KYTY_DRAIN_LITE: front-only packets skip the drain
+	bool                m_fan_queue  = false; // KYTY_FAN_QUEUE: with the fan-out, more packets queue
 	uint64_t            m_ctx_gen  = 1;
 	uint64_t            m_ucfg_gen = 1;
 	uint64_t            m_sh_gen   = 1;

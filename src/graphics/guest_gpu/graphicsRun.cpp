@@ -645,6 +645,18 @@ void CommandProcessor::WaitRegMem(uint32_t func, const T* addr, T ref, T mask, u
 			    TestWaitRegMemValue(static_cast<T>(qval), ref, mask, func)) {
 				return;
 			}
+			if (m_fan_queue && qstate == GpuPipeline::PendingWriteQuery::Unknown) {
+				// Labels are written by packets, whose ranges are known, not by dispatches. What
+				// follows is queued behind the dispatches either way.
+				const auto ranged = GpuPipeline::QueryPendingRangedWrite(folded, sizeof(T), qval);
+				if (ranged != GpuPipeline::PendingWriteQuery::Unknown &&
+				    TestWaitRegMemValue(ranged == GpuPipeline::PendingWriteQuery::ExactValue
+				                            ? static_cast<T>(qval)
+				                            : *addr,
+				                        ref, mask, func)) {
+					return;
+				}
+			}
 		}
 		GpuPipeline::DrainForFront(GpuPipeline::DrainCause::Packet,
 		                           sizeof(T) == sizeof(uint32_t) ? Pm4::IT_WAIT_REG_MEM
@@ -703,6 +715,8 @@ void CommandProcessor::WriteData(uint32_t* dst, const uint32_t* src, uint32_t dw
 			} pending_guard {pending_writes};
 			m_renderer.GetBufferCache().PrepareCpuWriteOnBack(ds_address, ds_bytes);
 			WriteData(dst, words.data(), static_cast<uint32_t>(words.size()), write_control);
+			// A worker may have read these bytes for a later draw already.
+			WalkFan::NoteBackingWrite(ds_address, ds_bytes);
 		});
 		return;
 	}
@@ -751,6 +765,35 @@ void CommandProcessor::DmaData(uint8_t engine, uint8_t dst_sel, uint8_t dst_cach
 	EXIT_NOT_IMPLEMENTED(wait_for_previous > 1);
 	EXIT_NOT_IMPLEMENTED(write_confirm > 1);
 	EXIT_NOT_IMPLEMENTED(block_engine > 1);
+	if (m_fan_queue && !GpuPipeline::OnBack()) {
+		if (dst_sel == 2 && src_sel == 3) {
+			return; // GL2 prefetch: nothing is written
+		}
+		const uint64_t                  folded = Kernel::AddressFold::Fold(dst_address_or_offset);
+		const bool                      to_memory = dst_sel == 0 || dst_sel == 3;
+		GpuPipeline::PendingWriteTicket pending_writes {};
+		if (to_memory) {
+			pending_writes.AddRange(folded, num_bytes);
+		}
+		QueueRecord([=, this](CommandBuffer&) mutable {
+			struct PendingGuard {
+				BufferCache&                     cache;
+				GpuPipeline::PendingWriteTicket& ticket;
+				~PendingGuard() {
+					cache.StampPendingWrites();
+					ticket.Release();
+				}
+			} pending_guard {m_renderer.GetBufferCache(), pending_writes};
+			DmaData(engine, dst_sel, dst_cache_policy, dst_address_or_offset, src_sel, src_cache_policy,
+			        src_address_or_offset_or_immediate, num_bytes, wait_for_previous, write_confirm,
+			        block_engine);
+			if (to_memory) {
+				// A worker may have read these bytes for a later draw already.
+				WalkFan::NoteBackingWrite(folded, num_bytes);
+			}
+		});
+		return;
+	}
 	auto decode_gds = [](uint8_t selector, bool& is_gds) {
 		switch (selector) {
 			case 0:
@@ -1307,6 +1350,17 @@ static bool DrainLiteEnabled(bool turnip) {
 	return LiveKnobs::Int("drain_lite", default_on ? 1 : 0) != 0;
 }
 
+// KYTY_FAN_QUEUE (default on, =0 opts out; live key fan_queue=0/1), only with the walk fan-out:
+// DMA_DATA and occlusion dumps are queued like draws, and a WAIT_REG_MEM that is already satisfied
+// does not wait for queued dispatches. Every drain leaves the recorder without prepared walks.
+static bool FanQueueEnabled() {
+	static const bool default_on = [] {
+		const char* value = std::getenv("KYTY_FAN_QUEUE");
+		return value == nullptr || std::strcmp(value, "0") != 0;
+	}();
+	return LiveKnobs::Int("fan_queue", default_on ? 1 : 0) != 0;
+}
+
 void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 	auto&      buffer_cache = m_renderer.GetBufferCache();
 	const bool idle_submit  = Config::IdleSubmitEnabled();
@@ -1320,6 +1374,7 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 	m_pipe_on    = m_fan_on || GpuPipeline::Enabled();
 	UfcPerf::NotePipeline(m_pipe_on);
 	m_drain_lite = m_pipe_on && DrainLiteEnabled(m_renderer.GetGraphics().IsMesaTurnip());
+	m_fan_queue  = m_fan_on && m_drain_lite && FanQueueEnabled();
 	Kernel::ThreadPlacement::NotePipelined(m_pipe_on); // KYTY_CPU_PLACE split mode follows the pipeline
 	if (m_pipe_on) {
 		GpuPipeline::InstallReportSection();
@@ -1484,6 +1539,8 @@ void CommandProcessor::ProcessPm4(Pm4Execution& execution) {
 				// IT_DISPATCH_INDIRECT prefetches on Front and queues onto Back; IT_WRITE_DATA queues
 				// with a ranged PendingWriteTicket; IT_WAIT_REG_MEM drains only on overlap/miss.
 				inline_packet = false;
+			} else if (m_fan_queue && (opcode == Pm4::IT_DMA_DATA || opcode == Pm4::IT_EVENT_WRITE)) {
+				inline_packet = false; // DmaData and TriggerEvent queue their writes
 			}
 		}
 		if (inline_packet) {
@@ -2741,6 +2798,22 @@ void CommandProcessor::TriggerEvent(uint32_t event_type, uint32_t event_index,
 				EXIT("invalid occlusion-counter dump: index=0x%08" PRIx32 ", address=0x%016" PRIx64
 				     "\n",
 				     event_index, event_address);
+			}
+			if (m_fan_queue && !GpuPipeline::OnBack()) {
+				// In order: an earlier queued packet may clear the results.
+				constexpr uint64_t              bytes  = 16u * 2u * sizeof(uint64_t);
+				const uint64_t                  folded = Kernel::AddressFold::Fold(event_address);
+				GpuPipeline::PendingWriteTicket pending_writes {};
+				pending_writes.AddRange(folded, bytes);
+				QueueRecord([=, this](CommandBuffer&) mutable {
+					struct PendingGuard {
+						GpuPipeline::PendingWriteTicket& ticket;
+						~PendingGuard() { ticket.Release(); }
+					} pending_guard {pending_writes};
+					m_renderer.GetBufferCache().PrepareCpuWriteOnBack(folded, bytes);
+					TriggerEvent(event_type, event_index, event_address);
+				});
+				break;
 			}
 			static std::once_flag warning_once;
 			std::call_once(warning_once, [] {

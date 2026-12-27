@@ -1977,7 +1977,9 @@ void RenderExecutor::PrepareBindingWrites(CommandBuffer&                     buf
 	// strictly for that title. The sentinel sizing proof in FindBuffers stays.
 	static const bool ufc_skip_overlap_audit = [] {
 		const char* value = std::getenv("KYTY_UFC6_SKIP_SCALAR_OVERLAP_AUDIT");
-		return value != nullptr && value[0] == '1' && value[1] == '\0';
+		// Astro Bot: the audit was most of this function, 6 % of the record thread.
+		if (value == nullptr) return UfcPerf::AstroEnabled();
+		return value[0] == '1' && value[1] == '\0';
 	}();
 	if (!ufc_skip_overlap_audit) {
 	// Scalar (specialization) reads must not overlap anything this draw writes. The written
