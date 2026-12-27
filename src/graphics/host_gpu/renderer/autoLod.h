@@ -5,6 +5,8 @@
 // unchanged in guest memory are drawn with fewer triangles. A worker reduces each list once
 // (meshDecimate.h); until then, and again after any write to the data, the guest's own list is drawn.
 //
+// KYTY_AUTO_LOD=2 keeps every triangle and only sorts the lists for the GPU's vertex cache.
+//
 // Live knobs: lod_err and lod_shadow_err, the allowed deviation in 1/10000 of the mesh's largest
 // extent; lod_edge, the same limit in percent of the mean edge; lod_min, the smallest index count.
 
@@ -24,7 +26,8 @@ namespace AutoLod {
 void NoteWrite(uint64_t address, uint64_t size) noexcept;
 // A guest frame ended. Any thread.
 void NoteFlip() noexcept;
-[[nodiscard]] bool Enabled();
+// 0: off, 1: fewer triangles, 2: the same triangles in a better order.
+[[nodiscard]] int64_t Mode();
 
 struct Source {
 	uint64_t      index_address    = 0;
@@ -35,6 +38,7 @@ struct Source {
 	uint32_t      position_count   = 0;
 	int32_t       vertex_offset    = 0;
 	bool          shadow           = false;
+	bool          reorder          = false; // sort only; the position fields stay zero
 
 	bool operator==(const Source&) const = default;
 };

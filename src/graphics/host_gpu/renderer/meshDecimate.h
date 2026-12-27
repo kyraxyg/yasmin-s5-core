@@ -280,6 +280,74 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 	return out.size() < indices.size() ? out : std::vector<uint32_t> {};
 }
 
+// Vertex shader runs per triangle with a first-in-first-out vertex cache of `size` entries.
+inline float CacheMissRatio(std::span<const uint32_t> indices, uint32_t vertices, uint32_t size) {
+	std::vector<uint32_t> stamp(vertices);
+	uint32_t              now = size + 1u, misses = 0;
+	for (const auto v: indices) {
+		if (now - stamp[v] <= size) continue;
+		stamp[v] = now++;
+		misses++;
+	}
+	return indices.empty() ? 0.0f : 3.0f * static_cast<float>(misses) / static_cast<float>(indices.size());
+}
+
+// The same triangles, each with its corners in the same order, sorted for a vertex cache of `size`
+// entries (Sander, Nehab, Barczak: "Fast triangle reordering for vertex locality"). Every index
+// must be below `vertices`; the size of the list must be a multiple of three.
+inline std::vector<uint32_t> Reorder(std::span<const uint32_t> indices, uint32_t vertices, uint32_t size) {
+	std::vector<uint32_t> first(size_t {vertices} + 1u), triangles(indices.size()), live(vertices), stamp(vertices);
+	for (const auto v: indices) live[v]++;
+	for (uint32_t v = 0; v < vertices; v++) first[v + 1u] = first[v] + live[v];
+	{
+		auto next = first;
+		for (uint32_t i = 0; i < indices.size(); i++) triangles[next[indices[i]]++] = i / 3u;
+	}
+	std::vector<uint8_t>  emitted(indices.size() / 3u);
+	std::vector<uint32_t> out, dead_ends, candidates;
+	out.reserve(indices.size());
+	uint32_t now = size + 1u, cursor = 0;
+	int64_t  fan = -1;
+	const auto next_vertex = [&]() -> int64_t {
+		int64_t  best = -1;
+		uint32_t best_age = 0;
+		for (const auto v: candidates) {
+			if (live[v] == 0) continue;
+			const auto age = now - stamp[v];
+			// Still in the cache after its remaining triangles were drawn.
+			const auto priority = age + 2u * live[v] <= size ? age + 1u : 1u;
+			if (best < 0 || priority > best_age) best = v, best_age = priority;
+		}
+		if (best >= 0) return best;
+		while (!dead_ends.empty()) {
+			const auto v = dead_ends.back();
+			dead_ends.pop_back();
+			if (live[v] != 0) return v;
+		}
+		for (; cursor < vertices; cursor++) {
+			if (live[cursor] != 0) return cursor;
+		}
+		return -1;
+	};
+	while ((fan = next_vertex()) >= 0) {
+		candidates.clear();
+		for (auto i = first[fan]; i < first[fan + 1]; i++) {
+			const auto triangle = triangles[i];
+			if (emitted[triangle] != 0) continue;
+			emitted[triangle] = 1;
+			for (uint32_t k = 0; k < 3; k++) {
+				const auto v = indices[size_t {triangle} * 3u + k];
+				out.push_back(v);
+				dead_ends.push_back(v);
+				candidates.push_back(v);
+				live[v]--;
+				if (now - stamp[v] > size) stamp[v] = now++;
+			}
+		}
+	}
+	return out;
+}
+
 } // namespace Libs::Graphics::MeshDecimate
 
 #endif // EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_MESHDECIMATE_H_

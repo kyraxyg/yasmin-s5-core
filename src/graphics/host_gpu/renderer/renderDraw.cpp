@@ -2981,13 +2981,24 @@ static void EmitDrawPrimitives(const HW::UserConfig& ucfg, vk::CommandBuffer vk_
 static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext& context,
                                            Prospero::PrimitiveType primitive, const DrawCallInfo& draw,
                                            const DrawEmitInfo& emit, const DrawRenderState& state,
-                                           const DrawIndexBufferSource& source) {
+                                           const DrawIndexBufferSource& source, const HW::Context& hw) {
 	const auto& vertex = state.vertex_info[0];
-	if (!AutoLod::Enabled() || primitive != Prospero::PrimitiveType::kTriList || !draw.IsIndexed() ||
+	const auto  mode   = AutoLod::Mode();
+	if (mode == 0 || primitive != Prospero::PrimitiveType::kTriList || !draw.IsIndexed() ||
 	    source.host_data != nullptr || source.address == 0 || vertex.resources_num == 0 ||
 	    vertex.stage.program->stage != ShaderType::Vertex ||
 	    (state.ps_active && state.ps_input_info.object_primitive_id)) {
 		return {};
+	}
+	if (mode == 2) {
+		// Blended surfaces depend on the order of their triangles.
+		for (uint32_t i = 0; i < state.color_count; i++) {
+			if (hw.GetBlendControl(state.color_info[i].target_slot).enable) return {};
+		}
+		return cache.Find(context, {.index_address = source.address,
+		                            .index_count   = draw.index_count,
+		                            .index_type    = source.type,
+		                            .reorder       = true});
 	}
 	const auto& position = vertex.resources[0];
 	const auto  format   = position.Format();
@@ -3680,7 +3691,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		if (!mesh_active) {
 			if (indirect == nullptr) {
 				const auto reduced = FindReducedIndices(m_auto_lod, m_context, ucfg.GetPrimType(), draw, emit,
-				                                        state, index_source);
+				                                        state, index_source, buffer.GetRegisters());
 				if (reduced.count != 0) {
 					index_binding.buffer = reduced.buffer;
 					index_binding.offset = reduced.offset;
@@ -5711,7 +5722,7 @@ void RenderExecutor::ExecutePreparedDrawDiagnostic(uint64_t submit_id, CommandBu
 		if (!mesh_active) {
 			if (indirect == nullptr) {
 				const auto reduced = FindReducedIndices(m_auto_lod, m_context, ucfg.GetPrimType(), draw, emit,
-				                                        state, index_source);
+				                                        state, index_source, buffer.GetRegisters());
 				if (reduced.count != 0) {
 					index_binding.buffer = reduced.buffer;
 					index_binding.offset = reduced.offset;

@@ -1,5 +1,6 @@
 #include "graphics/host_gpu/renderer/meshDecimate.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -54,7 +55,37 @@ float Area(const Mesh& mesh, const std::vector<uint32_t>& indices, bool projecte
 
 } // namespace
 
+// The same triangles in another order, with fewer vertex shader runs.
+void TestReorder() {
+	const auto mesh  = Grid(64, [](float, float) { return 0.0f; });
+	auto       mixed = mesh.indices;
+	uint32_t   seed  = 1;
+	for (size_t i = mixed.size() / 3; i > 1; i--) {
+		seed         = seed * 1664525u + 1013904223u;
+		const auto j = (seed >> 8u) % i;
+		for (size_t k = 0; k < 3; k++) std::swap(mixed[(i - 1) * 3 + k], mixed[j * 3 + k]);
+	}
+	const auto vertices = static_cast<uint32_t>(mesh.positions.size());
+	const auto sorted   = [](const std::vector<uint32_t>& list) {
+		std::vector<std::array<uint32_t, 3>> out;
+		for (size_t i = 0; i < list.size(); i += 3) out.push_back({list[i], list[i + 1], list[i + 2]});
+		std::sort(out.begin(), out.end());
+		return out;
+	};
+	for (const std::vector<uint32_t>* list: {&mesh.indices, static_cast<const std::vector<uint32_t>*>(&mixed)}) {
+		const auto better = Reorder(*list, vertices, 24);
+		const auto before = CacheMissRatio(*list, vertices, 24), after = CacheMissRatio(better, vertices, 24);
+		std::printf("reorder: %.3f -> %.3f vertices per triangle\n", before, after);
+		Check(sorted(better) == sorted(*list), "reordering keeps every triangle and its corner order");
+		Check(after < 0.8f, "a grid needs few vertex shader runs per triangle");
+	}
+	// A repeated and a degenerate triangle stay as well.
+	const std::vector<uint32_t> odd {0, 1, 2, 0, 1, 2, 3, 3, 1};
+	Check(sorted(Reorder(odd, 4, 24)) == sorted(odd), "repeated and degenerate triangles stay");
+}
+
 int main() {
+	TestReorder();
 	const auto flat = Grid(64, [](float, float) { return 0.0f; });
 	const auto less = Decimate(flat.indices, flat.positions, {});
 	std::printf("flat: %zu -> %zu indices\n", flat.indices.size(), less.size());

@@ -58,7 +58,8 @@ struct SourceHash {
 	size_t operator()(const Source& s) const {
 		uint64_t h = s.index_address;
 		for (const uint64_t v: {uint64_t {s.index_count}, s.position_address, uint64_t {s.position_stride},
-		                        uint64_t {static_cast<uint32_t>(s.vertex_offset)}, uint64_t {s.shadow}}) {
+		                        uint64_t {static_cast<uint32_t>(s.vertex_offset)}, uint64_t {s.shadow},
+		                        uint64_t {s.reorder}}) {
 			h = (h ^ v) * 0x9e3779b97f4a7c15ull;
 			h ^= h >> 29u;
 		}
@@ -75,6 +76,8 @@ struct Job {
 	uint64_t              vertex_begin = 0; // guest bytes the positions came from
 	uint64_t              vertex_bytes = 0;
 	bool                  readable     = false;
+	float                 runs_before  = 0; // reorder: vertex shader runs per triangle
+	float                 runs_after   = 0;
 };
 
 uint32_t IndexBytes(vk::IndexType type) { return type == vk::IndexType::eUint16 ? 2u : 4u; }
@@ -90,6 +93,19 @@ void Run(Job& job) {
 		std::memcpy(&indices[i], raw.data() + size_t {i} * width, width);
 		low  = std::min(low, indices[i]);
 		high = std::max(high, indices[i]);
+	}
+	if (source.reorder) {
+		constexpr uint32_t CacheSize = 24;
+		if (high - low > (1u << 20u)) return;
+		const auto count = high - low + 1u;
+		for (auto& index: indices) index -= low;
+		job.readable    = true;
+		job.indices     = MeshDecimate::Reorder(indices, count, CacheSize);
+		job.runs_before = MeshDecimate::CacheMissRatio(indices, count, CacheSize);
+		job.runs_after  = MeshDecimate::CacheMissRatio(job.indices, count, CacheSize);
+		if (job.runs_after > job.runs_before * 0.95f) job.indices.clear();
+		for (auto& index: job.indices) index += low;
+		return;
 	}
 	const auto first = int64_t {low} + source.vertex_offset, last = int64_t {high} + source.vertex_offset;
 	if (first < 0 || last >= source.position_count || high - low > (1u << 20u)) return;
@@ -124,9 +140,9 @@ void NoteWrite(uint64_t address, uint64_t size) noexcept {
 
 void NoteFlip() noexcept { g_flips.fetch_add(1, std::memory_order_relaxed); }
 
-bool Enabled() {
+int64_t Mode() {
 	static const auto fallback = Setting("KYTY_AUTO_LOD", 0);
-	return LiveKnobs::Int("auto_lod", fallback) != 0;
+	return LiveKnobs::Int("auto_lod", fallback);
 }
 
 struct Cache::Impl {
@@ -160,6 +176,7 @@ struct Cache::Impl {
 	uint32_t                                      flip       = 0;
 	uint32_t                                      reported   = 0;
 	uint64_t                                      drawn = 0, original = 0, draws = 0;
+	double                                        sorted = 0, runs_before = 0, runs_after = 0; // triangles, runs
 
 	std::mutex              mutex;
 	std::condition_variable wake;
@@ -249,6 +266,12 @@ struct Cache::Impl {
 			const auto found = entries.find(job.source);
 			if (job.generation != generation || found == entries.end()) continue;
 			auto& entry        = found->second;
+			if (job.source.reorder && job.readable) {
+				const auto triangles = job.source.index_count / 3.0;
+				sorted += triangles;
+				runs_before += triangles * job.runs_before;
+				runs_after += triangles * (job.indices.empty() ? job.runs_before : job.runs_after);
+			}
 			entry.vertex_begin = job.vertex_begin;
 			entry.vertex_bytes = job.vertex_bytes;
 			entry.state = job.readable && !job.indices.empty() && Store(context, entry, job) ? State::Reduced : State::Full;
@@ -264,6 +287,10 @@ struct Cache::Impl {
 			                  entries.size(), reduced, full, chunks.size(), static_cast<unsigned long long>(draws),
 			                  static_cast<unsigned long long>(drawn), static_cast<unsigned long long>(original));
 			drawn = original = draws = 0;
+			if (sorted > 0) {
+				Log::PrintfAlways("[AUTO_LOD] sorted %.0f triangles, vertex runs per triangle %.3f -> %.3f\n", sorted,
+				                  runs_before / sorted, runs_after / sorted);
+			}
 		}
 	}
 
@@ -282,8 +309,8 @@ struct Cache::Impl {
 			return !cache.IsRegionCpuModified(address, size) && !cache.IsRegionGpuModified(address, size);
 		};
 		if (!clean(source.index_address, uint64_t {source.index_count} * IndexBytes(source.index_type)) ||
-		    !clean(source.position_address,
-		           uint64_t {source.position_count - 1u} * source.position_stride + sizeof(MeshDecimate::Position))) {
+		    (!source.reorder && !clean(source.position_address,
+		           uint64_t {source.position_count - 1u} * source.position_stride + sizeof(MeshDecimate::Position)))) {
 			return;
 		}
 		{
@@ -306,7 +333,8 @@ Cache::~Cache() = default;
 Reduced Cache::Find(RenderContext& context, const Source& guest) {
 	static const auto minimum = Setting("KYTY_AUTO_LOD_MIN", 600);
 	if (guest.index_count < LiveKnobs::Int("lod_min", minimum) || guest.index_count % 3 != 0 ||
-	    guest.position_count == 0 || guest.position_stride < sizeof(MeshDecimate::Position)) {
+	    (!guest.reorder &&
+	     (guest.position_count == 0 || guest.position_stride < sizeof(MeshDecimate::Position)))) {
 		return {};
 	}
 	if (!m_impl) m_impl = std::make_unique<Impl>();
@@ -316,7 +344,7 @@ Reduced Cache::Find(RenderContext& context, const Source& guest) {
 	}
 	auto source             = guest;
 	source.index_address    = Kernel::AddressFold::Fold(source.index_address);
-	source.position_address = Kernel::AddressFold::Fold(source.position_address);
+	if (!source.reorder) source.position_address = Kernel::AddressFold::Fold(source.position_address);
 	auto& entry             = impl.entries[source];
 	impl.draws++;
 	impl.original += source.index_count;

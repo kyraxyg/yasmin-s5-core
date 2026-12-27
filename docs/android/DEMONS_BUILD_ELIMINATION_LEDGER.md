@@ -1577,3 +1577,9 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 140 (this change): PPSA21567 waits for its pipelines too. A shader seen for the first time can now cause a pause in
   place of a missing object. Unconfirmed until a load with KYTY_PIPELINE_STATS on shows the right sky.
   No Demon's Souls branch was cut by 136 to 140, and none was tested on them.
+- Measured on 139, no gain, same place and clock (10.0 to 10.2 fps, 93 to 99 ms GPU): KYTY_MESH_MERGE=1 with
+  KYTY_SHADOW_SCALE=0.5 (the shadow pass stays 2048x2048), and KYTY_MESH_MERGE=1 with KYTY_RENDER_PASS_MODE=2 and
+  KYTY_LAYOUT_MODE=2 (151 to 161 instead of about 270 passes per frame, and still no draw was merged).
+- 141 (this change): KYTY_AUTO_LOD=2 (live auto_lod=2) sorts static index lists for the vertex cache and keeps every
+  triangle and its corner order; blended draws keep the game's list. Off by default. MeshDecimateTests passed on the
+  host. Frame rate not measured.
