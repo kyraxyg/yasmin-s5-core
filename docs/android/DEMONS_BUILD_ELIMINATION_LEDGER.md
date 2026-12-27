@@ -1673,4 +1673,10 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   record thread then waits 18 % of its time for the prepare thread, and that one waits half of its time for the walk workers, which
   need about 130 ms of CPU time per frame. 6.2 to 6.7 of the 8 cores are busy and the CPU is at 95 C, so less work per walk is needed.
 - 152 (this change): KYTY_FAN_ARITHMETIC=1 / live fan_arith=1, default off: the walk workers use the plan's compiled arithmetic.
-  Up to 8 walk workers (live fan_workers; the default stays 2). Not measured yet. No Demon's Souls branch was cut.
+  Up to 8 walk workers (live fan_workers; the default stays 2). No Demon's Souls branch was cut.
+  Revision e4338854, run 52081282430, artifact 17964619408, APK SHA-256
+  63ce7c1560d0d63bd51c8de95cd952633abd812fbe720777b85031f89918fdb4. Level start, 14 s each, clocks capped at 2.75/3.07 GHz by the user:
+  2 workers 11.4 and 12.0 fps (first and last phase), fan_arith=1 11.8, with ahead=1 11.7, 4 workers 11.4, 1 worker 7.8, 8 workers with
+  ahead=1 9.1. No gain; 8 workers are slower. About 6 cores busy, hottest core 96 C.
+- 153 (this change): live fan_repeat=1 counts how many worker walks repeat an earlier one (perf stats "repeat:"). A measurement, default
+  off, no effect on results. No Demon's Souls branch was cut.

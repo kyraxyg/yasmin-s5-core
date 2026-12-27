@@ -383,6 +383,22 @@ uint64_t TakeSubmitted();
 uint64_t TakeStolen();
 uint64_t TakeShadowMismatch();
 
+// Live fan_repeat=1 (a measurement, no effect on results): how many worker walks repeat an earlier one
+// of the same plan. "Inputs" = the user-data words the plan can read, shader base and dispatch inputs;
+// "bytes" = every range the walk read and what it held.
+struct RepeatCounts {
+	uint64_t walks       = 0; // looked at
+	uint64_t same_inputs = 0; // inputs seen before
+	uint64_t same_bytes  = 0; // ... and the last walk with them read the same ranges with the same bytes
+	uint64_t same_values = 0; // bytes seen before in this plan, wherever they were read from
+	uint64_t ranges      = 0; // read by these walks
+	uint64_t bytes       = 0;
+};
+void         SetRepeatEnabled(bool enabled);
+bool         RepeatEnabled();
+void         NoteRepeat(const WalkJob& job, const WalkReader::Memory& memory);
+RepeatCounts TakeRepeat();
+
 // Field-by-field equality of two materializations (fan_shadow).
 [[nodiscard]] bool SameResult(const IR::ResourceSnapshot& a, const IR::ResourceSpecialization& as,
                               const IR::ResourceSnapshot& b, const IR::ResourceSpecialization& bs);

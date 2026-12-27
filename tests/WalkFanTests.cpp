@@ -642,7 +642,35 @@ void TestJobRecycler() {
 	Check(recycler.Kept() == 0, "null is ignored");
 }
 
+// fan_repeat's counts: the same inputs and bytes, changed bytes, equal bytes behind another key.
+void TestRepeatCounts() {
+	FakeGpu                gpu;
+	const Fan::WalkContext context {.memory = kIdentityMemory, .journal = &gpu.journal};
+	const ChainPlan        chain;
+	std::array<uint32_t, 3> leaf {0u, 11u, 12u};
+	auto                    root  = PointerWords(leaf.data());
+	auto                    other = root;
+	const auto walk = [&](const std::array<uint32_t, 2>& table) {
+		MakeJob(chain, PointerWords(table.data()), gpu)->Run(context);
+	};
+	(void)Fan::TakeRepeat();
+	walk(root);
+	Check(Fan::TakeRepeat().walks == 0, "a walk was counted while fan_repeat is off");
+	Fan::SetRepeatEnabled(true);
+	walk(root);
+	walk(root);  // same inputs, same bytes
+	walk(other); // other table with equal bytes
+	leaf[1] = 99u;
+	walk(root); // same inputs, changed bytes
+	Fan::SetRepeatEnabled(false);
+	const auto counts = Fan::TakeRepeat();
+	Check(counts.walks == 4 && counts.same_inputs == 2 && counts.same_bytes == 1 && counts.same_values == 2 &&
+	          counts.ranges >= 8 && counts.bytes >= 64,
+	      "fan_repeat counted wrongly");
+}
+
 int main() {
+	TestRepeatCounts();
 	TestJobRecycler();
 	TestPrewalkListOrder();
 	TestConcurrentBranchWalks();

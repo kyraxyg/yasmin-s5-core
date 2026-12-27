@@ -129,6 +129,7 @@ void PollWorkers() {
 		return value != nullptr && std::strcmp(value, "1") == 0;
 	}();
 	g_arithmetic.store(LiveKnobs::Int("fan_arith", arithmetic ? 1 : 0) != 0, std::memory_order_relaxed);
+	SetRepeatEnabled(LiveKnobs::Int("fan_repeat", 0) != 0);
 	const auto workers = LiveKnobs::Int("fan_workers", 0);
 	if (workers > 0) {
 		Pool().Resize(static_cast<uint32_t>(workers));

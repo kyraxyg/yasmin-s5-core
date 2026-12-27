@@ -8,6 +8,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <pthread.h>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
 
 namespace Libs::Graphics::WalkFan {
 
@@ -61,6 +64,7 @@ void WalkJob::Run(const WalkContext& context) {
 	view_generation = walk.Generation();
 	reads           = walk.TakeReads();
 	walk_ns         = NowNs() - start;
+	if (RepeatEnabled()) NoteRepeat(*this, context.memory);
 	Finish();
 }
 
@@ -387,6 +391,75 @@ void CountSubmitted() {
 void CountStolen() {
 	g_stolen.fetch_add(1, std::memory_order_relaxed);
 }
+namespace {
+std::atomic<bool>                                      g_repeat_enabled {false};
+std::mutex                                             g_repeat_mutex;
+RepeatCounts                                           g_repeat;        // under g_repeat_mutex
+std::unordered_map<uint64_t, uint64_t>                 g_repeat_inputs; // inputs -> bytes read last
+std::unordered_set<uint64_t>                           g_repeat_values;
+constexpr size_t                                       kRepeatKept = size_t {1} << 18u;
+
+uint64_t MixWord(uint64_t hash, uint64_t word) {
+	hash = (hash ^ word) * 0x9e3779b97f4a7c15ull;
+	return hash ^ (hash >> 32u);
+}
+} // namespace
+
+void SetRepeatEnabled(bool enabled) {
+	g_repeat_enabled.store(enabled, std::memory_order_relaxed);
+}
+
+bool RepeatEnabled() {
+	return g_repeat_enabled.load(std::memory_order_relaxed);
+}
+
+void NoteRepeat(const WalkJob& job, const WalkReader::Memory& memory) {
+	if (!job.ok || job.reads.Refused() || memory.read_backing == nullptr) return;
+	uint64_t inputs = MixWord(0xcbf29ce484222325ull, reinterpret_cast<uintptr_t>(job.plan));
+	uint64_t values = inputs;
+	for (size_t i = 0; i < job.user_data.size(); ++i) {
+		if (i < 64u && ((job.plan->resource_user_data_mask >> i) & 1u) == 0) continue;
+		inputs = MixWord(inputs, (uint64_t {i} << 32u) | job.user_data[i]);
+	}
+	inputs = MixWord(inputs, job.shader_base);
+	if (job.has_workgroup_counts) {
+		for (const auto count: job.workgroup_counts) inputs = MixWord(inputs, count);
+		inputs = MixWord(inputs, job.indirect_args_address);
+	}
+	uint64_t              total = 0;
+	uint64_t              bytes = inputs;
+	std::vector<uint32_t> data;
+	for (const auto& range: job.reads.ranges) {
+		const auto size = range.end - range.begin;
+		data.assign((size + 3u) / 4u, 0u);
+		if (!memory.read_backing(range.begin, data.data(), size)) return;
+		total += size;
+		bytes = MixWord(MixWord(bytes, range.begin), size);
+		for (const auto word: data) {
+			bytes  = MixWord(bytes, word);
+			values = MixWord(values, word);
+		}
+	}
+	std::lock_guard lock(g_repeat_mutex);
+	if (g_repeat_inputs.size() >= kRepeatKept) g_repeat_inputs.clear();
+	if (g_repeat_values.size() >= kRepeatKept) g_repeat_values.clear();
+	g_repeat.walks++;
+	g_repeat.ranges += job.reads.ranges.size();
+	g_repeat.bytes += total;
+	const auto [entry, added] = g_repeat_inputs.try_emplace(inputs, bytes);
+	if (!added) {
+		g_repeat.same_inputs++;
+		if (entry->second == bytes) g_repeat.same_bytes++;
+		entry->second = bytes;
+	}
+	if (!g_repeat_values.insert(values).second) g_repeat.same_values++;
+}
+
+RepeatCounts TakeRepeat() {
+	std::lock_guard lock(g_repeat_mutex);
+	return std::exchange(g_repeat, {});
+}
+
 void CountShadowMismatch() {
 	g_shadow_mismatch.fetch_add(1, std::memory_order_relaxed);
 }

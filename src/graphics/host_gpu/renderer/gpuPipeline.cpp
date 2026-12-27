@@ -114,6 +114,13 @@ void AppendReport(std::string& out, double per_frame) {
 	              take(Outcome::Reused), static_cast<double>(WalkFan::TakeStolen()) * per_frame,
 	              static_cast<double>(WalkFan::TakeShadowMismatch()) * per_frame, WalkFan::Pool().Workers());
 	out += part;
+	if (const auto repeat = WalkFan::TakeRepeat(); repeat.walks != 0) {
+		const auto share = [&](uint64_t n) { return 100.0 * static_cast<double>(n) / static_cast<double>(repeat.walks); };
+		std::snprintf(part, sizeof(part), " repeat: walks=%.0f same_inputs=%.1f%% same_bytes=%.1f%% same_values=%.1f%% ranges=%.1f bytes=%.0f",
+		              static_cast<double>(repeat.walks) * per_frame, share(repeat.same_inputs), share(repeat.same_bytes),
+		              share(repeat.same_values), share(repeat.ranges) / 100.0, share(repeat.bytes) / 100.0);
+		out += part;
+	}
 }
 
 std::unique_ptr<RecordThread>& Instance() {
