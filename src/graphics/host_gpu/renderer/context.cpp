@@ -98,9 +98,10 @@ vk::CommandBuffer CommandBuffer::MeshHandle() const {
 int64_t CommandBuffer::MeshHoist() {
 	static const int64_t start = [] {
 		const char* value = std::getenv("KYTY_MESH_HOIST");
-		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : -1ll;
 	}();
-	return LiveKnobs::Int("mesh_hoist", start);
+	// Unset: on for Astro Bot, where it was measured.
+	return LiveKnobs::Int("mesh_hoist", start >= 0 ? start : (UfcPerf::AstroEnabled() ? 1 : 0));
 }
 
 vk::CommandBuffer CommandBuffer::BindHandle() const {

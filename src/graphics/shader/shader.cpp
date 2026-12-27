@@ -706,7 +706,7 @@ ShaderParams PrepareProgram(const HW::VertexShaderInfo& regs, const HW::Context&
 		if (data.wind_steps) {
 			static const int64_t steps = [] {
 				const char* text = std::getenv("KYTY_ASTRO_FOLIAGE_STEPS");
-				return text != nullptr ? std::strtoll(text, nullptr, 10) : 0;
+				return text != nullptr ? std::strtoll(text, nullptr, 10) : 1;
 			}();
 			info.wind.steps = FoliageWind::ClampSteps(LiveKnobs::Int("plant_steps", steps));
 			static const int64_t arrays = [] {

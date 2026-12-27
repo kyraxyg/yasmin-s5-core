@@ -1978,3 +1978,14 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   debug.sf.auto_latch_unsignaled=1. Whether the panel shows it like the recording is not known.
 - 184 (this change): while frames are generated the presenter waits for the GPU before it hands a frame to the screen (live present_wait=0 turns that off); the
   frame generation line has the time of that wait and goes to the debug log. No change without generated frames. Not measured yet. No Demon's Souls branch was cut.
+- 184 results (5c700d43, run 52183108394, artifact 18004987703, APK SHA-256
+  18071acdbc8d69fb443931af32e818b0a012f69b4d67a09647797f6ba4f6516f, same signer, installed). FSR 4 with one generated frame per real one, camera turning: 25 of 90
+  recorded frames jump back with present_wait=0, 0 of 84 with the wait. Shown 21.2 / 22.0 without and 22.2 / 22.2 frames per second with it, half of them the
+  game's own (11.2 without generated frames). CPU 91 to 93 C.
+- 184, GPU time per program instead of per frame, two phases each, per million indices: plant colour program 663ef8a1 2.38 / 2.40 ms, with plant_steps=1 2.08 / 2.07
+  (13 % less); plant depth program 3b721d16 1.01 / 1.01 against 0.81 / 0.81 (20 % less). The earlier "no gain" for plant_steps looked at whole frames of 166 ms, where
+  this does not show. With one pixel per pass 663ef8a1 still takes 2.27: its cost is in the vertices. Compute passes: 13 ms in 35 dispatches, none above 1.5.
+- 184, plant_steps=1 with mesh_hoist=1 against neither, three phases each in turn, FSR 4: 11.6 / 11.6 / 11.5 against 11.2 / 11.1 / 11.0 fps, GPU 78.6 / 78.8 / 79.7
+  against 82.3 / 82.7 / 83.5 ms per frame, hottest CPU sensor 95 to 96 against 94 to 96 C. No fault seen in one still picture of each.
+- 185 (this change): both on by default. plant_steps acts only on Astro Bot's plant programs (by their hash), mesh_hoist defaults to 1 for Astro Bot only.
+  KYTY_ASTRO_FOLIAGE_STEPS=0 and KYTY_MESH_HOIST=0 turn them off. Not looked at in motion yet. No Demon's Souls branch was cut.

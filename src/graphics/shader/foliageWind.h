@@ -143,7 +143,7 @@ static_assert(std::ranges::is_sorted(DepthPrograms));
 // Every program above bends a plant by integrating the wind along each segment in N equal steps. N
 // comes from the material, and one v_cvt_f32_i32 (the only one in each program) turns it into the
 // step 1/N, so a smaller N there is a coarser integral of the same bend.
-// KYTY_ASTRO_FOLIAGE_STEPS=<n> (live knob plant_steps) limits N; 0 leaves it to the material. All
+// KYTY_ASTRO_FOLIAGE_STEPS=<n> (live knob plant_steps) limits N, 1 by default; 0 leaves it to the material. All
 // programs get the same limit: depth and color passes must place a plant at the same spot.
 inline constexpr uint32_t MaxSteps = 64;
 // Every program above keeps the pivots of a plant's segments in VGPR arrays of four vec4 and reads
