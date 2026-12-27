@@ -5,6 +5,7 @@
 #include "common/uniqueFunction.h"
 #include "graphics/host_gpu/renderer/dynamicState.h"
 #include "graphics/host_gpu/renderer/gpuTimer.h"
+#include "graphics/host_gpu/renderer/hostCopies.h"
 #include "graphics/host_gpu/renderer/drawSampler.h"
 #include "graphics/host_gpu/renderer/primCounter.h"
 #include "graphics/host_gpu/renderer/masterSemaphore.h"
@@ -111,6 +112,8 @@ public:
 		       (m_command.HasRecordedCommands() || m_work_since_submit != 0u ||
 		        m_deferred_op_tick.load(std::memory_order_acquire) == CurrentTick());
 	}
+	// Copies the open command buffer needs before it is submitted (KYTY_ASYNC_UPLOAD).
+	[[nodiscard]] HostCopies& Copies() noexcept { return m_host_copies; }
 	void SetPreSubmitFlush(void (*fn)(void*), void* user) noexcept {
 		m_pre_submit_flush = fn;
 		m_pre_submit_user  = user;
@@ -176,6 +179,7 @@ private:
 		uint32_t          debug_arg0 {0}, debug_arg1 {0}, debug_arg2 {0}, debug_arg3 {0};
 		uint64_t          debug_arg4 {0};
 		uint32_t          work {0}; // draws + dispatches (KYTY_SUBMIT_STATS)
+		uint64_t          host_copies {0}; // HostCopies::Queued() when it was recorded
 		std::shared_ptr<const AstroCrashEvidence::Ops> crash_ops;
 	};
 
@@ -214,6 +218,7 @@ private:
 	std::jthread                 m_priority_thread;
 	// Accessed under the existing graphics queue mutex; only allocated on affected drivers.
 	std::unique_ptr<AstroCrashEvidence::History> m_crash_history;
+	HostCopies                   m_host_copies;
 	std::queue<PendingSubmit>    m_submit_queue;
 	std::mutex                   m_submit_mutex;
 	std::condition_variable      m_submit_available;

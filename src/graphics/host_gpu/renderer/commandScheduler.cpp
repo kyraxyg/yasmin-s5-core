@@ -571,6 +571,7 @@ uint64_t CommandScheduler::SubmitInternal(SubmitInfo submit, bool wait_immediate
 	pending.debug_arg3      = m_command.m_debug_arg3;
 	pending.debug_arg4      = m_command.m_debug_arg4;
 	pending.work            = m_work_since_submit;
+	pending.host_copies     = m_host_copies.Queued();
 	if (m_command.CrashCaptureEnabled())
 		pending.crash_ops = std::make_shared<AstroCrashEvidence::Ops>(m_command.m_crash_ops);
 
@@ -620,6 +621,7 @@ void CommandScheduler::QueueSubmitBatch(std::span<const PendingSubmit> batch) {
 	// presentation semaphores into this path: that would break guest completion.
 	constexpr size_t MaxBatch = 32;
 	EXIT_IF(batch.empty() || batch.size() > MaxBatch);
+	m_host_copies.Wait(batch.back().host_copies);
 	std::array<vk::TimelineSemaphoreSubmitInfo, MaxBatch> timeline {};
 	std::array<vk::SubmitInfo, MaxBatch> infos {};
 	for (size_t i = 0; i < batch.size(); ++i) {

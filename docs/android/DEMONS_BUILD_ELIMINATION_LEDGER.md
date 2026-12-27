@@ -1950,3 +1950,10 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   11.8 fps, GPU 74 to 84 ms, CPU 88 C, least free memory 731 MB, most resident 7.5 GB. That is one more GSR 2 result, no FSR 4 result.
 - 181 (this change): the pack file has the first pass for both depth directions ("pre", "pre_fwd") and the draw picks one. Alone on the device, network on the
   NPU, both 35.8 dB against 28.6 bilinear (12 frames, flat depth). 180 was not measured. No Demon's Souls branch was cut.
+- 181 results (b7b5c964, run 52175229935, artifact 18002107057, APK SHA-256
+  678eeb08e554bb5ce7a835b566ecdd86e56da32352a7490dd4a0c83601fee5bd, same signer, installed). FSR 4 runs in the game with its network on the NPU (4.1 to
+  4.3 ms per frame). Same scene and sky colour, 960x540, no sharpening: 11.3 fps, 88 ms per frame, GPU busy 78 to 85 ms, CPU 90 C; GSR 2 12.25 (178) and
+  11.8 fps (179). Grass, flowers and edges are visibly sharper in the still picture; motion not looked at yet. Least free memory 518 MB. Off by default.
+- 182 (this change), Astro Bot only, off by default: KYTY_ASYNC_UPLOAD=1 (live async_upload) copies guest memory for uploads on a thread of its own; the
+  submission waits for it. In the profile of 168 these copies take 10 % of the record thread. The FSR 4 log line has the time the GPU waits between the first
+  and the last pass (gap). host_copies_tests passes on the Mac with the thread sanitizer. Not measured yet. No Demon's Souls branch was cut.

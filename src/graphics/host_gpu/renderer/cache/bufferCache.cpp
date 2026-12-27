@@ -4766,8 +4766,43 @@ vk::Buffer BufferCache::UploadCopies(Buffer& buffer, std::span<vk::BufferCopy> c
 		return nullptr;
 	}
 
+	// KYTY_ASYNC_UPLOAD=1 (live async_upload), Astro Bot only: another thread copies, before the
+	// submission. A guest that writes these bytes before then without waiting for the GPU changes what
+	// this command buffer reads, as it would on the console.
+	static const bool async_title = [] {
+		std::string title;
+		return Loader::SystemContentParamSfoGetString("TITLE_ID", &title) && title == "PPSA21567";
+	}();
+	static const int64_t async_env = [] {
+		const char* value = std::getenv("KYTY_ASYNC_UPLOAD");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+	const bool async = async_title && total_size >= 16384 && m_staging_buffer.IsCoherent() &&
+	                   !m_native_input_proofs.Active() && LiveKnobs::Int("async_upload", async_env) != 0;
 	const auto source = UploadMemory(m_graphics, m_scheduler, m_staging_buffer, total_size, 4,
 	    vk::BufferUsageFlagBits::eTransferSrc, [&](uint8_t* mapped, uint64_t base_offset) {
+		if (async) {
+			struct Part {
+				uint64_t address;
+				uint8_t* target;
+				uint64_t size;
+			};
+			std::vector<Part> parts;
+			parts.reserve(copies.size());
+			for (auto& copy: copies) {
+				parts.push_back({buffer.CpuAddress() + copy.dstOffset, mapped + copy.srcOffset, copy.size});
+				copy.srcOffset += base_offset;
+			}
+			m_scheduler.Copies().Queue([parts = std::move(parts)] {
+				for (const auto& part: parts) {
+					// Memory the guest has released since then holds nothing the GPU may need.
+					if (!LibKernel::Memory::CopySparseMemory(part.address, part.target, part.size)) {
+						std::memset(part.target, 0, part.size);
+					}
+				}
+			});
+			return;
+		}
 		for (auto& copy: copies) {
 			const auto address = buffer.CpuAddress() + copy.dstOffset;
 			if (!LibKernel::Memory::CopySparseMemory(address, mapped + copy.srcOffset, copy.size)) {

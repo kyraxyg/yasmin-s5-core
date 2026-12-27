@@ -97,6 +97,12 @@ private:
 	Fsr4Npu           m_fsr4_npu; // KYTY_FSR4_NPU=<folder>: runs the network, the GPU only its ends
 	std::thread       m_fsr4_loader;
 	std::atomic_bool  m_fsr4_ready = false;
+	// GPU time from the end of the first pass to the start of the last one: how long it waits.
+	void              ReadFsr4Gap();
+	vk::QueryPool     m_gap_queries;
+	uint64_t          m_gap_frames = 0;
+	double            m_gap_us     = 0.0; // running mean
+	double            m_tick_ns    = 0.0;
 	bool              m_fsr4_ran   = false; // in the last upscaled frame, so its history is good
 	vk::Pipeline      m_copy_pipeline = nullptr;
 };

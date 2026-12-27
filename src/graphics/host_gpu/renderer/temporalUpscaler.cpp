@@ -36,6 +36,7 @@ namespace {
 
 // Frames without the guest's upscaling after which the jitter stops: other scenes would shake.
 constexpr int MaxFrameGap = 3;
+constexpr uint32_t GapFrames = 8; // frames of m_gap_queries
 
 Policy::Size SizeOf(vk::Extent3D extent) { return {extent.width, extent.height}; }
 
@@ -183,12 +184,19 @@ void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, P
 	if (on_npu) {
 		// The GPU makes the network's input, the NPU runs behind that submission, and the next
 		// submission waits for the NPU's output.
+		ReadFsr4Gap();
+		const auto query = static_cast<uint32_t>(m_gap_frames % GapFrames) * 2;
+		command.resetQueryPool(m_gap_queries, query, 2);
 		m_fsr4.RecordFirst(command, in);
+		command.writeTimestamp(vk::PipelineStageFlagBits::eBottomOfPipe, m_gap_queries, query);
 		const auto tick = scheduler.CurrentTick();
 		scheduler.Flush();
 		const auto done = m_fsr4_npu.Queue(scheduler.GetMasterSemaphore().Handle(), tick,
 		                                   m_fsr4.SharedInput(), m_fsr4.SharedOutput());
-		m_fsr4.RecordLast(scheduler.Current().Handle(), in);
+		const auto last = scheduler.Current().Handle();
+		last.writeTimestamp(vk::PipelineStageFlagBits::eTopOfPipe, m_gap_queries, query + 1);
+		m_fsr4.RecordLast(last, in);
+		m_gap_frames++;
 		SubmitInfo submit;
 		submit.AddWait(m_fsr4_npu.Done(), done);
 		scheduler.Flush(submit);
@@ -201,11 +209,36 @@ void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, P
 	m_fsr4_ran  = true;
 }
 
+void TemporalUpscaler::ReadFsr4Gap() {
+	if (m_gap_queries == nullptr) {
+		vk::QueryPoolCreateInfo info {};
+		info.queryType  = vk::QueryType::eTimestamp;
+		info.queryCount = GapFrames * 2;
+		static_cast<void>(m_graphics.device.createQueryPool(&info, nullptr, &m_gap_queries));
+		vk::PhysicalDeviceProperties properties {};
+		m_graphics.physical_device.getProperties(&properties);
+		m_tick_ns = properties.limits.timestampPeriod;
+	}
+	if (m_gap_frames < GapFrames) return;
+	// The oldest pair, GapFrames ago; skipped when the GPU is not that far.
+	std::array<uint64_t, 2> ticks {};
+	const auto              query = static_cast<uint32_t>(m_gap_frames % GapFrames) * 2;
+	if (m_graphics.device.getQueryPoolResults(m_gap_queries, query, 2, sizeof(ticks), ticks.data(),
+	                                          sizeof(uint64_t), vk::QueryResultFlagBits::e64) !=
+	        vk::Result::eSuccess ||
+	    ticks[1] < ticks[0]) {
+		return;
+	}
+	const double us = static_cast<double>(ticks[1] - ticks[0]) * m_tick_ns / 1000.0;
+	m_gap_us        = m_gap_us == 0.0 ? us : m_gap_us * 0.95 + us * 0.05;
+}
+
 TemporalUpscaler::~TemporalUpscaler() {
 	if (m_fsr4_loader.joinable()) m_fsr4_loader.join();
 	auto& device = m_graphics.device;
 	m_fsr4_npu.Close();
 	m_fsr4.Destroy();
+	device.destroyQueryPool(m_gap_queries, nullptr);
 	device.destroyPipeline(m_copy_pipeline, nullptr);
 	device.destroyPipeline(m_pipeline, nullptr);
 	device.destroyPipelineLayout(m_layout, nullptr);
@@ -340,16 +373,16 @@ TemporalUpscaler::Prepare(const PreparedBindings& pixel, const RenderState& rend
 
 	RunFsr4(work, constants, input, has_depth, reset, scheduler);
 
-	if (reset || m_count % 1024 == 0) {
+	if (reset || m_count % (work.fsr4 ? 128 : 1024) == 0) {
 		const auto line = fmt::format(
 		    "[{}] {}x{} -> {}x{} (guest {}x{} -> {}x{}) frame={} depth={}{} motion={} restart={} "
-		    "game_jitter={:.6f},{:.6f} previous={:.6f},{:.6f} moved={:.3f},{:.3f} npu={}us",
+		    "game_jitter={:.6f},{:.6f} previous={:.6f},{:.6f} moved={:.3f},{:.3f} npu={}us gap={:.0f}us",
 		    work.fsr4 ? "fsr4" : "gsr2", input.width, input.height, output.width, output.height,
 		    scene.width, scene.height,
 		    constants.output.width, constants.output.height, frame, has_depth ? "yes" : "no",
 		    m_reversed ? "(reversed)" : "", constants.motion, constants.restart, constants.jitter.x,
 		    constants.jitter.y, constants.previous.x, constants.previous.y, moved.x, moved.y,
-		    m_fsr4_npu.LastMicroseconds());
+		    m_fsr4_npu.LastMicroseconds(), m_gap_us);
 		Log::WriteToConsoleAndLog(line + "\n");
 		Common::PerfStats::EmitLine(line);
 	}
