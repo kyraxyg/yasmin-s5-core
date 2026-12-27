@@ -138,6 +138,18 @@ bool BatchEnabled() {
 	return LiveKnobs::Int("pipe_batch", env_on ? 1 : 0) != 0;
 }
 
+uint32_t QueueDepth() {
+	const auto clamp = [](int64_t depth) {
+		return static_cast<uint32_t>(std::clamp<int64_t>(depth, 1, RecordThread::kMostQueued));
+	};
+	static const uint32_t env_depth = [&] {
+		const char* value = std::getenv("KYTY_PIPE_DEPTH");
+		const auto  depth = value != nullptr ? std::strtoll(value, nullptr, 10) : 0;
+		return depth > 0 ? clamp(depth) : RecordThread::kMaxQueued;
+	}();
+	return clamp(LiveKnobs::Int("pipe_depth", env_depth));
+}
+
 } // namespace Libs::Graphics::GpuPipeline
 
 namespace Libs::Graphics::PipeSpin {
@@ -181,22 +193,24 @@ void* RecordThread::Entry(void* self) {
 }
 
 void RecordThread::Enqueue(Common::UniqueFunction<void>&& job) {
+	if ((m_depth_age++ & 255u) == 0u) m_depth = QueueDepth();
+	const uint32_t most = m_depth;
 	// One pipe_full wait over the spin and the sleep.
 	std::optional<Common::PerfStats::ScopedWait> full_wait;
-	if (m_outstanding.load(std::memory_order_relaxed) >= kMaxQueued + 1) {
+	if (m_outstanding.load(std::memory_order_relaxed) >= most + 1) {
 		full_wait.emplace(Common::PerfStats::Wait::GpuPipeFull);
-		(void)PipeSpin::SpinFor(PipeSpin::Current(), [this] {
-			return m_outstanding.load(std::memory_order_acquire) < kMaxQueued + 1;
+		(void)PipeSpin::SpinFor(PipeSpin::Current(), [this, most] {
+			return m_outstanding.load(std::memory_order_acquire) < most + 1;
 		});
 	}
 	std::unique_lock lock(m_mutex);
-	if (m_jobs.size() + m_running >= kMaxQueued + 1) {
+	if (m_jobs.size() + m_running >= most + 1) {
 		if (!full_wait) {
 			full_wait.emplace(Common::PerfStats::Wait::GpuPipeFull);
 		}
 		++m_full_waiters;
 		m_full_waiters_hint.store(m_full_waiters, std::memory_order_relaxed);
-		m_done.wait(lock, [this] { return m_jobs.size() + m_running < kMaxQueued + 1; });
+		m_done.wait(lock, [this, most] { return m_jobs.size() + m_running < most + 1; });
 		--m_full_waiters;
 		m_full_waiters_hint.store(m_full_waiters, std::memory_order_relaxed);
 	}

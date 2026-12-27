@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.ScrollView
@@ -96,7 +97,10 @@ class GameOverlays(
         setOnClickListener { showMenu(it) }
     }
 
+    private val contentPulse = ContentPulse(activity)
+
     val root: View = FrameLayout(activity).apply {
+        addView(contentPulse, FrameLayout.LayoutParams(2, 2, Gravity.TOP or Gravity.LEFT))
         addView(controller, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(performanceHud.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
@@ -211,7 +215,10 @@ class GameOverlays(
         performanceHud.stop()
     }
 
-    fun onTitle(title: CharSequence?) = performanceHud.onTitle(title)
+    fun onTitle(title: CharSequence?) {
+        performanceHud.onTitle(title)
+        contentPulse.onStatus(title, SystemClock.uptimeMillis())
+    }
 
     private fun setControllerVisible(visible: Boolean) {
         controller.releaseAll()

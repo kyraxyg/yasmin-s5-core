@@ -124,7 +124,7 @@ public:
 	}
 
 private:
-	static constexpr size_t              kMaxPooled = 128;
+	static constexpr size_t              kMaxPooled = 1024;
 	std::mutex                           m_mutex;
 	std::vector<PooledBlockNode<Block>*> m_free;
 };
@@ -502,7 +502,7 @@ public:
 	}
 
 private:
-	static constexpr size_t kMaxPooled = 128;
+	static constexpr size_t kMaxPooled = 1024;
 
 	std::mutex         m_mutex;
 	std::vector<Item*> m_free;

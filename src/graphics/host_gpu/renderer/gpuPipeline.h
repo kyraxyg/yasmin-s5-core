@@ -37,6 +37,10 @@ namespace Libs::Graphics::GpuPipeline {
 // thread before each batch.
 [[nodiscard]] bool BatchEnabled();
 
+// How many jobs may wait: KYTY_PIPE_DEPTH (default RecordThread::kMaxQueued), live key pipe_depth.
+// A longer queue gives the walk workers (walkFan.h) more time before the recorder needs a result.
+[[nodiscard]] uint32_t QueueDepth();
+
 // The record thread's job queue. Jobs run in order; Drain() returns once every job queued so far
 // has finished. Bounded: Enqueue blocks while kMaxQueued jobs wait (with batched handoff: while
 // kMaxQueued jobs are queued or taken but unfinished). With KYTY_PIPE_SPIN (pipeSpin.h) the three
@@ -44,6 +48,8 @@ namespace Libs::Graphics::GpuPipeline {
 class RecordThread {
 public:
 	static constexpr uint32_t kMaxQueued = 64;
+	// KYTY_PIPE_DEPTH / live key pipe_depth replace it, up to this.
+	static constexpr uint32_t kMostQueued = 1024;
 
 	RecordThread();
 	~RecordThread();
@@ -61,6 +67,8 @@ private:
 	void Run(const std::stop_token& stop);
 	static void* Entry(void* self);
 
+	uint32_t                                 m_depth = kMaxQueued; // front only
+	uint32_t                                 m_depth_age = 0;      // front only
 	mutable std::mutex                       m_mutex;
 	std::condition_variable                  m_work;
 	std::condition_variable                  m_done;
@@ -112,7 +120,7 @@ struct PendingRangeEntry {
 	uint8_t  value_size = 0; // 4 or 8 for exact immediate write, else 0
 	bool     unbounded  = false;
 };
-inline constexpr uint32_t kPendingRingSize = 512u; // power of 2
+inline constexpr uint32_t kPendingRingSize = 4096u; // power of 2, above RecordThread::kMostQueued
 alignas(64) inline std::array<PendingRangeEntry, kPendingRingSize> g_pending_ring {};
 inline uint64_t g_pending_next_seq        = 0; // Front-only monotonic ticket sequence
 inline uint32_t g_pending_head            = 0; // Front-only FIFO head

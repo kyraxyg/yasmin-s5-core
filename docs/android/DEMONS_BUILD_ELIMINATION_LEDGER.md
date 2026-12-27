@@ -1651,3 +1651,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   In the galaxy map one compute program, e507699f (480x270 groups), takes 17 ms a frame.
 - 149 (this change): the built-in skip list no longer formats the shader hash with snprintf for every draw (about 1 % of the
   record thread). Compared with the old code on 2 million random inputs; not measured yet. No Demon's Souls branch was cut.
+- 149: revision 4821749a, run 52071025536, artifact 17960513261, APK SHA-256
+  d4365775057e797431ced6cdfff7521744c50d754ff1649c541cc29d46f4b9d7. Level start, debug level basic: 11.8, 11.9 and 11.75 fps; no
+  measurable gain over 148. With diag_indices=3 (hardly any GPU geometry) 12.9 fps: that is the CPU's limit, next to the GPU's of about 12.5.
+  pipe_batch=1: no gain in either case. Scheduler statistics over 17.7 s: the record thread waited 4 % of its run time for a core,
+  the walk workers 20 %, the front 14 %; 17 % of the record thread's time is spent in the kernel.
+- 150 (this change): KYTY_PIPE_DEPTH / live pipe_depth, how many jobs wait for the record thread (default 64 as before, at most 1024),
+  because 9 % of the record thread is waiting for walk workers. The pending write ring holds 4096 entries instead of 512.
+  AYN's OLED protection covered the running game every 16 to 25 s: it watches the activity's own window, and the game draws
+  into a SurfaceView. ContentPulse redraws two nearly transparent pixels there while the frame counter advances.
+  Not measured yet. No Demon's Souls branch was cut.
