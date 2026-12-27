@@ -3613,31 +3613,58 @@ bool TextureCache::CopyWholeImage(uint64_t destination, uint64_t source, uint64_
 		return false;
 	}
 	std::scoped_lock lock {m_lock};
-	const auto       find = [&](uint64_t address, const auto& accept) {
+	const char*      reason = "no image";
+	ImageId          other {};
+	// The copy replaces every byte of the destination, so older images that only share some of its
+	// memory do not matter there; a buffer write leaves them alone too (InvalidateMemoryFromGPU).
+	const auto find = [&](uint64_t address, bool replaced, const auto& accept) {
 		ImageId found {};
+		reason = "no image";
+		other  = {};
 		for (const auto id: FindImagesInRegion(address, size, false)) {
 			const auto* image = m_slot_images.try_get(id);
 			if (image == nullptr || !image->registered || !image->Overlaps(address, size)) {
 				continue;
 			}
-			if (!found && image->info.data == GuestRange {address, size} && accept(*image)) {
+			const bool same = image->info.data == GuestRange {address, size};
+			if (!found && same && accept(*image)) {
 				found = id;
-			} else if (image->IsGpuModified()) {
+			} else if (image->IsGpuModified() && (!replaced || image->info.data.address == address)) {
+				reason = same ? "another image of the range" : "overlapping image";
+				other  = id;
 				return ImageId {}; // another image may hold newer bytes of the range
+			} else if (!found && same) {
+				reason = "unsuitable image";
+				other  = id;
 			}
 		}
 		return found;
 	};
-	const auto source_id = find(source, [](const Image& image) {
+	const auto refuse = [&](const char* side) {
+		static std::atomic<uint32_t> count {0};
+		if (const auto n = count.fetch_add(1, std::memory_order_relaxed) + 1u; n <= 16u || (n & (n - 1u)) == 0u) {
+			const auto* image = other ? m_slot_images.try_get(other) : nullptr;
+			Log::PrintfAlways("[compute-copy] refused count=%u %s 0x%010" PRIx64 "+0x%" PRIx64 ": %s 0x%010" PRIx64
+			                  "+0x%" PRIx64 " %ux%u format=%u\n",
+			                  n, side, side[0] == 's' ? source : destination, size, reason,
+			                  image != nullptr ? image->info.data.address : 0,
+			                  image != nullptr ? image->info.data.size : 0,
+			                  image != nullptr ? image->info.extent.width : 0u,
+			                  image != nullptr ? image->info.extent.height : 0u,
+			                  image != nullptr ? static_cast<uint32_t>(image->info.pixel_format) : 0u);
+		}
+		return false;
+	};
+	const auto source_id = find(source, false, [](const Image& image) {
 		return !image.depth_id && image.stencil_ids.empty() && image.backing.image != nullptr &&
 		       !image.info.IsDepth() && !image.info.HasStencil() && image.info.samples == 1 &&
 		       image.info.resources.levels == 1 && image.SafeToDownload() &&
 		       image.info.metadata.compression == VideoOutCompression::Uncompressed;
 	});
 	if (!source_id) {
-		return false;
+		return refuse("source");
 	}
-	const auto destination_id = find(destination, [&](const Image& image) {
+	const auto destination_id = find(destination, true, [&](const Image& image) {
 		const auto& from = m_slot_images[source_id];
 		return !image.depth_id && image.stencil_ids.empty() && image.backing.image != nullptr &&
 		       image.info.metadata.compression == VideoOutCompression::Uncompressed &&
@@ -3651,7 +3678,7 @@ bool TextureCache::CopyWholeImage(uint64_t destination, uint64_t source, uint64_
 		       image.info.GetColorTransform() == from.info.GetColorTransform();
 	});
 	if (!destination_id || destination_id == source_id) {
-		return false;
+		return refuse("destination");
 	}
 	CopyImage(destination_id, source_id);
 	CommitGpuWrite(m_slot_images[destination_id]);

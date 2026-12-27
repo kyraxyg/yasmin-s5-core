@@ -60,6 +60,10 @@ public:
 	// Call after the draw's vertex and index buffers were obtained from the buffer cache.
 	[[nodiscard]] Reduced Find(RenderContext& context, const Source& source);
 
+	// Colour draws of these positions keep their triangles from now on: a pass that is not reduced
+	// draws the same surface.
+	void KeepWhole(uint64_t position_address);
+
 private:
 	struct Impl;
 	std::unique_ptr<Impl> m_impl;

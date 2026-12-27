@@ -1600,3 +1600,14 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   lod_edge=300: 11.1 against 9.8 fps, 85 to 86 instead of 98 ms GPU, but the path and the rocks are black.
 - 143 (this change): auto_lod=1 leaves surfaces alone that are drawn into depth first and coloured where the depth is
   equal; shadow maps and the other draws are reduced. Still off by default. Picture and frame rate not checked yet.
+- 142 on the device: one start of two ended while the level loaded: Android stopped the app for low memory (4.7 GB
+  resident at that moment, 9 to 10 GB in the level, of 15.5). First time in seven loads since 140; cause not known.
+- 143: revision 19f364c1, run 52046975377, artifact 17950852784, APK SHA-256
+  866b92ccdc7600e2940ba1a99ac48f8a4619d90cf22fc5d9ca99e7a512c4bf83. auto_lod=1 with error 100, 300 for shadows, edge 300:
+  11.0 and 10.8 fps, 10.1 to 10.4 without, 87 to 89 against 91 to 93 ms GPU. The rocks are right now, the path and the
+  hills are still black, so it stays off.
+  Found with the new regions: image copies take 7.8 ms GPU per frame at the level start. Most of it is the game's scene
+  colour copy, 1920x1080 RGBA16F, twice per frame. The shortcut for it (KYTY_COMPUTE_COPY) refused every time, because
+  images of the bloom chain live in the same transient memory as the destination.
+- 144 (this change): the shortcut accepts a destination that shares memory with other images, as a buffer write does,
+  and logs why it refuses. auto_lod=1 keeps every surface whole that another pass draws whole. Not measured yet.

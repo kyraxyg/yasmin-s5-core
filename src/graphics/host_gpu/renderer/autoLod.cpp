@@ -20,6 +20,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #if defined(__linux__)
@@ -169,6 +170,7 @@ struct Cache::Impl {
 	static constexpr uint8_t  MaxChanges = 3;
 
 	std::unordered_map<Source, Entry, SourceHash> entries;
+	std::unordered_set<uint64_t>                  whole; // folded position addresses
 	std::vector<Chunk>                            chunks;
 	std::vector<std::pair<uint64_t, std::vector<Chunk>>> retired; // with the tick that last used them
 	std::array<int64_t, 3>                        settings {-1, -1, -1};
@@ -330,6 +332,13 @@ struct Cache::Impl {
 Cache::Cache()  = default;
 Cache::~Cache() = default;
 
+void Cache::KeepWhole(uint64_t position_address) {
+	if (!m_impl) m_impl = std::make_unique<Impl>();
+	auto& whole = m_impl->whole;
+	if (whole.size() >= 65536) whole.clear(); // streamed levels; the next frame fills it again
+	whole.insert(Kernel::AddressFold::Fold(position_address));
+}
+
 Reduced Cache::Find(RenderContext& context, const Source& guest) {
 	static const auto minimum = Setting("KYTY_AUTO_LOD_MIN", 600);
 	if (guest.index_count < LiveKnobs::Int("lod_min", minimum) || guest.index_count % 3 != 0 ||
@@ -345,6 +354,7 @@ Reduced Cache::Find(RenderContext& context, const Source& guest) {
 	auto source             = guest;
 	source.index_address    = Kernel::AddressFold::Fold(source.index_address);
 	if (!source.reorder) source.position_address = Kernel::AddressFold::Fold(source.position_address);
+	if (!source.reorder && !source.shadow && impl.whole.contains(source.position_address)) return {};
 	auto& entry             = impl.entries[source];
 	impl.draws++;
 	impl.original += source.index_count;

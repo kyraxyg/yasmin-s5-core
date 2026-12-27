@@ -3015,6 +3015,7 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
 	const auto&       depth_control = hw.GetDepthControl();
 	if (!all && ((depth_only && !shadow) || (!depth_only && depth_control.z_enable &&
 	               (!depth_control.z_write_enable || depth_control.zfunc == 2u)))) { // 2: equal
+		cache.KeepWhole(position.Base48());
 		return {};
 	}
 	return cache.Find(context, {.index_address    = source.address,
