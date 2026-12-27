@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -40,6 +41,7 @@ constexpr int         kMaxShakeSeconds = 60;
 
 namespace Detail {
 std::atomic<int8_t> g_enabled_cache {-1};
+std::atomic<const Snapshot*> g_current {nullptr};
 std::atomic<int8_t> g_workarounds_cache {-1};
 
 bool InitEnabledSlow() noexcept {
@@ -119,7 +121,6 @@ std::string ReadFile() {
 
 // Snapshots are immutable and published by pointer; the few replaced ones (one per manual edit
 // of the file) are kept alive so readers never see a freed snapshot.
-std::atomic<const Snapshot*> g_current {nullptr};
 std::atomic<int64_t>         g_next_poll_ns {0};
 std::mutex                   g_poll_mutex;
 int64_t                      g_last_mtime_ns = -1;
@@ -142,12 +143,18 @@ int64_t ModifiedNs() {
 #endif
 }
 
+void PollNow();
+
 void Poll() {
 	struct PollTickTag {};
 	auto& calls = Common::FastTls::Slot<uint32_t, PollTickTag>::Get();
 	if ((calls++ & 1023u) != 0u && g_next_poll_ns.load(std::memory_order_relaxed) != 0) [[likely]] {
 		return;
 	}
+	PollNow();
+}
+
+void PollNow() {
 	const auto now  = NowNs();
 	auto       next = g_next_poll_ns.load(std::memory_order_relaxed);
 	if (now < next ||
@@ -201,7 +208,7 @@ void Poll() {
 	if (!snapshot->pad_script.empty()) {
 		(void)Libs::Controller::StartPadScript(snapshot->pad_script);
 	}
-	g_current.store(snapshot, std::memory_order_release);
+	Detail::g_current.store(snapshot, std::memory_order_release);
 }
 
 } // namespace
@@ -242,8 +249,16 @@ Snapshot Parse(std::string_view text) {
 			}
 		}
 	}
-	for (const auto& [name, number]: snapshot.ints) snapshot.int_bits |= IntBit(name);
+	for (size_t i = snapshot.ints.size(); i-- > 0;) {
+		const auto bit = IntBit(snapshot.ints[i].first);
+		snapshot.int_bits |= bit;
+		snapshot.int_first[std::countr_zero(bit)] = static_cast<uint16_t>(i);
+	}
 	return snapshot;
+}
+
+void Tick() {
+	if (Enabled()) PollNow();
 }
 
 const Snapshot& Current() {
@@ -251,7 +266,7 @@ const Snapshot& Current() {
 		return Empty();
 	}
 	Poll();
-	const auto* snapshot = g_current.load(std::memory_order_acquire);
+	const auto* snapshot = Detail::g_current.load(std::memory_order_acquire);
 	return snapshot != nullptr ? *snapshot : Empty();
 }
 
@@ -331,17 +346,11 @@ bool SkipMeshDispatchSlow(uint64_t mesh_hash) {
 	       Matches(TitleWorkarounds().mesh_skip_cs, mesh_hash);
 }
 
-bool DrawMarksSlow() {
-	return Current().draw_marks;
-}
-
 int64_t IntSlow(std::string_view name, uint64_t bit, int64_t fallback) {
-	const auto& current = Current();
+	const auto& current = Published();
 	if ((current.int_bits & bit) == 0) return fallback;
-	for (const auto& [key, number]: current.ints) {
-		if (key == name) {
-			return number;
-		}
+	for (size_t i = current.int_first[std::countr_zero(bit)]; i < current.ints.size(); ++i) {
+		if (current.ints[i].first == name) return current.ints[i].second;
 	}
 	return fallback;
 }

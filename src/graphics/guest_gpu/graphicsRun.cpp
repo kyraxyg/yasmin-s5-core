@@ -370,6 +370,7 @@ void GuestGpu::SuspendPoint() {
             boundary.type = SubmissionType::SuspendPoint;
             Enqueue(std::move(boundary));
             m_done_num++;
+	LiveKnobs::Tick();
         }
         if (wait_target != 0) {
             Common::LockGuard lock(m_queue_mutex);
@@ -428,6 +429,7 @@ void GuestGpu::SuspendPoint() {
     submission.type = SubmissionType::SuspendPoint;
     Enqueue(std::move(submission));
     m_done_num++;
+	LiveKnobs::Tick();
 }
 
 void GuestGpu::DumpQueueDiagnostics() {

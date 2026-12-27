@@ -1,6 +1,7 @@
 #ifndef EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_LIVEKNOBS_H_
 #define EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_LIVEKNOBS_H_
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -46,6 +47,8 @@ struct Snapshot {
 	std::vector<std::pair<std::string, int64_t>> ints;
 	// One bit per IntBit of a name in `ints`: draws ask for many names, nearly all of them absent.
 	uint64_t int_bits = 0;
+	// Per bit: the first entry of `ints` with it.
+	std::array<uint16_t, 64> int_first {};
 };
 
 [[nodiscard]] constexpr uint64_t IntBit(std::string_view name) {
@@ -59,6 +62,9 @@ struct Snapshot {
 
 // The current knobs (re-read at most once a second). Never null.
 [[nodiscard]] const Snapshot& Current();
+// Once per guest frame: looks at the file (at most once a second). The inline queries below only load
+// the published snapshot; draws make many of them.
+void Tick();
 
 // KYTY_TITLE_WORKAROUNDS (default on for Android, opt-in elsewhere; =0 off, =1 on): built-in knob lines for known titles, keyed by TITLE_ID and
 // parsed like the live file, applied for the whole run (without KYTY_LIVE_KNOBS too) on top of
@@ -71,6 +77,7 @@ namespace Detail {
 [[nodiscard]] bool InitTitleWorkaroundsSlow() noexcept;
 extern std::atomic<int8_t> g_enabled_cache;
 extern std::atomic<int8_t> g_workarounds_cache;
+extern std::atomic<const Snapshot*> g_current;
 [[nodiscard]] inline bool EnabledFast() noexcept {
 	const int8_t v = g_enabled_cache.load(std::memory_order_relaxed);
 	if (__builtin_expect(v >= 0, 1)) return v != 0;
@@ -84,8 +91,11 @@ extern std::atomic<int8_t> g_workarounds_cache;
 [[nodiscard]] bool    SkipShaderSlow(uint64_t guest_hash);
 [[nodiscard]] bool    SkipMeshDrawSlow(uint64_t mesh_hash);
 [[nodiscard]] bool    SkipMeshDispatchSlow(uint64_t mesh_hash);
-[[nodiscard]] bool    DrawMarksSlow();
 [[nodiscard]] int64_t IntSlow(std::string_view name, uint64_t bit, int64_t fallback);
+[[nodiscard]] inline const Snapshot& Published() {
+	const auto* snapshot = g_current.load(std::memory_order_acquire);
+	return snapshot != nullptr ? *snapshot : Current();
+}
 } // namespace Detail
 
 // The skip queries below match the live knobs and the title workarounds.
@@ -104,14 +114,15 @@ extern std::atomic<int8_t> g_workarounds_cache;
 }
 [[nodiscard]] inline bool DrawMarks() {
 	if (__builtin_expect(!Detail::EnabledFast(), 1)) return false;
-	return Detail::DrawMarksSlow();
+	return Detail::Published().draw_marks;
 }
 
 // The integer value of <name> in the current file, or `fallback` when it is absent (or live knobs
 // are off).
 [[nodiscard]] inline int64_t Int(std::string_view name, int64_t fallback) {
 	if (__builtin_expect(!Detail::EnabledFast(), 1)) return fallback;
-	return Detail::IntSlow(name, IntBit(name), fallback);
+	const auto bit = IntBit(name);
+	return (Detail::Published().int_bits & bit) == 0 ? fallback : Detail::IntSlow(name, bit, fallback);
 }
 
 } // namespace Libs::Graphics::LiveKnobs

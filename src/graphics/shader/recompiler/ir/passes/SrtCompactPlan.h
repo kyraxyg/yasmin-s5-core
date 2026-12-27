@@ -43,6 +43,7 @@ struct SrtCompactPlan {
 		uint8_t                 component    = 0;
 		bool                    flush_denorm = false;
 		bool                    select       = false; // a three-operand select (the active-mask rule)
+		bool                    mask_free    = false; // And: args[1] cannot reach args[0] (MayContain is false)
 	};
 	struct Descriptor {
 		std::array<uint32_t, 8> words {};

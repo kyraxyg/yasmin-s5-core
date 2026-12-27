@@ -1980,6 +1980,24 @@ bool CompactPlanForced() {
 
 } // namespace
 
+// Whether `value` can reference `needle`; true as well when the quick scan runs out.
+static bool MayContain(Value value, const Value& needle, int depth, int& budget) {
+	value = value.Resolve();
+	if (value == needle) return true;
+	if (value.IsImmediate()) return false;
+	if (depth <= 0 || --budget <= 0) return true;
+	const auto* inst = value.ResolveInstruction();
+	if (inst == nullptr) return false;
+	for (size_t i = 0; i < inst->NumArgs(); ++i) {
+		if (MayContain(inst->Arg(i), needle, depth - 1, budget)) return true;
+	}
+	return false;
+}
+static bool MayUseMask(const Inst& conjunction) {
+	int budget = 24;
+	return MayContain(conjunction.Arg(1), conjunction.Arg(0).Resolve(), 6, budget);
+}
+
 void CompileSrtCompactPlan(ResourcePlan& program) {
 	program.srt_compact = {};
 	for (const auto& inst: program.value_storage) (void)inst.EvaluationIndex(program.evaluation_value_count);
@@ -2054,7 +2072,8 @@ void CompileSrtCompactPlan(ResourcePlan& program) {
 			case ValueOpcode::LogicalAnd:
 				if (count != 2u) break;
 				args(2);
-				node.kind = Kind::And;
+				node.kind      = Kind::And;
+				node.mask_free = !MayUseMask(inst);
 				break;
 			case ValueOpcode::CompositeExtractU64:
 			case ValueOpcode::CompositeExtractU32x2: {
@@ -2289,7 +2308,7 @@ bool SrtWalker::EvaluateNode(const SrtCompactPlan::Node& node, uint64_t& result)
 				result = b != 0u;
 				return true;
 			}
-			return !left && EvaluateAndUnderMask(*node.inst, result);
+			return !left && !node.mask_free && EvaluateAndUnderMask(*node.inst, result);
 		}
 		case Kind::Original: break;
 	}
@@ -2604,22 +2623,7 @@ bool SrtWalker::EvaluateAndUnderMask(const Inst& inst, uint64_t& result) {
 	uint64_t b = 0;
 	// Only construct a nested active-mask SrtWalker (AcquireContext + full RHS re-walk)
 	// when RHS can actually reference the LHS active-mask value (or exceeds quick scan).
-	const Value needle = inst.Arg(0).Resolve();
-	int budget = 24;
-	const auto may_contain = [&](auto&& self, Value v, int depth) -> bool {
-		v = v.Resolve();
-		if (v == needle) return true;
-		if (v.IsImmediate()) return false;
-		if (depth <= 0 || --budget <= 0) return true;
-		const auto* cur = v.ResolveInstruction();
-		if (cur == nullptr) return false;
-		const size_t n = cur->NumArgs();
-		for (size_t i = 0; i < n; ++i) {
-			if (self(self, cur->Arg(i), depth - 1)) return true;
-		}
-		return false;
-	};
-	if (may_contain(may_contain, inst.Arg(1), 6)) {
+	if (MayUseMask(inst)) {
 		// Only lanes satisfying the left EXEC factor can make the conjunction
 		// true. Use a separate memo so this assumption cannot escape its RHS.
 		SrtWalker active(m_clean_evaluator != nullptr ? *m_clean_evaluator : *this,

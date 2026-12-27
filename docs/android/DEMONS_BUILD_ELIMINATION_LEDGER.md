@@ -1777,3 +1777,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   in use is from build 131 and lacks everything written since: SrtWalker::EvaluateNode, where the walk workers (24 % of the process's CPU
   samples) spend much of their time, is not in it. Also KYTY_SHADOW_EVERY=N / live shadow_every=N (default off), an experiment: large
   square depth-only targets are drawn in one frame of N in turn and keep their contents in between. No Demon's Souls branch was cut.
+- 164 results (5cef764a, run 52114646837, artifact 17978402473, APK SHA-256 5c20975ff5d94ef5f09b031d5e7d9260699beebd6a59827d74cc68ec6e4f5beb,
+  same signer, installed): Astro Bot level, same scene and sky colour. bind_fast=2 compared 2,097,152 images, 0 wrong. Recorder instructions
+  per item, two rounds: baseline 125.9k / 121.3k; image_memo=1 + bind-memo=11 + state-shadow=7 110.7k / 110.3k; the same + bind_fast=1
+  109.2k / 104.8k. fps 10.8 / 11.0, 11.2 / 11.6, 10.8 / 11.8: inside the +-4 % spread, so no fps gain is claimed. Hottest CPU sensor 88-91 C.
+  Free memory at the lowest during the load 662 MB (budget_latch=1), no kill. 4.8 % of the recorder's samples are live-knob lookups.
+- 166 (this change): instrumented like 165, with the code the next profile must match (the profile is matched per function by its
+  control flow after early inlining, so a changed inline query invalidates its callers). Live-knob queries load the published snapshot
+  inline and the file is looked at once per frame; the SRT walk decides once per plan whether the right side of a conjunction can refer to
+  its left side (it searched the graph on every walk). Tests on the device: srt_arithmetic_program_tests (random graphs, both
+  evaluators), walk_fan_tests, srt_clean_batch_tests, knob_defaults_tests pass. No Demon's Souls branch was cut. Not measured yet.
