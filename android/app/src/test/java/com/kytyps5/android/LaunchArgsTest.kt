@@ -417,14 +417,16 @@ class LaunchArgsTest {
     }
 
     @Test
-    fun astroBotRunsWithoutTheHleRingAndKeepsTheFanOutAutomatic() {
+    fun astroBotRunsWithoutTheHleRingAndWithTheFanOutAndAutoLod() {
         fun env(title: String): List<String> {
             val args = LaunchArgs.forGame("/games/g", Resolution.HD_720, titleId = title)
             return args.indices.filter { args[it] == "--env" }.map { args[it + 1] }
         }
-        val keys = listOf("KYTY_GPU_FAN=", "KYTY_FAN_AUTO", "KYTY_PIPE_BATCH=", "KYTY_RECENT_HLE_RING=")
+        val keys = listOf("KYTY_GPU_FAN=", "KYTY_FAN_AUTO", "KYTY_PIPE_BATCH=", "KYTY_RECENT_HLE_RING=",
+            "KYTY_AUTO_LOD")
         for (title in listOf("PPSA21567", "ppsa21567")) {
-            assertEquals(listOf("KYTY_RECENT_HLE_RING=0"),
+            assertEquals(listOf("KYTY_RECENT_HLE_RING=0", "KYTY_GPU_FAN=1", "KYTY_AUTO_LOD=1",
+                "KYTY_AUTO_LOD_ERROR=10", "KYTY_AUTO_LOD_SHADOW_ERROR=10", "KYTY_AUTO_LOD_EDGE=50"),
                 env(title).filter { e -> keys.any { e.startsWith(it) } })
             assertEquals(1, env(title).count { it == "KYTY_DS_LOOKUP_FAST=1" })
         }
@@ -432,6 +434,7 @@ class LaunchArgsTest {
         assertEquals(0, env("PPSA21564").count { e -> keys.any { e.startsWith(it) } })
         assertEquals(1, env("PPSA01341").count { it == "KYTY_GPU_FAN=0" })
         assertEquals(0, env("PPSA01341").count { it.startsWith("KYTY_FAN_AUTO") })
+        assertEquals(0, env("PPSA01341").count { it.startsWith("KYTY_AUTO_LOD") })
     }
 
     @Test

@@ -201,13 +201,18 @@ object LaunchArgs {
                 arrayOf("--env", "KYTY_ASTRO_PERF=1",
                     // Draws that only toggle depth writes keep one render pass.
                     "--layout-mode", "1") else emptyArray()) +
-            // KYTY_GPU_FAN stays automatic: with walks on workers while the first level loaded, its sky was dark
-            // blue (versionCode 122) and stayed so after switching them off. The gain was about 4 %.
+            // Fan: resource walks on workers, 9.5 -> 11.1 fps at the first level's start. The dark blue sky blamed on
+            // it (versionCode 122) came from draws dropped while their pipelines were built, fixed in 140.
+            // Auto LOD: still meshes with fewer triangles, all passes of a surface alike; 11.1 -> 11.7 fps. The
+            // limits are small enough that no difference was seen in the picture.
             // The HLE ring formats two records per guest call, 13 % of the process CPU in a profile.
             // Lookup fast: resource walks read guest memory without the shared map lock (5.4 -> 6.5 fps at the first
             // level's start with the plants left out of the GPU's work, versionCode 124).
             (if (titleId.equals("PPSA21567", ignoreCase = true))
-                arrayOf("--env", "KYTY_RECENT_HLE_RING=0", "--env", "KYTY_DS_LOOKUP_FAST=1") else emptyArray()) +
+                arrayOf("--env", "KYTY_RECENT_HLE_RING=0", "--env", "KYTY_DS_LOOKUP_FAST=1",
+                    "--env", "KYTY_GPU_FAN=1",
+                    "--env", "KYTY_AUTO_LOD=1", "--env", "KYTY_AUTO_LOD_ERROR=10",
+                    "--env", "KYTY_AUTO_LOD_SHADOW_ERROR=10", "--env", "KYTY_AUTO_LOD_EDGE=50") else emptyArray()) +
             (if (ShaderPreparation.supports(titleId)) arrayOf(FLAG_PREPARED_SHADERS, "1") else emptyArray()) +
             // UFC 6 (PPSA23566) uses persistent depth and stencil state across
             // dependent graphics passes. Asynchronous shader translation skips a

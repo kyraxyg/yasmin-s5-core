@@ -208,11 +208,17 @@ void OnFlip() {
 
 void RememberCode(uint64_t hash, std::span<const uint32_t> code) {
 	if (!Enabled()) return;
-	auto&           s = Get();
-	std::lock_guard lock(s.mutex);
-	if (s.code.contains(hash)) return;
-	const auto kept = code.first(std::min(code.size(), MaxCodeWords));
-	s.code.emplace(hash, std::vector<uint32_t>(kept.begin(), kept.end()));
+	auto& s = Get();
+	{
+		std::lock_guard lock(s.mutex);
+		if (s.code.contains(hash)) return;
+	}
+	// Reading guest memory can fault, and the fault handler waits for the record thread, which takes
+	// this lock too: copy without it.
+	const auto            kept = code.first(std::min(code.size(), MaxCodeWords));
+	std::vector<uint32_t> copy(kept.begin(), kept.end());
+	std::lock_guard       lock(s.mutex);
+	s.code.try_emplace(hash, std::move(copy));
 }
 
 void OnDispatch(const PreparedBindings& bindings, uint32_t x, uint32_t y, uint32_t z) {

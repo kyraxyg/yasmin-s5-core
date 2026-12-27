@@ -1627,3 +1627,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 146 (this change), auto_lod=1 only, still off by default: scene lists whose corners have the same positions are reduced
   together, so the depth, the colour and the equal-depth pass keep one shape; a list without its partner stays whole.
   16-bit normalized positions are read. Not measured yet. No Demon's Souls branch was cut.
+- 146: revision a3368e45, run 52053905936, artifact 17953688941, APK SHA-256
+  71f077ca2f6ac2853323d4024f33fed048e4c62ac21e492c73cae5b3976b782d. auto_lod=1 no longer turns surfaces black. With the
+  limits 100/300/50..300 plants at the path are missing and a wrong shadow lies on it; with 10/10/50 no difference was seen, standing
+  and walking. Level start at debug level basic, mean of 16 s, two rounds: gpu_fan=0 (what the app started with) 9.4 and
+  9.6 fps; gpu_fan=1 11.1 and 11.1; gpu_fan=1 with auto_lod=1 11.75 and 11.6. The sky was right with the fan-out on
+  from the start. fan_workers 2, 3 and 4: no difference. Android's thermal status is 5 (emergency) while the level runs.
+  One start hung while loading, at debug level performance only: the upscale probe copied guest code under its lock,
+  the copy faulted, and the fault waited for the record thread, which wanted the lock.
+- 147 (this change): PPSA21567 starts with KYTY_GPU_FAN=1 and KYTY_AUTO_LOD=1 (10/10/50); the probe copies without its
+  lock. PPSA01341 keeps KYTY_GPU_FAN=0. No Demon's Souls branch was cut.
