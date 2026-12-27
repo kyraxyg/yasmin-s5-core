@@ -1998,6 +1998,91 @@ static bool MayUseMask(const Inst& conjunction) {
 	return MayContain(conjunction.Arg(1), conjunction.Arg(0).Resolve(), 6, budget);
 }
 
+// How many operands a node always evaluates, in order; 0 for one with its own rules.
+static uint32_t FixedOperands(const SrtCompactPlan::Node& node) {
+	using Kind = SrtCompactPlan::Kind;
+	uint32_t count = 0;
+	switch (node.kind) {
+		case Kind::Pure:
+			// These answer from one operand when they can.
+			if (node.op == ValueOpcode::ULessThan32 || node.op == ValueOpcode::ULessThanEqual32 ||
+			    node.op == ValueOpcode::LogicalOr) return 0;
+			count = static_cast<uint32_t>(node.inst->NumArgs());
+			break;
+		case Kind::Alias:
+		case Kind::ExtractU64: count = 1; break;
+		case Kind::ExtractCarry: count = 2; break;
+		case Kind::AddressRead: count = 3; break;
+		case Kind::BufferRead: count = 5; break;
+		default: return 0;
+	}
+	for (uint32_t i = 0; i < count; ++i)
+		if (node.args[i] == SrtCompactPlan::NoRef) return 0;
+	return count;
+}
+
+static void CompileSteps(const ResourcePlan& program, SrtCompactPlan& compact) {
+	using Kind = SrtCompactPlan::Kind;
+	using Step = SrtCompactPlan::Step;
+	constexpr uint32_t MaxTape  = 128;
+	constexpr size_t   MaxSteps = 32768;
+	// A value cycle goes through a Phi; the recursive evaluation stops at a value it is inside of.
+	for (const auto& inst: program.value_storage)
+		if (inst.GetOpcode() == ValueOpcode::Phi) return;
+	compact.tapes.assign(compact.nodes.size(), {});
+	std::vector<uint32_t> placed(compact.nodes.size(), 0u); // the tape a node was last placed in
+	uint32_t              tape = 0;
+	uint32_t              begin = 0;
+	const auto place = [&](auto&& self, uint32_t ref) -> uint32_t { // the step's index, NoRef if placed
+		if (placed[ref] == tape) return SrtCompactPlan::NoRef;
+		placed[ref]       = tape;
+		const auto& node  = compact.nodes[ref];
+		const auto  count = FixedOperands(node);
+		const bool  fixed = count != 0 || node.kind == Kind::UserData || node.kind == Kind::ShaderBase;
+		if (!fixed || compact.steps.size() - begin >= MaxTape) {
+			compact.steps.push_back({.node = ref, .action = Step::Do::Evaluate});
+			return static_cast<uint32_t>(compact.steps.size() - 1u);
+		}
+		uint32_t guard = SrtCompactPlan::NoRef;
+		std::array<uint32_t, 5> asked {};
+		uint32_t children = 0;
+		if (node.kind == Kind::AddressRead || node.kind == Kind::BufferRead) {
+			guard = static_cast<uint32_t>(compact.steps.size());
+			compact.steps.push_back({.node = ref, .action = Step::Do::SkipIf});
+		}
+		for (uint32_t i = 0; i < count; ++i) {
+			if ((node.args[i] & SrtCompactPlan::ConstantBit) != 0u) continue;
+			if (const auto child = self(self, node.args[i]); child != SrtCompactPlan::NoRef) asked[children++] = child;
+		}
+		const auto index = static_cast<uint32_t>(compact.steps.size());
+		compact.steps.push_back({.node = ref, .action = Step::Do::Compute});
+		for (uint32_t i = 0; i < children; ++i) compact.steps[asked[i]].parent = index;
+		if (guard != SrtCompactPlan::NoRef) {
+			compact.steps[guard].next = index + 1u;
+			// Skipped with the read, whose value may come from a run that never evaluated its operands:
+			// a later step that needs one of them has to place it again.
+			for (auto i = guard + 1u; i < index; ++i) placed[compact.steps[i].node] = 0u;
+		}
+		return index;
+	};
+	const auto add = [&](uint32_t ref) {
+		if ((ref & SrtCompactPlan::ConstantBit) != 0u || compact.tapes[ref].end != 0u || compact.steps.size() >= MaxSteps ||
+		    FixedOperands(compact.nodes[ref]) == 0u) return;
+		++tape;
+		begin = static_cast<uint32_t>(compact.steps.size());
+		(void)place(place, ref);
+		compact.tapes[ref] = {begin, static_cast<uint32_t>(compact.steps.size())};
+	};
+	for (const auto ref: compact.conditions) add(ref);
+	for (const auto ref: compact.slots) add(ref);
+	for (const auto& descriptor: compact.descriptors)
+		for (const auto ref: descriptor.words) add(ref);
+	for (const auto& node: compact.nodes) {
+		if (node.kind == Kind::Original || FixedOperands(node) != 0u) continue;
+		for (const auto ref: node.args) add(ref);
+	}
+}
+
 void CompileSrtCompactPlan(ResourcePlan& program) {
 	program.srt_compact = {};
 	for (const auto& inst: program.value_storage) (void)inst.EvaluationIndex(program.evaluation_value_count);
@@ -2134,7 +2219,9 @@ void CompileSrtCompactPlan(ResourcePlan& program) {
 		compact.slots.push_back(inst == nullptr || inst->Flags<SrtReadFlags>().clean != 0u ? SrtCompactPlan::NoRef
 		                                                                                    : ref(read.value));
 	}
-	if (complete && compact.nodes.size() < SrtCompactPlan::ConstantBit) program.srt_compact = std::move(compact);
+	if (!complete || compact.nodes.size() >= SrtCompactPlan::ConstantBit) return;
+	CompileSteps(program, compact);
+	program.srt_compact = std::move(compact);
 }
 
 SrtWalker::SrtWalker(const ResourcePlan& program, const SrtRuntime& runtime,
@@ -2145,16 +2232,18 @@ SrtWalker::SrtWalker(const ResourcePlan& program, const SrtRuntime& runtime,
 // control mode on the GPU thread. It scopes this optimization; it does not make
 // any reader pure. Compiled scalar addresses call the original reader in order.
 SrtWalker::SrtWalker(const ResourcePlan& program, ResourcePlan::Scratch& scratch, const SrtRuntime& runtime,
-                     SrtWalker* clean_evaluator)
+                     SrtWalker* clean_evaluator, SrtWalker* memo_owner)
     : m_program(program), m_scratch(scratch), m_runtime(runtime), m_clean_evaluator(clean_evaluator),
-      m_session(this),
-      m_read_policy(clean_evaluator != nullptr ? 2u : 0u), m_context(AcquireContext()),
+      m_session(memo_owner != nullptr ? memo_owner->m_session : this),
+      m_read_policy(memo_owner != nullptr ? memo_owner->m_read_policy : clean_evaluator != nullptr ? 2u : 0u),
+      m_context(memo_owner != nullptr ? memo_owner->m_context : AcquireContext()),
       m_arithmetic((runtime.read_clean_memory != nullptr || runtime.serial_arithmetic) && !program.srt_arithmetic.nodes.empty()
                        ? &program.srt_arithmetic : nullptr),
       m_arithmetic_budget(clean_evaluator != nullptr ? clean_evaluator->m_arithmetic_budget
                                                    : &m_arithmetic_depth),
       m_compact((runtime.compact_plan || CompactPlanForced()) && !program.srt_compact.Empty() ? &program.srt_compact
-                                                                                             : nullptr) {}
+                                                                                             : nullptr),
+      m_steps(runtime.compact_steps && m_compact != nullptr && !m_compact->steps.empty()) {}
 
 SrtWalker::SrtWalker(SrtWalker& parent, Value active_mask, bool clean,
                      SrtWalker* clean_evaluator)
@@ -2244,9 +2333,106 @@ bool SrtWalker::EvaluateRef(uint32_t ref, uint64_t& result) {
 		result = 1u;
 		return true;
 	}
+	if (m_steps) {
+		if (ref < m_context.values.size() && m_context.values[ref].generation == m_context.generation) {
+			result = m_context.values[ref].value;
+			return true;
+		}
+		if (const auto& tape = m_compact->tapes[ref]; tape.end != 0u) return RunSteps(tape, result);
+	}
 	const auto& node = m_compact->nodes[ref];
 	if (node.select && node.args[0] == m_mask_ref) return EvaluateRef(node.args[1], result);
 	return EvaluateSlot(ref, result, [&](uint64_t& out) { return EvaluateNode(node, out); });
+}
+
+// EvaluateRef of the tape's last node: the same reads in the same order, the same memo entries
+// afterwards, without a call per operand. Only without an active mask.
+bool SrtWalker::RunSteps(const SrtCompactPlan::Tape& tape, uint64_t& result) {
+	using Kind = SrtCompactPlan::Kind;
+	using Do   = SrtCompactPlan::Step::Do;
+	auto& values = m_context.values;
+	if (values.size() < m_compact->nodes.size()) values.resize(m_program.evaluation_value_count);
+	const auto* steps      = m_compact->steps.data();
+	const auto* nodes      = m_compact->nodes.data();
+	const auto* constants  = m_compact->constants.data();
+	auto* const memo       = values.data(); // never grows past evaluation_value_count
+	const auto  generation = m_context.generation;
+	const auto  operand    = [&](uint32_t ref) {
+		return (ref & SrtCompactPlan::ConstantBit) != 0u ? constants[ref & ~SrtCompactPlan::ConstantBit] : memo[ref].value;
+	};
+	for (uint32_t i = tape.begin; i < tape.end; ++i) {
+		const auto& step  = steps[i];
+		auto&       entry = memo[step.node];
+		if (entry.generation == generation) {
+			if (step.action == Do::SkipIf) i = step.next - 1u;
+			continue;
+		}
+		if (step.action == Do::SkipIf) continue;
+		bool ok = false;
+		if (step.action == Do::Evaluate) {
+			uint64_t unused = 0;
+			ok = EvaluateRef(step.node, unused);
+		} else if (entry.generation != (generation | 1u) &&
+		           !(entry.generation == (generation | 2u) && entry.value == m_context.unknown_epoch)) {
+			const auto& node = nodes[step.node];
+			uint64_t    out  = 0;
+			switch (node.kind) {
+				case Kind::Pure:
+					ok = EvaluatePure(node.op, node.flush_denorm, out, [&](size_t index, uint64_t& value) {
+						value = operand(node.args[index]);
+						return true;
+					});
+					break;
+				case Kind::UserData:
+					if (static_cast<uint64_t>(node.offset) >= m_runtime.user_data.size()) break;
+					out = m_runtime.user_data[static_cast<size_t>(node.offset)];
+					NoteUserDataRead(static_cast<size_t>(node.offset));
+					ok = true;
+					break;
+				case Kind::ShaderBase:
+					out = m_runtime.shader_base;
+					ok  = true;
+					break;
+				case Kind::Alias:
+					out = operand(node.args[0]);
+					ok  = true;
+					break;
+				case Kind::ExtractU64:
+					out = static_cast<uint32_t>(operand(node.args[0]) >> (node.component * 32u));
+					ok  = true;
+					break;
+				case Kind::ExtractCarry:
+					out = static_cast<uint32_t>((static_cast<uint64_t>(static_cast<uint32_t>(operand(node.args[0]))) +
+					                             static_cast<uint32_t>(operand(node.args[1]))) >> (node.component * 32u));
+					ok = true;
+					break;
+				case Kind::AddressRead: {
+					const auto base = ((operand(node.args[1]) << 32u) | static_cast<uint32_t>(operand(node.args[0]))) & AddressMask;
+					const auto relative = (node.offset & ~int64_t {3}) +
+					                      static_cast<int64_t>(static_cast<uint32_t>(operand(node.args[2])) & ~3u);
+					uint64_t address = 0;
+					ok = AddSignedAddress(base & ~uint64_t {3}, relative, address) && ReadRawAddress(base, address, false, out);
+					break;
+				}
+				case Kind::BufferRead:
+					ok = ReadBufferWord(operand(node.args[0]), operand(node.args[1]), operand(node.args[2]),
+					                    operand(node.args[3]), operand(node.args[4]), node.offset, false, out);
+					break;
+				default: break;
+			}
+			entry = ok ? ResourcePlan::EvaluationContext::Entry {out, generation}
+			           : ResourcePlan::EvaluationContext::Entry {m_context.unknown_epoch, generation | 2u};
+		}
+		if (ok) continue;
+		// Unknown: so is everything that was waiting for it, and nothing else was tried.
+		for (auto parent = step.parent; parent != SrtCompactPlan::NoRef; parent = steps[parent].parent) {
+			auto& waiting = memo[steps[parent].node];
+			if (waiting.generation != generation) waiting = {m_context.unknown_epoch, generation | 2u};
+		}
+		return false;
+	}
+	result = memo[steps[tape.end - 1u].node].value;
+	return true;
 }
 
 bool SrtWalker::EvaluateNode(const SrtCompactPlan::Node& node, uint64_t& result) {
@@ -2675,6 +2861,8 @@ bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, Rea
 				    (inst.Flags<SrtReadFlags>().clean != 0u ||
 				     (inst.GetOpcode() == ValueOpcode::LoadBufferU32 &&
 				      m_clean_evaluator->m_active_mask == m_active_mask))) {
+					// One memo (SrtRuntime::shared_memo): this value is already marked as being evaluated.
+					if (&m_clean_evaluator->m_context == &m_context) return m_clean_evaluator->EvaluateRawRead(inst, result);
 					return m_clean_evaluator->EvaluateWide(Value(const_cast<Inst*>(&inst)), result);
 				}
 				return EvaluateRawRead(inst, result);
@@ -3382,7 +3570,7 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
 	if (!pc_relight && m_runtime.read_branch_memory != nullptr) {
 		// On this walk's scratch: the plan's own scratch belongs to the GPU thread, and walks of one
 		// plan run concurrently on fan-out workers (c17_drain1 / c17_fan3a crashed in ResetUnknowns).
-		branch.emplace(m_program, m_scratch, BranchRuntime(m_runtime));
+		branch.emplace(m_program, m_scratch, BranchRuntime(m_runtime), nullptr, m_runtime.shared_memo ? this : nullptr);
 		branch->m_reachable_blocks = &visited;
 	}
 	auto& predicate = branch.has_value()          ? *branch

@@ -122,6 +122,11 @@ struct SrtRuntime {
 	// Evaluate from the plan's operand table (SrtCompactPlan.h) instead of the instruction list. Same
 	// readers, order, memo and results.
 	bool compact_plan = false;
+	// With compact_plan: run a value's operands as one list (SrtCompactPlan::steps) instead of recursively.
+	bool compact_steps = false;
+	// The ordinary, strict and branch evaluators share one memo. Only for a runtime whose readers all
+	// return the same bytes or fail the whole walk (fan-out workers).
+	bool shared_memo = false;
     // The run readers also serve runs below nested pointers (DirectAddressRead::nested_run_length)
     // and stay available through a read capture. Fan-out workers: their reads have no side effects.
     bool nested_runs = false;
@@ -307,7 +312,7 @@ public:
 	          SrtWalker* clean_evaluator = nullptr);
 	// A session on `scratch` instead of the plan's own (concurrent walks of one plan).
 	SrtWalker(const ResourcePlan& program, ResourcePlan::Scratch& scratch, const SrtRuntime& runtime,
-	          SrtWalker* clean_evaluator = nullptr);
+	          SrtWalker* clean_evaluator = nullptr, SrtWalker* memo_owner = nullptr);
 	~SrtWalker();
 	SrtWalker(const SrtWalker&)            = delete;
 	SrtWalker& operator=(const SrtWalker&) = delete;
@@ -343,6 +348,7 @@ private:
 	bool EvaluateArithmetic(uint16_t root, uint64_t& result);
 	bool EvaluateRef(uint32_t ref, uint64_t& result);
 	bool EvaluateNode(const SrtCompactPlan::Node& node, uint64_t& result);
+	bool RunSteps(const SrtCompactPlan::Tape& tape, uint64_t& result);
 	bool EvaluateAndUnderMask(const Inst& inst, uint64_t& result);
 	bool ReadBufferWord(uint64_t low, uint64_t high, uint64_t offset, uint64_t records, uint64_t word3,
 	                    int64_t immediate, bool vector, uint64_t& result);
@@ -359,6 +365,7 @@ private:
 	const SrtArithmeticProgram* m_arithmetic = nullptr;
 	const SrtCompactPlan* m_compact = nullptr;
 	uint32_t m_mask_ref = SrtCompactPlan::NoMask; // m_active_mask's slot
+	bool     m_steps    = false;                  // values with a tape run it
 	// Nested EXEC walkers and the explicit clean evaluator share one stack
 	// budget while retaining their separate value/unknown memo contexts.
 	uint8_t m_arithmetic_depth = 0;

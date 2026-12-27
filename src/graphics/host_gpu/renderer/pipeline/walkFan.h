@@ -78,7 +78,7 @@ struct WalkJob {
 	std::array<uint32_t, 3>                workgroup_counts      {};
 	bool                                   has_workgroup_counts  = false;
 	bool                                   arithmetic            = false; // ArithmeticEnabled()
-	bool                                   compact               = false; // CompactEnabled()
+	uint8_t                                compact               = 0; // CompactLevel()
 	uint64_t                               indirect_args_address = 0;
 	IR::SrtAddressProbe                    mapped                = nullptr; // thread-safe probe
 	std::shared_ptr<const WalkReader::View> view; // the GPU-modified bytes as of submission
@@ -381,7 +381,9 @@ WalkPool& Pool();
 [[nodiscard]] bool ArithmeticEnabled();
 // KYTY_FAN_COMPACT=1 (live fan_compact): workers evaluate from the plan's operand table
 // (SrtCompactPlan.h) instead of its instruction list; the reads, their order and the results are the same.
-[[nodiscard]] bool CompactEnabled();
+// 2: also run a value's operands as one list (SrtRuntime::compact_steps); 3: also one memo for the
+// ordinary, strict and branch evaluators (SrtRuntime::shared_memo).
+[[nodiscard]] uint8_t CompactLevel();
 // Applies live fan_workers to the pool (front, at submission boundaries).
 void PollWorkers();
 

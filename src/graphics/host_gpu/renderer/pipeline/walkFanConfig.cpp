@@ -4,6 +4,7 @@
 #include "graphics/host_gpu/renderer/pipeline/fanAutoPolicy.h"
 #include "graphics/shader/recompiler/ir/passes/WalkCost.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cinttypes>
@@ -117,23 +118,24 @@ bool ComputeEnabled() {
 
 namespace {
 std::atomic<bool> g_arithmetic {false};
-std::atomic<bool> g_compact {false};
+std::atomic<uint8_t> g_compact {0};
 } // namespace
 
 bool ArithmeticEnabled() {
 	return g_arithmetic.load(std::memory_order_relaxed);
 }
 
-bool CompactEnabled() {
+uint8_t CompactLevel() {
 	return g_compact.load(std::memory_order_relaxed);
 }
 
 void PollWorkers() {
-	static const bool compact = [] {
+	static const int64_t compact = [] {
 		const char* value = std::getenv("KYTY_FAN_COMPACT");
-		return value != nullptr && std::strcmp(value, "1") == 0;
+		return value != nullptr && value[0] >= '1' && value[0] <= '3' && value[1] == '\0' ? value[0] - '0' : 0;
 	}();
-	g_compact.store(LiveKnobs::Int("fan_compact", compact ? 1 : 0) != 0, std::memory_order_relaxed);
+	g_compact.store(static_cast<uint8_t>(std::clamp<int64_t>(LiveKnobs::Int("fan_compact", compact), 0, 3)),
+	                std::memory_order_relaxed);
 	static const bool arithmetic = [] {
 		const char* value = std::getenv("KYTY_FAN_ARITHMETIC");
 		return value != nullptr && std::strcmp(value, "1") == 0;

@@ -18,6 +18,7 @@ void Check(bool ok, const char* message) {
 // Which preparation the "compiled" side of every comparison gets: SrtArithmeticProgram or, when
 // set, SrtCompactPlan. The original side never has either.
 bool g_compact = false;
+bool g_steps   = false; // with g_compact: SrtRuntime::compact_steps
 
 struct Fixture {
 	ResourcePlan plan;
@@ -97,7 +98,8 @@ struct Reader {
 		return {.user_data = user, .read_memory = Read<1>, .userdata = this,
 		        .read_specialization_memory = Read<2>, .mapped = Mapped,
 		        .read_branch_memory = Read<3>, .read_clean_memory = clean ? Read<4> : nullptr,
-		        .serial_arithmetic = !clean, .compact_plan = g_compact};
+		        .serial_arithmetic = !clean, .compact_plan = g_compact,
+		        .compact_steps = g_steps};
 	}
 };
 thread_local Reader* Reader::current = nullptr;
@@ -515,7 +517,8 @@ struct Random {
 	}
 };
 
-Fixture GraphFixture(bool compiled, uint32_t seed, uint32_t values, uint32_t blocks, bool friendly) {
+Fixture GraphFixture(bool compiled, uint32_t seed, uint32_t values, uint32_t blocks, bool friendly,
+                     bool consecutive = false) {
 	Fixture f;
 	f.plan.memory_info.push_back({.kind = ResourceKind::ScalarBuffer, .planning_only = true});
 	Random random {seed * 2654435761u + 1u};
@@ -582,6 +585,18 @@ Fixture GraphFixture(bool compiled, uint32_t seed, uint32_t values, uint32_t blo
 			f.plan.srt_reads.push_back({read(false), slot});
 			block.srt_reads.push_back(slot);
 		}
+		if (consecutive && random.Next(2) == 0) {
+			const auto handle = f.Emit(ValueOpcode::GetAddressResource, {word(), Value(0u)});
+			const auto first  = random.Next(16) * 4u;
+			for (uint32_t n = 0; n < 4; ++n) {
+				const auto value = f.Emit(ValueOpcode::LoadAddressU32, {handle, Value(first + n * 4u), Value(0u), Value(true)});
+				value.Instruction()->SetFlags(SrtReadFlags {.index = 0});
+				const auto slot = static_cast<uint32_t>(f.plan.srt_reads.size());
+				f.plan.srt_reads.push_back({value, slot});
+				block.srt_reads.push_back(slot);
+				words.push_back(value);
+			}
+		}
 		if (random.Next(3) == 0) {
 			DescriptorSource source;
 			source.dwords      = {word(), Value(0u), word(), Value(0u)};
@@ -630,6 +645,79 @@ void TestRandomGraphs() {
 	std::printf("Random graphs: %u walks, %u complete, %llu reads\n", total, completed, static_cast<unsigned long long>(calls));
 }
 
+// A fan-out worker's runtime: every reader returns the same bytes, runs included. The list and the
+// shared memo must give the resources of the instruction walk, and never read more than the table does.
+struct FanReader {
+	std::array<uint32_t, 4> user {0x100000u, 0, 3, 1};
+	uint64_t calls = 0;
+	uint32_t unmapped = 0; // pages whose number is 1 modulo this are not mapped
+	bool     runs = false;
+	static thread_local FanReader* current;
+	static uint32_t Word(uint64_t address) {
+		uint32_t x = static_cast<uint32_t>(address >> 2u) * 2654435761u;
+		x ^= x >> 15u;
+		return (x & 3u) == 0u ? x & 0xffu : 0x100000u + (x & 0xffffcu);
+	}
+	static bool Mapped(uint64_t address, uint64_t bytes) {
+		for (auto page = address >> 12u; page <= (address + bytes - 1u) >> 12u; ++page)
+			if (current->unmapped != 0u && page % current->unmapped == 1u) return false;
+		return true;
+	}
+	static bool Read(void* data, uint64_t address, std::span<uint32_t> words) {
+		++static_cast<FanReader*>(data)->calls;
+		for (size_t i = 0; i < words.size(); ++i) words[i] = Word(address + 4u * i);
+		return true;
+	}
+	static bool Run(void* data, uint64_t address, std::span<uint32_t> words) {
+		return Mapped(address, words.size_bytes()) && Read(data, address, words);
+	}
+	SrtRuntime Runtime(int level) {
+		current = this;
+		return {.user_data = user, .read_memory = Read, .userdata = this, .read_specialization_memory = Read,
+		        .mapped = Mapped, .read_branch_memory = Read, .read_scalar_run = runs ? Run : nullptr,
+		        .read_clean_run = runs ? Run : nullptr, .compact_plan = level >= 1, .compact_steps = level >= 2,
+		        .shared_memo = level >= 3, .nested_runs = runs};
+	}
+};
+thread_local FanReader* FanReader::current = nullptr;
+
+void TestFanReaders() {
+	uint32_t                completed = 0, total = 0;
+	std::array<uint64_t, 4> calls {};
+	g_compact = true;
+	for (uint32_t seed = 1; seed <= 1500; ++seed) {
+		// The last slots of every other plan read consecutive words, so that runs fill the memo.
+		auto fixture = GraphFixture(true, seed, 20 + seed % 90, 2 + seed % 24, seed % 2 == 0, seed % 4 < 2);
+		for (uint32_t draw = 0; draw < 4; ++draw) {
+			std::array<ResourceSnapshot, 4>       snapshots;
+			std::array<ResourceSpecialization, 4> specializations;
+			std::array<bool, 4>                   ok {};
+			for (int level = 0; level < 4; ++level) {
+				FanReader reader;
+				reader.user     = {0x100000u + draw * 4096u, 0u, draw, draw & 1u};
+				reader.unmapped = draw >= 2 ? 5u : 0u;
+				reader.runs     = seed % 3 != 0;
+				ok[level]       = MaterializeResources(fixture.plan, reader.Runtime(level), snapshots[level], specializations[level]);
+				calls[level] += reader.calls;
+				snapshots[level].specialization_reads.clear(); // the same ranges, fewer times
+			}
+			for (int level = 1; level < 4; ++level) {
+				if (ok[level] != ok[0]) std::fprintf(stderr, "seed=%u draw=%u level=%d ok=%d/%d\n", seed, draw, level, ok[level], ok[0]);
+				Check(ok[level] == ok[0], "a fan walk changed success");
+				Check(!ok[0] || (SameSnapshot(snapshots[0], snapshots[level]) && specializations[0] == specializations[level]),
+				      "a fan walk changed the resources");
+			}
+			completed += ok[0] ? 1u : 0u;
+			++total;
+		}
+	}
+	Check(completed > total / 10u, "the fan walks hardly evaluate anything");
+	Check(calls[1] == calls[2] && calls[3] <= calls[2], "the list or the shared memo reads more");
+	std::printf("Fan readers: %u walks, %u complete, reads %llu table, %llu list, %llu shared memo\n", total, completed,
+	            static_cast<unsigned long long>(calls[1]), static_cast<unsigned long long>(calls[2]),
+	            static_cast<unsigned long long>(calls[3]));
+}
+
 // Many different plans in turn, as in a frame: the instruction lists do not stay in the cache.
 // `table_only`: nothing but the table side, for a profiler.
 void BenchmarkGraphs(bool table_only = false) {
@@ -660,11 +748,16 @@ void BenchmarkGraphs(bool table_only = false) {
 		reads = reader.calls / (Rounds * Plans);
 		return std::chrono::duration<double, std::micro>(Clock::now() - begin).count() / (Rounds * Plans);
 	};
-	std::array<double, 9> before {}, after {};
+	std::array<double, 9> before {}, after {}, steps {};
 	for (size_t i = 0; i < before.size(); ++i) {
 		if (!table_only) before[i] = run(original);
 		after[i]  = run(compiled);
+		g_steps   = true;
+		steps[i]  = run(compiled);
+		g_steps   = false;
 	}
+	std::sort(steps.begin(), steps.end());
+	std::printf("Control-flow benchmark: list_us=%.2f\n", steps[4]);
 	std::sort(before.begin(), before.end());
 	std::sort(after.begin(), after.end());
 	std::printf("Control-flow benchmark: plans=%u reads=%llu original_us=%.2f table_us=%.2f ratio=%.3f\n", Plans,
@@ -729,8 +822,9 @@ int main(int argc, char** argv) {
 		BenchmarkGraphs(argc > 2);
 		return 0;
 	}
-	for (const bool compact: {false, true}) {
-		g_compact = compact;
+	for (const int level: {0, 1, 2}) {
+		g_compact = level >= 1;
+		g_steps   = level >= 2;
 		TestMaterialization();
 		TestPrefixAndReentry();
 		TestControlAndActiveMask();
@@ -740,6 +834,7 @@ int main(int argc, char** argv) {
 		TestScalarPhiAndMissing();
 		TestRandomGraphs();
 	}
+	TestFanReaders();
 	std::puts("SrtArithmeticProgramTests: all cases passed");
 	if (argc > 1 && std::string_view(argv[1]) == "--benchmark") {
 		BenchmarkGraphs();

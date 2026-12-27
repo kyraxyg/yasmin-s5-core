@@ -2118,7 +2118,7 @@ struct PipelineCache::ProgramCache {
 		job->user_data.assign(words.begin(), words.end());
 		job->shader_base = params.Base();
 		job->arithmetic  = WalkFan::ArithmeticEnabled();
-		job->compact     = WalkFan::CompactEnabled();
+		job->compact     = WalkFan::CompactLevel();
 		job->mapped      = Libs::LibKernel::Memory::IsMappedRange;
 		if constexpr (std::is_same_v<InputInfo, ShaderComputeInputInfo>) {
 			std::copy(std::begin(input_info.workgroup_counts), std::end(input_info.workgroup_counts),

@@ -1787,3 +1787,14 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   inline and the file is looked at once per frame; the SRT walk decides once per plan whether the right side of a conjunction can refer to
   its left side (it searched the graph on every walk). Tests on the device: srt_arithmetic_program_tests (random graphs, both
   evaluators), walk_fan_tests, srt_clean_batch_tests, knob_defaults_tests pass. No Demon's Souls branch was cut. Not measured yet.
+- 165 identifiers: a6068f45, run 52116105813, artifact 17979307005, APK SHA-256
+  493a03a3b90bc0170c9bea43b71644b4d66c50f2c9e2915b2ba77acc7e9f7c47, same signer, installed for the shadow experiment only.
+- 166 (22331fb3) was superseded by 167 while it was building: 167 changes the walk again, and the profile has to match it.
+- 167 (this change): still instrumented. KYTY_FAN_COMPACT / live fan_compact takes levels: 1 = the operand table (as before), 2 = also run
+  a value's operands as one list in the order the recursion finishes them (SrtCompactPlan::steps; no list for plans with a Phi, and
+  selects, conjunctions, ULessThan32, ULessThanEqual32 and LogicalOr keep the recursion, since they do not always read every operand),
+  3 = also one memo for the ordinary, strict and branch evaluators, only on fan-out workers, where all three readers return the same
+  bytes or refuse the whole walk. Tests on the device: random graphs with the same reads in the same order for level 2 (4,800 walks with
+  failing, unmapped and changing reads), the same resources for levels 1 to 3 against the instruction walk (6,000 walks with scalar runs
+  and unmapped pages; level 3 makes 5.5 % fewer reads there); walk_fan_tests, srt_clean_batch_tests and knob_defaults_tests pass.
+  Default unchanged. No Demon's Souls branch was cut. Not measured in a game yet.

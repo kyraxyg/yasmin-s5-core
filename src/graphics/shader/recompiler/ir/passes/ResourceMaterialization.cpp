@@ -2185,7 +2185,8 @@ bool MaterializeResources(const ResourcePlan& program, ResourcePlan::Scratch& sc
     };
     if (::Common::Post1010::EagerClean(lazy_clean, capture_reads, program.requires_specialization_memory))
         (void)strict();
-    SrtWalker walker(program, scratch, observed, needs_clean ? &*clean : nullptr);
+    SrtWalker walker(program, scratch, observed, needs_clean ? &*clean : nullptr,
+                     needs_clean && observed.shared_memo ? &*clean : nullptr);
 	const ScopedSpecializationSite site("materialize");
 	snapshot.native_srt = diagnostic ? nullptr : walker.CaptureNativeSrt();
 	if (snapshot.native_srt) {

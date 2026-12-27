@@ -48,12 +48,30 @@ struct SrtCompactPlan {
 	struct Descriptor {
 		std::array<uint32_t, 8> words {};
 	};
+	// A value and everything it always needs, in the order the recursive evaluation finishes them.
+	struct Step {
+		enum class Do : uint8_t {
+			Compute,  // a node whose operands are all earlier steps or constants
+			Evaluate, // a node with its own rules (selects, conjunctions, original instructions)
+			SkipIf,   // go to `next` when `node` (a read) already has its value
+		};
+		uint32_t node   = 0;
+		uint32_t parent = NoRef; // the step that asked for it; the root has none
+		uint32_t next   = 0;
+		Do       action = Do::Compute;
+	};
+	struct Tape {
+		uint32_t begin = 0;
+		uint32_t end   = 0;
+	};
 
 	std::vector<Node>       nodes;
 	std::vector<uint64_t>   constants;
 	std::vector<Descriptor> descriptors; // by descriptor source
 	std::vector<uint32_t>   conditions;  // by control-flow block; NoRef = none
 	std::vector<uint32_t>   slots;       // by srt_reads slot; NoRef = clean or not a value
+	std::vector<Step>       steps;
+	std::vector<Tape>       tapes;       // by node; empty = none. No tapes for a plan with a Phi.
 
 	[[nodiscard]] bool Empty() const { return nodes.empty(); }
 };

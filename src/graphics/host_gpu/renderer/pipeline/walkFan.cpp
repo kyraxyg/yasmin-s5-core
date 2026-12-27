@@ -59,7 +59,9 @@ void WalkJob::Run(const WalkContext& context) {
 	};
 	if (has_workgroup_counts) base.workgroup_counts = workgroup_counts;
 	base.serial_arithmetic = arithmetic;
-	base.compact_plan      = compact;
+	base.compact_plan      = compact >= 1;
+	base.compact_steps     = compact >= 2;
+	base.shared_memo       = compact >= 3;
 	WalkReader::WorkerWalk walk(view, context.memory);
 	walk.AdoptStorage(std::move(reads));
 	{
@@ -116,7 +118,7 @@ void WalkJob::Reset() {
 	workgroup_counts      = {};
 	has_workgroup_counts  = false;
 	arithmetic            = false;
-	compact               = false;
+	compact               = 0;
 	indirect_args_address = 0;
 	mapped                = nullptr;
 	view.reset();
