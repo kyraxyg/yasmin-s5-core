@@ -1680,3 +1680,9 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   ahead=1 9.1. No gain; 8 workers are slower. About 6 cores busy, hottest core 96 C.
 - 153 (this change): live fan_repeat=1 counts how many worker walks repeat an earlier one (perf stats "repeat:"). A measurement, default
   off, no effect on results. No Demon's Souls branch was cut.
+  Revision d44b3f27, run 52083747132, artifact 17966142405, APK SHA-256
+  0793d963c7b0e45bc053b96218dbba398d805773a3f33eaab37a6e1c56438da3. Level start: about 8,500 walks and 110 ms of walk time per frame, so
+  about 13 us per walk, although one reads only 215 bytes in 10 ranges. 15 % have inputs seen before and 9.5 % would give a stored result
+  back unchanged, so caching results by input is not worth it.
+- 154 (this change): with fan_repeat=1 a "[walk-cost]" list of the shaders whose walks cost most, and why each one cannot use the compiled
+  table walk (srt_code). A measurement, default off. No Demon's Souls branch was cut.

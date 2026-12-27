@@ -989,6 +989,7 @@ struct ResourcePlan {
 	std::unique_ptr<Xbyak::CodeGenerator> srt_code;
 #else
 	std::unique_ptr<SrtWalkProgram>       srt_code;
+	const char*                           srt_code_reject = "not compiled"; // why srt_code is null
 #endif
 	// Mutable state of one materialization (nested clean/EXEC memos, block reachability, activity
 	// and material keys). A walk uses the plan's own `scratch` unless given another one: concurrent

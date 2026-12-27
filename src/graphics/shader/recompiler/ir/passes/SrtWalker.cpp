@@ -1394,9 +1394,19 @@ void CompileSrtWalker(ResourcePlan& program) {
 		program.srt_direct_reads[i].clean_run_length        = clean_run(i, extended);
 		program.srt_direct_reads[i].nested_clean_run_length = clean_run(i, true);
 	}
+	const auto reject = [&]([[maybe_unused]] const char* reason) {
+#if !KYTY_HOST_X86
+		program.srt_code_reject = reason;
+#endif
+	};
 	if (!program.resource_tracking_complete || !program.srt_plan_complete ||
 	    program.capture_specialization_reads || !program.control_flow.empty() ||
-	    program.srt_reads.empty()) return;
+	    program.srt_reads.empty()) {
+		return reject(!program.resource_tracking_complete || !program.srt_plan_complete ? "incomplete"
+		              : program.srt_reads.empty()          ? "no reads"
+		              : !program.control_flow.empty()      ? "control flow"
+		                                                   : "specialization reads");
+	}
 
 	using Reads = std::map<int32_t, const SrtRead*>;
 	std::map<uint32_t, Reads> roots;
@@ -1406,25 +1416,25 @@ void CompileSrtWalker(ResourcePlan& program) {
 		const auto* inst = read.value.Resolve().TryInstruction();
 		if (inst == nullptr || inst->GetOpcode() != ValueOpcode::LoadAddressU32 ||
 		    inst->NumArgs() < 2 || !IsRawRead(program, *inst) ||
-		    read.flat_offset >= program.srt_reads.size()) return;
+		    read.flat_offset >= program.srt_reads.size()) return reject("not a plain table read");
 		const auto offset = inst->Arg(1).Resolve();
-		if (!offset.IsImmediate() || offset.GetType() != Type::U32) return;
+		if (!offset.IsImmediate() || offset.GetType() != Type::U32) return reject("computed offset");
 		const auto& memory = program.memory_info[inst->Flags<SrtReadFlags>().index];
 		const auto relative =
 		    (static_cast<int64_t>(static_cast<int32_t>(memory.offset)) & ~int64_t {3}) +
 		    static_cast<int64_t>(offset.U32() & ~3u);
 		if (relative < INT32_MIN || relative > INT32_MAX ||
-		    !offsets.emplace(inst, static_cast<int32_t>(relative)).second) return;
+		    !offsets.emplace(inst, static_cast<int32_t>(relative)).second) return reject("offset");
 	}
 	uint32_t user_data_count = 0;
 	for (const auto& read: program.srt_reads) {
 		const auto* inst = read.value.ResolveInstruction();
 		const auto* handle = inst->Arg(0).Resolve().TryInstruction();
 		if (handle == nullptr || handle->GetOpcode() != ValueOpcode::GetAddressResource ||
-		    handle->NumArgs() != 2) return;
+		    handle->NumArgs() != 2) return reject("handle");
 		const auto* low = handle->Arg(0).Resolve().TryInstruction();
 		const auto* high = handle->Arg(1).Resolve().TryInstruction();
-		if (low == nullptr || high == nullptr) return;
+		if (low == nullptr || high == nullptr) return reject("constant base");
 		Reads* uses = nullptr;
 		if (low->GetOpcode() == ValueOpcode::GetUserData &&
 		    high->GetOpcode() == ValueOpcode::GetUserData && low->NumArgs() == 1 &&
@@ -1432,7 +1442,7 @@ void CompileSrtWalker(ResourcePlan& program) {
 		    high->Arg(0).GetType() == Type::ScalarReg) {
 			const auto reg = RegIndex(low->Arg(0).ScalarRegister());
 			if (reg < program.user_data_base ||
-			    RegIndex(high->Arg(0).ScalarRegister()) != reg + 1u) return;
+			    RegIndex(high->Arg(0).ScalarRegister()) != reg + 1u) return reject("register pair");
 			const auto base = reg - program.user_data_base;
 			user_data_count = std::max(user_data_count, base + 2u);
 			uses = &roots[base];
@@ -1441,10 +1451,10 @@ void CompileSrtWalker(ResourcePlan& program) {
 			const auto hi = offsets.find(high);
 			if (lo == offsets.end() || hi == offsets.end() ||
 			    static_cast<int64_t>(lo->second) + 4 != hi->second ||
-			    !EquivalentValue(program, low->Arg(0), high->Arg(0))) return;
+			    !EquivalentValue(program, low->Arg(0), high->Arg(0))) return reject("computed base");
 			uses = &pointer_uses[low];
 		}
-		if (!uses->emplace(offsets.at(inst), &read).second) return;
+		if (!uses->emplace(offsets.at(inst), &read).second) return reject("repeated read");
 	}
 	std::unordered_set<const Inst*> visited;
 	const auto reachable = [&](auto&& self, const Reads& reads) -> bool {
@@ -1457,9 +1467,9 @@ void CompileSrtWalker(ResourcePlan& program) {
 		return true;
 	};
 	for (const auto& [reg, reads]: roots) {
-		if (!reachable(reachable, reads)) return;
+		if (!reachable(reachable, reads)) return reject("shared table");
 	}
-	if (visited.size() != pointer_uses.size()) return;
+	if (visited.size() != pointer_uses.size()) return reject("unreachable table");
 
 #if KYTY_HOST_X86
 	program.srt_code = std::make_unique<Xbyak::CodeGenerator>(4096, Xbyak::AutoGrow);
@@ -1543,6 +1553,7 @@ void CompileSrtWalker(ResourcePlan& program) {
 		walk->roots.push_back(build(build, static_cast<int32_t>(reg * sizeof(uint32_t)), reads));
 	}
 	program.srt_code = std::move(walk);
+	program.srt_code_reject = "";
 #endif
 }
 

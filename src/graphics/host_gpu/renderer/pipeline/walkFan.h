@@ -398,6 +398,8 @@ void         SetRepeatEnabled(bool enabled);
 bool         RepeatEnabled();
 void         NoteRepeat(const WalkJob& job, const WalkReader::Memory& memory);
 RepeatCounts TakeRepeat();
+// The plans that cost the walk workers most since the last call, one line each (with fan_repeat=1).
+std::string  TakeCostliestPlans(size_t count);
 
 // Field-by-field equality of two materializations (fan_shadow).
 [[nodiscard]] bool SameResult(const IR::ResourceSnapshot& a, const IR::ResourceSpecialization& as,

@@ -667,6 +667,10 @@ void TestRepeatCounts() {
 	Check(counts.walks == 4 && counts.same_inputs == 2 && counts.same_bytes == 1 && counts.same_values == 2 &&
 	          counts.ranges >= 8 && counts.bytes >= 64,
 	      "fan_repeat counted wrongly");
+	const auto costs = Fan::TakeCostliestPlans(4);
+	Check(costs.find("walks=4 ") != std::string::npos && costs.find("share=100.0%") != std::string::npos &&
+	          Fan::TakeCostliestPlans(4).empty(),
+	      "the costliest plans were reported wrongly");
 }
 
 int main() {

@@ -7,10 +7,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <pthread.h>
 #include <unordered_map>
 #include <unordered_set>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace Libs::Graphics::WalkFan {
 
@@ -397,6 +400,13 @@ std::mutex                                             g_repeat_mutex;
 RepeatCounts                                           g_repeat;        // under g_repeat_mutex
 std::unordered_map<uint64_t, uint64_t>                 g_repeat_inputs; // inputs -> bytes read last
 std::unordered_set<uint64_t>                           g_repeat_values;
+struct PlanCost {
+	uint64_t    walks = 0, ns = 0, ranges = 0;
+	uint64_t    shader = 0;
+	size_t      srt_reads = 0, clean = 0, control_flow = 0, sources = 0, values = 0;
+	const char* reject = "";
+};
+std::unordered_map<const IR::ResourcePlan*, PlanCost>  g_plan_costs;
 constexpr size_t                                       kRepeatKept = size_t {1} << 18u;
 
 uint64_t MixWord(uint64_t hash, uint64_t word) {
@@ -446,6 +456,20 @@ void NoteRepeat(const WalkJob& job, const WalkReader::Memory& memory) {
 	g_repeat.walks++;
 	g_repeat.ranges += job.reads.ranges.size();
 	g_repeat.bytes += total;
+	auto& cost = g_plan_costs[job.plan];
+	if (cost.walks++ == 0) {
+		cost.shader       = job.plan->shader_hash;
+		cost.srt_reads    = job.plan->srt_reads.size();
+		cost.clean        = static_cast<size_t>(std::ranges::count_if(job.plan->srt_clean_slots, [](auto c) { return c != 0; }));
+		cost.control_flow = job.plan->control_flow.size();
+		cost.sources      = job.plan->descriptor_sources.size();
+		cost.values       = job.plan->evaluation_value_count;
+#if !KYTY_HOST_X86
+		cost.reject = job.plan->srt_code_reject;
+#endif
+	}
+	cost.ns += job.walk_ns;
+	cost.ranges += job.reads.ranges.size();
 	const auto [entry, added] = g_repeat_inputs.try_emplace(inputs, bytes);
 	if (!added) {
 		g_repeat.same_inputs++;
@@ -458,6 +482,35 @@ void NoteRepeat(const WalkJob& job, const WalkReader::Memory& memory) {
 RepeatCounts TakeRepeat() {
 	std::lock_guard lock(g_repeat_mutex);
 	return std::exchange(g_repeat, {});
+}
+
+std::string TakeCostliestPlans(size_t count) {
+	std::unordered_map<const IR::ResourcePlan*, PlanCost> costs;
+	{
+		std::lock_guard lock(g_repeat_mutex);
+		costs.swap(g_plan_costs);
+	}
+	std::vector<PlanCost> order;
+	uint64_t              total = 0;
+	for (const auto& [plan, cost]: costs) {
+		order.push_back(cost);
+		total += cost.ns;
+	}
+	std::ranges::sort(order, std::greater {}, &PlanCost::ns);
+	std::string out;
+	char        line[256];
+	for (size_t i = 0; i < order.size() && i < count; ++i) {
+		const auto& c = order[i];
+		std::snprintf(line, sizeof(line),
+		              "[walk-cost] %016llx share=%.1f%% walks=%llu us=%.1f ranges=%.1f reads=%zu clean=%zu flow=%zu "
+		              "sources=%zu values=%zu slow=%s\n",
+		              static_cast<unsigned long long>(c.shader), 100.0 * static_cast<double>(c.ns) / static_cast<double>(std::max<uint64_t>(total, 1)),
+		              static_cast<unsigned long long>(c.walks), static_cast<double>(c.ns) / 1e3 / static_cast<double>(c.walks),
+		              static_cast<double>(c.ranges) / static_cast<double>(c.walks), c.srt_reads, c.clean, c.control_flow,
+		              c.sources, c.values, c.reject[0] == 0 ? "no" : c.reject);
+		out += line;
+	}
+	return out;
 }
 
 void CountShadowMismatch() {

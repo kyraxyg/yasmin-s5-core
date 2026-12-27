@@ -120,6 +120,8 @@ void AppendReport(std::string& out, double per_frame) {
 		              static_cast<double>(repeat.walks) * per_frame, share(repeat.same_inputs), share(repeat.same_bytes),
 		              share(repeat.same_values), share(repeat.ranges) / 100.0, share(repeat.bytes) / 100.0);
 		out += part;
+		static uint32_t reports = 0;
+		if (reports++ % 8u == 7u) Log::WriteToConsoleAndLog(WalkFan::TakeCostliestPlans(40));
 	}
 }
 
