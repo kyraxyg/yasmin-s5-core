@@ -188,7 +188,10 @@ void Write(const GraphicContext& graphics, vk::Pipeline pipeline, const std::str
 	}
 	static std::mutex mutex;
 	std::scoped_lock  lock(mutex);
-	static std::FILE* out = std::fopen(kFileName, "w");
+	static std::FILE* out = [] {
+		const char* path = std::getenv("KYTY_PIPELINE_STATS_FILE");
+		return std::fopen(path != nullptr && *path != '\0' ? path : kFileName, "w");
+	}();
 	if (out == nullptr) {
 		return;
 	}

@@ -20,7 +20,7 @@ struct GraphicContext;
 // A pipeline with a guest stage matching one prefix is created with the capture flags, and its
 // executables' statistics (registers, waves, instruction counts, spills, subgroup size) and
 // internal representations (Turnip: final NIR and ir3 disassembly) are appended to
-// _perf_pipestats.txt. Unset: no extension, no flags, no cost.
+// _perf_pipestats.txt (or KYTY_PIPELINE_STATS_FILE). Unset: no extension, no flags, no cost.
 namespace PipelineStats {
 
 // Parses the KYTY_PIPELINE_STATS value: lower-case hex prefixes, "all" -> {""}. Bad items are
