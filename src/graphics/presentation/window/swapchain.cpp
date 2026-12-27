@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <atomic>
 #include <cstdlib>
 #include <cstdio>
@@ -1393,7 +1394,7 @@ void Presenter::Impl::ReportFrameGen() {
 	    (static_cast<double>(Common::Timer::QueryPerformanceFrequency()) /
 	     static_cast<double>(std::max(Config::GetVblankFrequency(), 1u)));
 	if (const auto line = fg_stats.TakeReport(SDL_GetTicks()); !line.empty()) {
-		LOGF("%s\n", line.c_str());
+		Log::PrintfAlways("%s\n", line.c_str());
 	}
 }
 
@@ -1611,6 +1612,16 @@ void Presenter::Impl::Present(const FrameGenPacer::Step* step) {
 			if (layer.frame != nullptr) {
 				layer.frame->present_tick = tick;
 			}
+		}
+		// With generated frames the presentation is often queued behind the next guest frame's
+		// work. Android may take such a buffer before its fence signals (auto_latch_unsignaled),
+		// and the screen recording then shows what the buffer held six frames ago. Hand it over
+		// when it is drawn. Live knob present_wait=0 turns that off.
+		if (step != nullptr && LiveKnobs::Int("present_wait", 1) != 0) {
+			const auto before = std::chrono::steady_clock::now();
+			present_scheduler.Wait(tick);
+			fg_stats.AddWait(std::chrono::duration<double, std::milli>(
+			                     std::chrono::steady_clock::now() - before).count());
 		}
 		status = swapchain.Present();
 		if (status != Swapchain::Status::Success) {

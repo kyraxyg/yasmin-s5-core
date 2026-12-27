@@ -28,6 +28,13 @@ struct FrameGenStats {
 	uint64_t resets            = 0; // pacer resets
 	double   interval_ticks    = 0.0; // last smoothed guest interval in vblank ticks
 	uint64_t last_report_ms    = 0;
+	double   wait_ms           = 0.0; // waits for the GPU before a present, summed
+	double   wait_max_ms       = 0.0;
+
+	void AddWait(double ms) {
+		wait_ms += ms;
+		if (ms > wait_max_ms) wait_max_ms = ms;
+	}
 
 	/// The line once the interval has passed (counters restart), else empty. Empty too while
 	/// nothing happened in the period.
@@ -41,12 +48,12 @@ struct FrameGenStats {
 		}
 		const double seconds = static_cast<double>(now_ms - last_report_ms) / 1000.0;
 		const auto   active  = guest_frames != 0 || idle_presented != 0;
-		char         line[384];
+		char         line[448];
 		std::snprintf(
 		    line, sizeof(line),
 		    "CapyPS5 Framegen (%.0fs): guest=%llu generated=%llu presented_idle=%llu wait=%llu "
 		    "interval=%.2f ticks | skipped: ineligible=%llu no_interval=%llu full_rate=%llu "
-		    "max0=%llu no_prev=%llu dropped=%llu resets=%llu",
+		    "max0=%llu no_prev=%llu dropped=%llu resets=%llu | gpu_wait=%.1fms max=%.1fms",
 		    seconds, static_cast<unsigned long long>(guest_frames),
 		    static_cast<unsigned long long>(generated),
 		    static_cast<unsigned long long>(idle_presented),
@@ -56,7 +63,9 @@ struct FrameGenStats {
 		    static_cast<unsigned long long>(skip_full_rate),
 		    static_cast<unsigned long long>(skip_max_zero),
 		    static_cast<unsigned long long>(skip_no_prev),
-		    static_cast<unsigned long long>(dropped), static_cast<unsigned long long>(resets));
+		    static_cast<unsigned long long>(dropped), static_cast<unsigned long long>(resets),
+		    wait_ms / static_cast<double>(guest_frames + idle_presented > 0 ? guest_frames + idle_presented : 1),
+		    wait_max_ms);
 		*this = FrameGenStats {};
 		last_report_ms = now_ms;
 		return active ? std::string(line) : std::string();

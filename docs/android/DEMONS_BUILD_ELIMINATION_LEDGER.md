@@ -1972,3 +1972,9 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   Where the GPU's 80 to 82 ms go: 46 to 54 ms are left with three indices per draw, 68 to 74 with one pixel per pass. Without the triangles the CPU limits at 14.3 to
   14.8 fps (one phase each of 10.9 and 12.7 in the first start). CPU 88 to 95 C.
   With the camera turning (4 s video) edges stay sharp and there are no trails. Flying leaves are dark or black, with GSR 2 too.
+- 183 with KYTY_FRAMEGEN=1 and framegen_max=1 (FSR 4, same scene): 20.6 / 22.0 frames per second shown, half of them the game's own, against 11.2 / 11.3 without; the
+  game's own rate stays within the spread. CPU 91 to 96 C. In the screen recording with the camera turning, 23 of 87 frames jump back; without generated frames
+  none do (two recordings). A frame that jumps back shows what the screen showed six frames earlier: two match it directly, the others fit the same rule. The device has
+  debug.sf.auto_latch_unsignaled=1. Whether the panel shows it like the recording is not known.
+- 184 (this change): while frames are generated the presenter waits for the GPU before it hands a frame to the screen (live present_wait=0 turns that off); the
+  frame generation line has the time of that wait and goes to the debug log. No change without generated frames. Not measured yet. No Demon's Souls branch was cut.
