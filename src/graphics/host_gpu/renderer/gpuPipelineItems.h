@@ -260,7 +260,9 @@ public:
 	}
 
 private:
-	static constexpr size_t kMaxPooled = 256;
+	// Room for the snapshots of a full queue (KYTY_PIPE_DEPTH items of several stages); with fewer
+	// the record thread frees and the prepare thread allocates the rest on every draw.
+	static constexpr size_t kMaxPooled = 4096;
 	std::mutex m_mutex;
 	std::vector<std::unique_ptr<ShaderRecompiler::IR::ResourceSnapshot>> m_free;
 };

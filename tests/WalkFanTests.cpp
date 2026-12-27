@@ -4,6 +4,7 @@
 #include "graphics/shader/recompiler/ir/passes/ResourceMaterialization.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <fmt/color.h>
 #include <string_view>
@@ -13,6 +14,7 @@
 #include <fcntl.h>
 #include <mutex>
 #include <pthread.h>
+#include <random>
 #include <set>
 #include <sys/mman.h>
 #include <thread>
@@ -673,7 +675,57 @@ void TestRepeatCounts() {
 	      "the costliest plans were reported wrongly");
 }
 
+// The journal's shortcuts (no lock without news, the span of all reads, several walks at once) give
+// the answer of a plain comparison of every read with every later write.
+void TestJournalMatchesReference() {
+	std::mt19937_64 random(162);
+	size_t          written = 0;
+	size_t          clean   = 0;
+	for (int round = 0; round < 60; round++) {
+		WalkReader::WriteJournal       journal;
+		std::vector<WalkReader::Range> notes; // notes[i] has generation i + 1
+		uint64_t                       trimmed = 0;
+		for (int step = 0; step < 200; step++) {
+			if (random() % 3 != 0) {
+				const auto begin = random() % 4096;
+				const auto end   = begin + random() % 24; // an empty note is ignored
+				journal.Note(begin, end);
+				if (begin < end) notes.push_back({begin, end});
+			}
+			if (random() % 64 == 0 && !notes.empty()) {
+				trimmed = std::max<uint64_t>(trimmed, random() % (notes.size() + 1));
+				journal.Trim(trimmed);
+			}
+			Check(journal.Generation() == notes.size(), "journal generation");
+			std::array<std::vector<WalkReader::Range>, 3>       reads;
+			std::array<WalkReader::WriteJournal::Query, 3>      queries;
+			bool                                                any = false;
+			for (size_t q = 0; q < queries.size(); q++) {
+				for (auto n = random() % 5; n != 0; n--) {
+					const auto begin = random() % 4096;
+					reads[q].push_back({begin, begin + 1 + random() % 24});
+				}
+				const uint64_t back       = std::min<uint64_t>(random() % 16, notes.size());
+				const uint64_t generation = notes.size() - back;
+				bool           expected   = generation < notes.size() && generation < trimmed;
+				for (size_t i = generation; i < notes.size(); i++) {
+					for (const auto& read: reads[q]) {
+						expected |= read.begin < notes[i].end && notes[i].begin < read.end;
+					}
+				}
+				Check(journal.WrittenSince(generation, reads[q]) == expected, "journal matches the reference");
+				queries[q] = {generation, reads[q]};
+				any |= expected;
+				(expected ? written : clean)++;
+			}
+			Check(journal.AnyWrittenSince(queries) == any, "journal answers several walks at once");
+		}
+	}
+	Check(written > 1000 && clean > 1000, "journal test covers both answers");
+}
+
 int main() {
+	TestJournalMatchesReference();
 	TestRepeatCounts();
 	TestJobRecycler();
 	TestPrewalkListOrder();

@@ -4,6 +4,7 @@
 #include "graphics/shader/recompiler/ir/passes/SrtWalker.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -77,6 +78,12 @@ public:
 	// True when a range noted after `generation` intersects one of `reads`, or when entries after
 	// `generation` were dropped.
 	[[nodiscard]] bool WrittenSince(uint64_t generation, std::span<const Range> reads) const;
+	// The same for several walks under one lock.
+	struct Query {
+		uint64_t               generation = 0;
+		std::span<const Range> reads;
+	};
+	[[nodiscard]] bool AnyWrittenSince(std::span<const Query> queries) const;
 	// Drops the entries of generations up to `generation` (no live view is that old).
 	void Trim(uint64_t generation);
 	[[nodiscard]] size_t Size() const;
@@ -86,8 +93,10 @@ private:
 		uint64_t generation = 0;
 		Range    range;
 	};
-	mutable std::mutex m_mutex;
-	uint64_t           m_generation = 0;
+	[[nodiscard]] bool WrittenSinceLocked(uint64_t generation, std::span<const Range> reads) const;
+
+	mutable std::mutex    m_mutex;
+	std::atomic<uint64_t> m_generation {0}; // written under m_mutex
 	uint64_t           m_dropped_up_to = 0; // entries of generations <= this are gone
 	std::deque<Entry>  m_entries;
 };

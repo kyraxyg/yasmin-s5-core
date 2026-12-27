@@ -47,22 +47,38 @@ void WriteJournal::Note(uint64_t begin, uint64_t end) {
 		return;
 	}
 	std::lock_guard lock(m_mutex);
-	++m_generation;
+	const auto generation = m_generation.load(std::memory_order_relaxed) + 1;
 	if (m_entries.size() >= MaxEntries) {
 		m_dropped_up_to = m_entries.front().generation;
 		m_entries.pop_front();
 	}
-	m_entries.push_back({m_generation, {begin, end}});
+	m_entries.push_back({generation, {begin, end}});
+	m_generation.store(generation, std::memory_order_release);
 }
 
 uint64_t WriteJournal::Generation() const {
-	std::lock_guard lock(m_mutex);
-	return m_generation;
+	return m_generation.load(std::memory_order_acquire);
 }
 
 bool WriteJournal::WrittenSince(uint64_t generation, std::span<const Range> reads) const {
+	const Query query {generation, reads};
+	return AnyWrittenSince({&query, 1});
+}
+
+bool WriteJournal::AnyWrittenSince(std::span<const Query> queries) const {
+	// No lock when nothing was noted since any of the views: a note that comes in now would be as
+	// late for a check that had taken the lock first.
+	const auto now = m_generation.load(std::memory_order_acquire);
+	if (std::ranges::all_of(queries, [now](const Query& query) { return query.generation >= now; })) {
+		return false;
+	}
 	std::lock_guard lock(m_mutex);
-	if (generation >= m_generation) {
+	return std::ranges::any_of(
+	    queries, [this](const Query& query) { return WrittenSinceLocked(query.generation, query.reads); });
+}
+
+bool WriteJournal::WrittenSinceLocked(uint64_t generation, std::span<const Range> reads) const {
+	if (generation >= m_generation.load(std::memory_order_relaxed)) {
 		return false;
 	}
 	if (generation < m_dropped_up_to) {
@@ -71,7 +87,14 @@ bool WriteJournal::WrittenSince(uint64_t generation, std::span<const Range> read
 	// Entries are in generation order; the first one after `generation`.
 	auto it = std::upper_bound(m_entries.begin(), m_entries.end(), generation,
 	                           [](uint64_t g, const Entry& entry) { return g < entry.generation; });
+	// Most writes are far from everything the walk read: compare with the span of all reads first.
+	Range all {UINT64_MAX, 0};
+	for (const auto& read: reads) {
+		all.begin = std::min(all.begin, read.begin);
+		all.end   = std::max(all.end, read.end);
+	}
 	for (; it != m_entries.end(); ++it) {
+		if (all.begin >= it->range.end || it->range.begin >= all.end) continue;
 		for (const auto& read: reads) {
 			if (read.begin < it->range.end && it->range.begin < read.end) {
 				return true;

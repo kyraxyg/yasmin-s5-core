@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <pthread.h>
+#include <span>
 #include <stop_token>
 #include <thread>
 #include <vector>
@@ -190,10 +191,17 @@ public:
 	// The recorder, before it uses what the prepare thread made: no GPU write since the walks.
 	[[nodiscard]] bool KeptStillValid(const WalkContext& context) const {
 		if (context.journal == nullptr) return false;
+		std::array<WalkReader::WriteJournal::Query, 8> queries;
+		size_t                                         count = 0;
 		for (const auto& job: m_kept) {
-			if (!WalkReader::StillValid(job->reads, job->view_generation, *context.journal)) return false;
+			if (job->reads.Refused()) return false;
+			if (count == queries.size()) {
+				if (context.journal->AnyWrittenSince(queries)) return false;
+				count = 0;
+			}
+			queries[count++] = {job->view_generation, job->reads.ranges};
 		}
-		return true;
+		return !context.journal->AnyWrittenSince(std::span(queries).first(count));
 	}
 
 private:

@@ -1741,3 +1741,12 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 161 (this change): KYTY_PUSH_RESET=1 / live push_reset=1 (default off): a one-descriptor push between two pushes with the same layout,
   so that the driver does not copy the old set back from GPU memory. That the memcpy is this copy is an assumption until
   measured. No Demon's Souls branch was cut.
+  Revision 0ea27123, run 52103869875, artifact 17974283413, APK SHA-256
+  36615c44af48f9bc160157c9d3b272abd8737409e8f7cc8114bc0765ebec3690. push_reset=0 11.6 and 11.9 fps, push_reset=1 11.7 and 11.4; with
+  ahead=1 11.5 and 11.8 against 11.5 and 11.6; CPU 88 to 93 C. No gain. The assumption was wrong: the memcpy inside the driver
+  is absent from all four profiles of 161, also with push_reset=0, and in 160's profile it lies within one second of the
+  five. Stays off. With diag_indices=3 (GPU 79 to 52 ms per frame) only 12.4 and 12.8 fps against 11.6: the record thread limits.
+- 162 (this change), for KYTY_PREPARE_AHEAD=1 / live ahead=1 (default off): the check of the walks against the write journal takes
+  its lock once per item and only when something was written, and compares each write with the span of all reads first; the
+  pool of resource copies holds 4,096 instead of 256. In 161's profile with ahead=1 the check took 7.5 % and the freeing of
+  items 4 % of the record thread. The same checks serve KYTY_GPU_FAN=1. Not measured yet. No Demon's Souls branch was cut.
