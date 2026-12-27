@@ -316,6 +316,19 @@ private:
 	};
 	static constexpr size_t kUniqueOwnerCacheSize = 4096u;
 	std::array<UniqueOwnerCacheSlot, kUniqueOwnerCacheSize> m_unique_owner_cache {};
+	[[nodiscard]] static constexpr size_t UniqueOwnerCacheIndex(uint64_t address) noexcept {
+		return static_cast<size_t>(((address >> 12u) ^ (address >> 24u)) & (kUniqueOwnerCacheSize - 1u));
+	}
+	void InvalidateEmptyPages() {
+		// The same topology epoch invalidates empty-page and exact-range proofs.
+		m_image_registration_epoch.store(s_registration_epoch.fetch_add(1, std::memory_order_relaxed),
+		                                 std::memory_order_release);
+	}
+	std::unordered_map<uint64_t, ImageId>               m_null_images;
+	Common::LeastRecentlyUsedCache<ImageId, uint64_t> m_lru_cache;
+	std::unordered_set<ImageId>                       m_download_images;
+	std::map<uint64_t, MetaDataInfo>                  m_surface_metas;
+	std::map<uint64_t, uint64_t>                      m_color_metadata_ranges; // address -> size
 	// KYTY_IMAGE_LOOKUP_MEMO (live knob image_memo; 1 on, 2 on and every hit checked against the full
 	// search): which image FindImage's scan of a region with several images chose. The scan depends only
 	// on the request below and on the registered images' geometry, and every change of that geometry
@@ -349,19 +362,6 @@ private:
 		                     static_cast<uint64_t>(request.binding);
 		return static_cast<size_t>((key * 0x9e3779b97f4a7c15ull) >> 40u) & (kLookupMemoSize - 1u);
 	}
-	[[nodiscard]] static constexpr size_t UniqueOwnerCacheIndex(uint64_t address) noexcept {
-		return static_cast<size_t>(((address >> 12u) ^ (address >> 24u)) & (kUniqueOwnerCacheSize - 1u));
-	}
-	void InvalidateEmptyPages() {
-		// The same topology epoch invalidates empty-page and exact-range proofs.
-		m_image_registration_epoch.store(s_registration_epoch.fetch_add(1, std::memory_order_relaxed),
-		                                 std::memory_order_release);
-	}
-	std::unordered_map<uint64_t, ImageId>               m_null_images;
-	Common::LeastRecentlyUsedCache<ImageId, uint64_t> m_lru_cache;
-	std::unordered_set<ImageId>                       m_download_images;
-	std::map<uint64_t, MetaDataInfo>                  m_surface_metas;
-	std::map<uint64_t, uint64_t>                      m_color_metadata_ranges; // address -> size
 	uint64_t                                          m_total_used_memory  = 0;
 	int64_t                                           m_last_memory_log_ns = 0;
 	uint64_t                                          m_trigger_gc_memory  = 0;
