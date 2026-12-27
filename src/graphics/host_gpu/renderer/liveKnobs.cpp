@@ -242,6 +242,7 @@ Snapshot Parse(std::string_view text) {
 			}
 		}
 	}
+	for (const auto& [name, number]: snapshot.ints) snapshot.int_bits |= IntBit(name);
 	return snapshot;
 }
 
@@ -334,8 +335,10 @@ bool DrawMarksSlow() {
 	return Current().draw_marks;
 }
 
-int64_t IntSlow(std::string_view name, int64_t fallback) {
-	for (const auto& [key, number]: Current().ints) {
+int64_t IntSlow(std::string_view name, uint64_t bit, int64_t fallback) {
+	const auto& current = Current();
+	if ((current.int_bits & bit) == 0) return fallback;
+	for (const auto& [key, number]: current.ints) {
 		if (key == name) {
 			return number;
 		}

@@ -46,14 +46,22 @@ enum class Role : uint8_t {
 	GpuCommand, // GuestGpu::ThreadRun
 	GpuRecord,  // GpuPipeline::RecordThread (critical)
 	Guest,      // a named guest pthread (critical only if its name matches KYTY_CPU_CRITICAL)
+	Helper,     // a walk worker or the prepare thread: the record thread waits for its results
 };
 
 // Records the calling thread and applies the current placement to it.
 void RegisterCurrentThread(Role role, std::string_view name = {});
 
+// A Helper thread, before it ends.
+void UnregisterCurrentThread();
+
 // Re-applies the placement when `mode` (the live value, -1 = keep the start value) changed.
 // Called once per processed frame by the GPU thread; cheap when nothing changed.
-void Poll(int64_t mode);
+//
+// helper_nice (KYTY_HELPER_NICE, live knob helper_nice; 0 = leave as they started): the nice value of
+// the Helper threads. They share their cores with the guest's job threads, and a helper that waits
+// for a core holds up the record thread and with it the frame.
+void Poll(int64_t mode, int64_t helper_nice = 0);
 
 // The GPU front reports whether it currently runs two-stage (KYTY_GPU_PIPELINE): split mode (8)
 // applies only then. Cheap (an atomic store); the next Poll() applies a change.

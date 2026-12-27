@@ -44,7 +44,15 @@ struct Snapshot {
 	std::string              pad_script;
 	// Other keys with integer values, in file order.
 	std::vector<std::pair<std::string, int64_t>> ints;
+	// One bit per IntBit of a name in `ints`: draws ask for many names, nearly all of them absent.
+	uint64_t int_bits = 0;
 };
+
+[[nodiscard]] constexpr uint64_t IntBit(std::string_view name) {
+	uint32_t hash = static_cast<uint32_t>(name.size());
+	for (const char c: name) hash = hash * 31u + static_cast<uint8_t>(c);
+	return uint64_t {1} << ((hash ^ (hash >> 11u)) & 63u);
+}
 
 // Parses the file contents. Unknown keys and bad hash prefixes are ignored. Exposed for tests.
 [[nodiscard]] Snapshot Parse(std::string_view text);
@@ -77,7 +85,7 @@ extern std::atomic<int8_t> g_workarounds_cache;
 [[nodiscard]] bool    SkipMeshDrawSlow(uint64_t mesh_hash);
 [[nodiscard]] bool    SkipMeshDispatchSlow(uint64_t mesh_hash);
 [[nodiscard]] bool    DrawMarksSlow();
-[[nodiscard]] int64_t IntSlow(std::string_view name, int64_t fallback);
+[[nodiscard]] int64_t IntSlow(std::string_view name, uint64_t bit, int64_t fallback);
 } // namespace Detail
 
 // The skip queries below match the live knobs and the title workarounds.
@@ -103,7 +111,7 @@ extern std::atomic<int8_t> g_workarounds_cache;
 // are off).
 [[nodiscard]] inline int64_t Int(std::string_view name, int64_t fallback) {
 	if (__builtin_expect(!Detail::EnabledFast(), 1)) return fallback;
-	return Detail::IntSlow(name, fallback);
+	return Detail::IntSlow(name, IntBit(name), fallback);
 }
 
 } // namespace Libs::Graphics::LiveKnobs

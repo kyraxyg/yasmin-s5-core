@@ -1702,3 +1702,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   11.7 and 12.0 with it: no fps gain, CPU 95-98 C either way. The GPU is busy 91 % of the time (79 ms per frame).
 - 156 (this change): KYTY_GPU_PRIMS=1 counts per vertex shader and target how many triangles the clipper drops (renderer/primCounter.h),
   to see what culling before the draw could save. A measurement, default off. No Demon's Souls branch was cut.
+  Revision 4c764e46, run 52091864075, artifact 17968778556, APK SHA-256
+  7f3fb0a16cdca59b55aa95e814ea012c525ca3fd8a7607e4e9358222180a42be. Level start, 5 s with the counter: 430 M triangles in, 371 M through
+  the clipper (14 % outside the view); draws with nothing in view hold 3.5 % of the triangles, so culling whole draws is not worth
+  it. Coarser auto_lod (100/300/300 and 300/600/1000): GPU 70 to 74 instead of 73 to 81 ms, 12.1 and 12.0 against 11.9 fps, and
+  the coarser one breaks the edge of the path: closed. With diag_indices=3 (GPU 54 ms, wrong picture) still 11.9 and 11.4 fps, 12.7
+  with fan_compact=1: the CPU is the limit, not the GPU. The record thread runs 71 to 78 ms per frame. With ahead=1 it waits
+  11 % of its time for the prepare thread, which waits 43 % for the two walk workers; those are ready to run but without a core for 19 %
+  of the time, at the same priority as the guest's 11 job threads on cpu0-5.
+- 157 (this change): KYTY_HELPER_NICE / live helper_nice sets the priority of the walk workers and the prepare thread, default
+  unchanged; a live knob that is absent costs one bit test. Not measured yet. No Demon's Souls branch was cut.

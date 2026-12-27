@@ -1,5 +1,6 @@
 #include "kernel/threadPlacement.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <string>
@@ -17,6 +18,7 @@
 #include <dlfcn.h>
 #include <mutex>
 #include <sched.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <vector>
@@ -68,6 +70,12 @@ struct HintApi {
 
 std::mutex           g_mutex;
 std::vector<int32_t> g_critical;
+struct Helper {
+	int32_t tid     = 0;
+	int     start   = 0; // its nice value when it registered
+	int     applied = 0;
+};
+std::vector<Helper>  g_helpers;
 std::atomic<int>     g_mode {-1};
 int                  g_applied_mode = 0;
 size_t               g_applied_critical = 0;
@@ -442,6 +450,23 @@ void RequestClockFloor(int32_t tid) {
 	Log::WriteToConsoleAndLog(line);
 }
 
+// Caller holds g_mutex.
+void ApplyHelperNice(int wanted) {
+	for (auto& helper: g_helpers) {
+		const int nice = wanted == 0 ? helper.start : wanted;
+		if (nice == helper.applied) continue;
+		const bool ok  = setpriority(PRIO_PROCESS, static_cast<id_t>(helper.tid), nice) == 0;
+		helper.applied = nice; // a refusal is not tried again
+		Log::PrintfAlways("ThreadPlacement: helper %d nice %d: %s\n", helper.tid, nice, ok ? "ok" : std::strerror(errno));
+	}
+}
+
+void UnregisterCurrentThread() {
+	const auto tid = Tid();
+	std::lock_guard lock(g_mutex);
+	std::erase_if(g_helpers, [tid](const Helper& helper) { return helper.tid == tid; });
+}
+
 void RegisterCurrentThread(Role role, std::string_view name) {
 	const bool critical = role == Role::GpuCommand || role == Role::GpuRecord || NameIsCritical(name);
 	std::lock_guard lock(g_mutex);
@@ -450,6 +475,10 @@ void RegisterCurrentThread(Role role, std::string_view name) {
 	}
 	const auto tid = Tid();
 	if (role == Role::GpuCommand) g_pm4_tid = tid;
+	if (role == Role::Helper) {
+		const int nice = getpriority(PRIO_PROCESS, 0);
+		g_helpers.push_back({tid, nice, nice});
+	}
 	if (role == Role::GpuCommand) RequestClockFloor(tid);
 	if (critical) {
 		if (!IsCritical(tid)) {
@@ -464,13 +493,14 @@ void RegisterCurrentThread(Role role, std::string_view name) {
 	}
 }
 
-void Poll(int64_t mode) {
+void Poll(int64_t mode, int64_t helper_nice) {
 	const auto now = NowNs();
 	std::lock_guard lock(g_mutex);
 	if (now < g_next_poll_ns) {
 		return;
 	}
 	g_next_poll_ns = now + kPollNs;
+	ApplyHelperNice(static_cast<int>(std::clamp<int64_t>(helper_nice, -19, 19)));
 	// No live value: back to the start value (a knob phase without cpu_place).
 	g_mode.store(mode >= 0 && mode <= kModeBits ? static_cast<int>(mode) : StartMode());
 	// Split mode only for the two-stage GPU thread (front + record thread).
@@ -520,7 +550,8 @@ int StartModeFrom(const char* value, bool android) {
 namespace Kernel::ThreadPlacement {
 
 void RegisterCurrentThread(Role /*role*/, std::string_view /*name*/) {}
-void Poll(int64_t /*mode*/) {}
+void UnregisterCurrentThread() {}
+void Poll(int64_t /*mode*/, int64_t /*helper_nice*/) {}
 void NotePipelined(bool /*pipelined*/) {}
 void ReportFrame(int64_t /*frame_ns*/) {}
 

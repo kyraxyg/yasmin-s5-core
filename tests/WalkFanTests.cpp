@@ -697,3 +697,9 @@ int main() {
 #include "graphics/shader/recompiler/ir/Type.cpp"
 #include "graphics/shader/recompiler/ir/Value.cpp"
 #include "graphics/shader/recompiler/ir/opcodes/ValueOpcodes.cpp"
+
+#include "kernel/threadPlacement.h"
+namespace Kernel::ThreadPlacement {
+void RegisterCurrentThread(Role, std::string_view) {}
+void UnregisterCurrentThread() {}
+} // namespace Kernel::ThreadPlacement

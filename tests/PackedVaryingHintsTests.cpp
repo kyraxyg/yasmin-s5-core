@@ -6,7 +6,7 @@
 #include <vector>
 
 namespace Libs::Graphics::LiveKnobs::Detail {
-int64_t IntSlow(std::string_view, int64_t fallback) { return fallback; }
+int64_t IntSlow(std::string_view, uint64_t, int64_t fallback) { return fallback; }
 bool    InitEnabledSlow() noexcept { return false; }
 std::atomic<int8_t> g_enabled_cache {0};
 } // namespace Libs::Graphics::LiveKnobs::Detail

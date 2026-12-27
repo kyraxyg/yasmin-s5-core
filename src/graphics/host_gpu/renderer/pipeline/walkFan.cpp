@@ -1,6 +1,7 @@
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
 #include "common/fastTls.h"
 #include "graphics/host_gpu/renderer/pipeSpin.h"
+#include "kernel/threadPlacement.h"
 
 #include <algorithm>
 #include <chrono>
@@ -312,8 +313,14 @@ void WalkPool::Run(uint32_t index, const std::stop_token& stop) {
 #endif
 	struct FastSlot {
 		uint32_t index;
-		explicit FastSlot(uint32_t i): index(i) { Common::FastTls::RegisterWorkerThread(i); }
-		~FastSlot() { Common::FastTls::UnregisterWorkerThread(index); }
+		explicit FastSlot(uint32_t i): index(i) {
+			Common::FastTls::RegisterWorkerThread(i);
+			Kernel::ThreadPlacement::RegisterCurrentThread(Kernel::ThreadPlacement::Role::Helper);
+		}
+		~FastSlot() {
+			Kernel::ThreadPlacement::UnregisterCurrentThread();
+			Common::FastTls::UnregisterWorkerThread(index);
+		}
 	} const fast_slot {index};
 	for (;;) {
 		std::shared_ptr<WalkJob> job;

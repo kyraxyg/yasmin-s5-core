@@ -2,6 +2,7 @@
 
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/pipeSpin.h"
+#include "kernel/threadPlacement.h"
 
 #include <array>
 #include <cstdlib>
@@ -89,6 +90,7 @@ void Thread::Run() {
 	pthread_setname_np(pthread_self(), "KytyAhead");
 #endif
 	t_on_thread = true;
+	Kernel::ThreadPlacement::RegisterCurrentThread(Kernel::ThreadPlacement::Role::Helper);
 #if defined(__aarch64__) && !defined(__APPLE__)
 	g_thread_pointer.store(reinterpret_cast<uintptr_t>(__builtin_thread_pointer()), std::memory_order_release);
 #else
@@ -110,6 +112,7 @@ void Thread::Run() {
 		}
 		task->Run();
 	}
+	Kernel::ThreadPlacement::UnregisterCurrentThread();
 	g_thread_pointer.store(0, std::memory_order_release);
 }
 
