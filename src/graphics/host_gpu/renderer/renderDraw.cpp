@@ -3008,6 +3008,15 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
 	}
 	const bool depth_only = state.color_count == 0 && state.depth_info.image_id;
 	const auto extent     = state.depth_info.desc.info.extent;
+	const bool shadow     = depth_only && extent.width == extent.height;
+	// A surface drawn into depth first and coloured where its depth is equal must keep one shape in
+	// both passes, and the passes use lists of their own: leave both alone (they turned black).
+	static const bool all = std::getenv("KYTY_AUTO_LOD_ALL") != nullptr;
+	const auto&       depth_control = hw.GetDepthControl();
+	if (!all && ((depth_only && !shadow) || (!depth_only && depth_control.z_enable &&
+	               (!depth_control.z_write_enable || depth_control.zfunc == 2u)))) { // 2: equal
+		return {};
+	}
 	return cache.Find(context, {.index_address    = source.address,
 	                            .index_count      = draw.index_count,
 	                            .index_type       = source.type,
@@ -3015,7 +3024,7 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
 	                            .position_stride  = position.Stride(),
 	                            .position_count   = position.NumRecords(),
 	                            .vertex_offset    = emit.vertex_offset,
-	                            .shadow           = depth_only && extent.width == extent.height});
+	                            .shadow           = shadow});
 }
 
 // KYTY_ASTRO_FOLIAGE_KEEP=<percent> (live knob plant_keep): Astro Bot's plant meshes are drawn with

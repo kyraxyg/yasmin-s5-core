@@ -1593,3 +1593,10 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   10.1 without. Closed, stays off.
 - 142 (this change): diagnostics only. The GPU timer names image copies (img-up, img-down with the guest address), and
   the log describes each kind of copy once.
+- 142: revision 6ce9de72, run 52045904621, artifact 17951045948, APK SHA-256 0ce886558e47334b4e4fabb6f24a9f49924311a2e00a482c5b9e35677a4af6c9.
+- Measured on 141 in one session: KYTY_FRAMEGEN=1 with KYTY_FRAMEGEN_MAX=3 shows 38 to 41 frames per second, of which
+  9.6 to 10.7 are the game's own; it costs about 3 %. plant_keep=50 and 25 with plant_chunk=64 are slower (8.1 and
+  7.9 fps): many small ranges cost more than their triangles. auto_lod=1 with lod_err=100, lod_shadow_err=300 and
+  lod_edge=300: 11.1 against 9.8 fps, 85 to 86 instead of 98 ms GPU, but the path and the rocks are black.
+- 143 (this change): auto_lod=1 leaves surfaces alone that are drawn into depth first and coloured where the depth is
+  equal; shadow maps and the other draws are reduced. Still off by default. Picture and frame rate not checked yet.
