@@ -429,7 +429,12 @@ class LaunchArgsTest {
                 "KYTY_AUTO_LOD_ERROR=10", "KYTY_AUTO_LOD_SHADOW_ERROR=10", "KYTY_AUTO_LOD_EDGE=50"),
                 env(title).filter { e -> keys.any { e.startsWith(it) } })
             assertEquals(1, env(title).count { it == "KYTY_DS_LOOKUP_FAST=1" })
+            for (one in listOf("KYTY_IMAGE_LOOKUP_MEMO=1", "KYTY_BIND_MEMO=11", "KYTY_BIND_FAST=1",
+                "KYTY_SCENE_PARAMS=ShadowRatioCullingPixelCount=10;DirShadowCascadeCap=2;DirShadowFar<=30;DepthPrePassEnable=0")) {
+                assertEquals(1, env(title).count { it == one })
+            }
         }
+        assertEquals(0, env("PPSA21564").count { it.startsWith("KYTY_SCENE_PARAMS=") })
         assertEquals(0, env("PPSA21564").count { it.startsWith("KYTY_DS_LOOKUP_FAST=") })
         assertEquals(0, env("PPSA21564").count { e -> keys.any { e.startsWith(it) } })
         assertEquals(1, env("PPSA01341").count { it == "KYTY_GPU_FAN=0" })

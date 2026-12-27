@@ -57,6 +57,9 @@ void ReplacesAndAdds() {
 	CHECK(Find(text, "Empty_Sub_Value") == "4" && Find(text, "Mode") == "Fast" && Find(text, "MapSize") == "2048");
 	CHECK(text.find("<Shadow>") == text.rfind("<Shadow>") && text.find("<Lod>") == text.rfind("<Lod>")); // no second group
 	CHECK(Must(text.c_str(), "Mode=Fast") == text);
+	// Limits only lower what is there.
+	CHECK(Must(kFile, "MapSize<=4096;Lod_Distance0<=15;Shadow_Far<=30;Fog<=1") == kFile);
+	CHECK(Find(Must(kFile, "Lod_Distance0<=9.5"), "Lod_Distance0") == "9.5");
 }
 
 void LeavesOtherFilesAlone() {
@@ -107,7 +110,7 @@ void RandomFiles() {
 				usable = usable && !full.starts_with(name + "_") && !name.starts_with(full + "_");
 			}
 			if (!usable) continue;
-			settings.push_back({name, std::to_string(100 + random() % 100)});
+			settings.push_back({.name = name, .value = std::to_string(100 + random() % 100)});
 			values[name] = settings.back().value;
 		}
 		const auto text = Apply(xml, settings);

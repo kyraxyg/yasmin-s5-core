@@ -16,11 +16,12 @@ namespace Loader::SceneParams {
 struct Setting {
 	std::string name;
 	std::string value;
+	bool        limit = false; // only where the file has a larger number
 
 	bool operator==(const Setting&) const = default;
 };
 
-// "Lod_Distance0=5;Pipeline_Ssao_Enable=0". Entries without a plain name or value are left out.
+// "Lod_Distance0=5;DirShadowFar<=30" (<=: a limit, see Setting). Entries without a plain name or value are left out.
 [[nodiscard]] std::vector<Setting> Parse(std::string_view text);
 
 // The file with these settings: values that are there are replaced, missing ones are added.

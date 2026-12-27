@@ -1844,3 +1844,23 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   finds and changes values in the game's memory while it runs (only with live knobs on). Tests on the device: scene_params_tests,
   memory_search_tests, case_insensitive_path_tests pass; kernel_file_system_tests does not build with the NDK (std::atomic_ref), as before.
   No Demon's Souls branch was cut. Not measured yet.
+- 169, rest: with the camera turning, vis_skip=2 leaves parts of the sky black for some frames where they come into view (0 black pixels in 40
+  frames without it), so it stays off. Draw trace (25 frames): 67 % of the G-buffer draws (47 % of the indices), 69 % of the prepass draws and
+  21 % of the shadow draws pass no sample. The diag_scissor and diag_indices phases of that run are void (script error).
+- 170 results (2b7a5e77, run 52130234800, artifact 17984863265, APK SHA-256
+  3feed15b02446a0dddf77dc15d10095c83c368006a81d4c71fc59c24b447d490, same signer, installed). The game follows its scene settings when handed over with
+  KYTY_FILE_OVERLAY (KYTY_SCENE_PARAMS itself not yet run on the device). One start per set, two phases each; base 11.7 fps (169):
+  a) OcclusionCullingEnable=1, ShadowRatioCullingPixelCount=6, Lod_Distance 5/8/12, DirShadowCascadeCap=2: 10.0 / 10.3 fps, 633 to 652 passes
+     (274 before), about 8,000 items per frame. Slower; culling is the suspect, not isolated.
+  b) ShadowRatioCullingPixelCount=10, Lod_Distance 3/5/8, Lod_ScreenSize3=0.01, DirShadowCascadeCap=2, DirShadowFar=30, DepthPrePassEnable=0:
+     12.4 / 12.4 fps, 1,004 shadow draws (1,524 before). Still picture fine; motion not checked. CPU 94 to 95 C.
+  c) b with Lod_ScreenSize 0.5/0.3/0.15/0.03 and GI, SSAO, SSR, screen space shadows off: 11.7 / 11.6 fps, the path's stones break up. Closed.
+  d) b again, in one start with vis_skip=2, vis_every=3, vis_visible=8 in turn: 12.2 / 11.8 fps without, 12.6 / 12.5 with it. No black sky in one
+     video, but a simulation on the draw trace says visible pixels are still dropped (some hundred to some thousand per frame), so vis_skip stays
+     off. Telling copies apart by their order in the frame drops up to 31 % instead of 20 % of the draws and several times more visible pixels: closed.
+  Base on 170 with the original file, four phases: 11.3 / 11.8 / 11.4 / 11.8 fps, GPU 81 to 82 ms, recorder 74 to 75 ms, CPU 94 to 95 C.
+  So b (12.4 / 12.4 / 12.2 / 11.8) is about 5 % faster; GPU 74 to 78 ms, recorder 67 to 69 ms.
+- 171 (this change), new defaults for PPSA21567: the shadow and depth pass settings of b (ShadowRatioCullingPixelCount=10, DirShadowCascadeCap=2,
+  DirShadowFar at most 30, DepthPrePassEnable=0) through KYTY_SCENE_PARAMS, without b's LOD values, and KYTY_IMAGE_LOOKUP_MEMO=1, KYTY_BIND_MEMO=11,
+  KYTY_BIND_FAST=1 (measured since 163/164). Name<=Value lowers a setting only where a scene has a larger number. This exact set is not
+  measured yet, nor any other level. No Demon's Souls branch was cut.

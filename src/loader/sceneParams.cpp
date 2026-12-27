@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 
 namespace Loader::SceneParams {
 
@@ -115,13 +116,14 @@ std::vector<Setting> Parse(std::string_view text) {
 		while (!entry.empty() && IsSpace(entry.back())) entry.remove_suffix(1);
 		const auto equals = entry.find('=');
 		if (equals == std::string_view::npos) continue;
-		const auto name  = entry.substr(0, equals);
+		const bool limit = equals != 0 && entry[equals - 1u] == '<';
+		const auto name  = entry.substr(0, equals - (limit ? 1u : 0u));
 		const auto value = entry.substr(equals + 1u);
 		if (!Plain(name, "_") || name.starts_with('_') || name.ends_with('_') || name.find("__") != std::string_view::npos ||
 		    !Plain(value, "_ +")) {
 			continue;
 		}
-		settings.push_back({std::string(name), std::string(value)});
+		settings.push_back({std::string(name), std::string(value), limit});
 	}
 	return settings;
 }
@@ -139,6 +141,10 @@ std::optional<std::string> Apply(std::string_view xml, std::span<const Setting> 
 	std::string text(xml);
 	if (Scan(text).empty()) return std::nullopt;
 	for (const auto& setting: settings) {
+		if (setting.limit) {
+			const auto now = Find(text, setting.name);
+			if (!now || std::strtod(now->c_str(), nullptr) <= std::strtod(setting.value.c_str(), nullptr)) continue;
+		}
 		const auto elements      = Scan(text);
 		const auto path          = Split(setting.name);
 		const auto [at, matched] = Locate(elements, path);
