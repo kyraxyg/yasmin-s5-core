@@ -1957,3 +1957,11 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 182 (this change), Astro Bot only, off by default: KYTY_ASYNC_UPLOAD=1 (live async_upload) copies guest memory for uploads on a thread of its own; the
   submission waits for it. In the profile of 168 these copies take 10 % of the record thread. The FSR 4 log line has the time the GPU waits between the first
   and the last pass (gap). host_copies_tests passes on the Mac with the thread sanitizer. Not measured yet. No Demon's Souls branch was cut.
+- 182 results (959e3426, run 52177044431, artifact 18003052132, APK SHA-256
+  df5f8d05f83f282ec7a0471aa7e0f634bf3c8b92bb41a03c6092589cbfaa9e9e, same signer, installed). FSR 4 on the NPU, same scene and sky colour. async_upload=0
+  11.2 fps, 1: 11.4 / 11.1 fps: no gain in fps, but the recorder needs 32,800 to 32,900 cycles per item against 36,000 to 36,200 (9 % less). GPU busy 75 to 87 ms of a
+  frame of 89 ms: the GPU limits. The GPU waits 4.5 to 5.4 ms per frame between FSR 4's first and last pass, the NPU runs 3.8 to 5.5 ms of it. CPU 88 to 90 C.
+  diag_indices=3 left the GPU time unchanged this time, so its two phases say nothing about the CPU's limit.
+- 183 (this change): the GPU writes FSR 4's first pass straight into the NPU's memory and reads the output there (dma-buf import), when the driver can; else as
+  before. Alone on the device with a run every 70 ms: 2.8 ms per run against 5.3 with copies, same output bytes. The system driver has no such import, the way back to
+  copies passes there (35.8 dB); the import itself is not tested yet. No Demon's Souls branch was cut.

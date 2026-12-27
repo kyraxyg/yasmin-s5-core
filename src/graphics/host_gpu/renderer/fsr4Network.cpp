@@ -1,6 +1,9 @@
 #include "graphics/host_gpu/renderer/fsr4Network.h"
 
 #include <algorithm>
+#if defined(__ANDROID__) || defined(__linux__)
+#include <unistd.h>
+#endif
 #include <cstring>
 #include <map>
 #include <string_view>
@@ -133,6 +136,48 @@ bool Fsr4Network::MakeBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage,
 	       m_device.bindBufferMemory(buffer.buffer, buffer.memory, 0) == vk::Result::eSuccess;
 }
 
+bool Fsr4Network::Import(const Outside::Memory& memory, Buffer& buffer) {
+#if defined(__ANDROID__) || defined(__linux__)
+	constexpr auto Type = vk::ExternalMemoryHandleTypeFlagBits::eDmaBufEXT;
+	if (memory.fd < 0 || memory.offset + NetworkSize > memory.size || memory.offset % 256 != 0 ||
+	    VULKAN_HPP_DEFAULT_DISPATCHER.vkGetMemoryFdPropertiesKHR == nullptr) {
+		return false;
+	}
+	vk::ExternalMemoryBufferCreateInfo external {};
+	external.handleTypes = Type;
+	vk::BufferCreateInfo info {};
+	info.pNext = &external;
+	info.size  = memory.size;
+	info.usage = vk::BufferUsageFlagBits::eStorageBuffer;
+	if (m_device.createBuffer(&info, nullptr, &buffer.buffer) != vk::Result::eSuccess) return false;
+	buffer.size = memory.size;
+	vk::MemoryRequirements need {};
+	m_device.getBufferMemoryRequirements(buffer.buffer, &need);
+	vk::MemoryFdPropertiesKHR properties {};
+	if (m_device.getMemoryFdPropertiesKHR(Type, memory.fd, &properties) != vk::Result::eSuccess) return false;
+	const uint32_t types = need.memoryTypeBits & properties.memoryTypeBits;
+	for (uint32_t i = 0; i < m_memory.memoryTypeCount; i++) {
+		if ((types & (1u << i)) == 0) continue;
+		vk::ImportMemoryFdInfoKHR import {};
+		import.handleType = Type;
+		import.fd         = dup(memory.fd); // the driver's after a success
+		vk::MemoryAllocateInfo allocate {};
+		allocate.pNext           = &import;
+		allocate.allocationSize  = memory.size;
+		allocate.memoryTypeIndex = i;
+		if (import.fd < 0) return false;
+		if (m_device.allocateMemory(&allocate, nullptr, &buffer.memory) == vk::Result::eSuccess) {
+			return m_device.bindBufferMemory(buffer.buffer, buffer.memory, 0) == vk::Result::eSuccess;
+		}
+		close(import.fd);
+	}
+#else
+	static_cast<void>(memory);
+	static_cast<void>(buffer);
+#endif
+	return false;
+}
+
 void Fsr4Network::Free(Texture& texture) {
 	m_device.destroyImageView(texture.view, nullptr);
 	m_device.destroyImage(texture.image, nullptr);
@@ -149,7 +194,7 @@ void Fsr4Network::Free(Buffer& buffer) {
 void Fsr4Network::Destroy() {
 	if (m_device == nullptr) return;
 	for (auto* texture: {&m_history, &m_reprojected, &m_recurrent, &m_output}) Free(*texture);
-	for (auto* buffer: {&m_scratch, &m_initializers, &m_weights, &m_constants}) Free(*buffer);
+	for (auto* buffer: {&m_scratch, &m_initializers, &m_weights, &m_constants, &m_outside_in, &m_outside_out}) Free(*buffer);
 	for (auto& pipeline: m_model) {
 		m_device.destroyPipeline(pipeline, nullptr);
 		pipeline = nullptr;
@@ -167,12 +212,13 @@ void Fsr4Network::Destroy() {
 	m_edge_set = m_model_set = nullptr;
 	m_sampler                = nullptr;
 	m_shared                 = nullptr;
+	m_outside                = false;
 	m_device                 = nullptr;
 	m_fresh                  = true;
 }
 
 std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
-                                std::span<const uint8_t> pack, bool shared) {
+                                std::span<const uint8_t> pack, const Outside* outside) {
 	const auto word = [&](size_t offset) {
 		uint32_t value = 0;
 		std::memcpy(&value, pack.data() + offset, sizeof(value));
@@ -277,7 +323,7 @@ std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
 		return "first pass";
 	}
 	if (!make_pipeline("post", "main", m_edge_layout, m_post)) return "last pass";
-	for (uint32_t i = 0; i < ModelPasses && !shared; i++) {
+	for (uint32_t i = 0; i < ModelPasses && outside == nullptr; i++) {
 		const auto number = std::to_string(i + 1);
 		if (!make_pipeline("p" + number, ("fsr4_model_v07_i8_pass" + number).c_str(), m_model_layout,
 		                   m_model[i])) {
@@ -293,15 +339,24 @@ std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
 	    !MakeTexture(vk::Format::eR16G16B16A16Sfloat, m_reprojected) ||
 	    !MakeTexture(vk::Format::eR8G8B8A8Unorm, m_recurrent) ||
 	    !MakeTexture(vk::Format::eR16G16B16A16Sfloat, m_output) ||
-	    !MakeBuffer(ScratchSize,
-	                Usage::eStorageBuffer | Usage::eTransferSrc | Usage::eTransferDst,
-	                shared ? Mapped | vk::MemoryPropertyFlagBits::eHostCached : Local, m_scratch) ||
 	    !MakeBuffer(initializers.size(), Usage::eStorageBuffer, Mapped, m_initializers) ||
 	    !MakeBuffer(weights.size(), Usage::eUniformBuffer, Mapped, m_weights) ||
 	    !MakeBuffer(256, Usage::eUniformBuffer | Usage::eTransferDst, Local, m_constants)) {
 		return "memory";
 	}
-	if (shared) {
+	m_outside = outside != nullptr;
+	if (m_outside && Import(outside->input, m_outside_in) && Import(outside->output, m_outside_out)) {
+		m_first_target = {m_outside_in.buffer, outside->input.offset, NetworkSize};
+		m_last_source  = {m_outside_out.buffer, outside->output.offset, NetworkSize};
+	} else {
+		if (!MakeBuffer(ScratchSize, Usage::eStorageBuffer | Usage::eTransferSrc | Usage::eTransferDst,
+		                m_outside ? Mapped | vk::MemoryPropertyFlagBits::eHostCached : Local, m_scratch)) {
+			return "memory";
+		}
+		m_first_target = Whole(m_scratch.buffer);
+		m_last_source  = {m_scratch.buffer, m_outside ? NetworkSize : 0, VK_WHOLE_SIZE};
+	}
+	if (m_outside && m_scratch.buffer) {
 		void* bytes = nullptr;
 		if (m_device.mapMemory(m_scratch.memory, 0, VK_WHOLE_SIZE, {}, &bytes) != vk::Result::eSuccess) {
 			return "mapping memory";
@@ -384,11 +439,11 @@ void Fsr4Network::RecordFirst(vk::CommandBuffer command, const Input& input) {
 	m_fresh = false;
 	command.updateBuffer(m_constants.buffer, 0, sizeof(c), &c);
 	Wait(command, Stage::eTransfer, Access::eTransferWrite, Stage::eComputeShader, Access::eUniformRead);
-	BindEdge(command, input, 0);
+	BindEdge(command, input, m_first_target);
 	command.bindPipeline(vk::PipelineBindPoint::eCompute, input.reversed ? m_pre : m_pre_fwd);
 	command.dispatch(Width / 16, (Height + 15) / 16, 1);
 	Next(command);
-	if (m_shared != nullptr) {
+	if (m_outside) {
 		Wait(command, Stage::eComputeShader, Access::eShaderWrite, Stage::eHost, Access::eHostRead);
 	}
 }
@@ -412,11 +467,11 @@ void Fsr4Network::RecordNetwork(vk::CommandBuffer command, uint32_t passes) {
 }
 
 void Fsr4Network::RecordLast(vk::CommandBuffer command, const Input& input) {
-	if (m_shared != nullptr) {
+	if (m_outside) {
 		Wait(command, vk::PipelineStageFlagBits::eHost, vk::AccessFlagBits::eHostWrite,
 		     vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderRead);
 	}
-	BindEdge(command, input, m_shared != nullptr ? NetworkSize : 0);
+	BindEdge(command, input, m_last_source);
 	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_post);
 	command.dispatch(Width / 16, (Height + 15) / 16, 1);
 	Wait(command, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite,
@@ -426,7 +481,7 @@ void Fsr4Network::RecordLast(vk::CommandBuffer command, const Input& input) {
 }
 
 void Fsr4Network::BindEdge(vk::CommandBuffer command, const Input& input,
-                           vk::DeviceSize scratch_offset) {
+                           const vk::DescriptorBufferInfo& scratch) {
 	const auto general = [](const Texture& t) {
 		return vk::DescriptorImageInfo {nullptr, t.view, vk::ImageLayout::eGeneral};
 	};
@@ -457,7 +512,7 @@ void Fsr4Network::BindEdge(vk::CommandBuffer command, const Input& input,
 	const std::array<BufferBinding, 3> buffers {{
 	    {Constants, Type::eUniformBuffer, Whole(m_constants.buffer)},
 	    {Weights, Type::eUniformBuffer, Whole(m_weights.buffer)},
-	    {EdgeScratch, Type::eStorageBuffer, {m_scratch.buffer, scratch_offset, VK_WHOLE_SIZE}},
+	    {EdgeScratch, Type::eStorageBuffer, scratch},
 	}};
 	std::array<vk::WriteDescriptorSet, images.size() + buffers.size()> writes {};
 	for (size_t i = 0; i < writes.size(); i++) {

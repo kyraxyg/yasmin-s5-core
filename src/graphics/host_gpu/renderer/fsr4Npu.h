@@ -16,7 +16,7 @@ namespace Libs::Graphics {
 // Runs FSR 4's network (Fsr4Network::RecordNetwork) on a neural processor instead of the GPU.
 //
 // The inference runtime is not part of this project. A folder on the device holds it together with
-// libyasmin_npu.so (tests/manual/fsr4_npu_shim.cpp), which gives it the three functions below.
+// libyasmin_npu.so (tests/manual/fsr4_npu_shim.cpp), which gives it the functions below.
 class Fsr4Npu {
 public:
 	Fsr4Npu() = default;
@@ -29,8 +29,11 @@ public:
 	// Finishes the queued runs first.
 	void Close();
 
+	// The network's own input and output memory, when the GPU may be able to use it.
+	[[nodiscard]] const Fsr4Network::Outside& Memory() const { return m_memory; }
+
 	// Starts one run when `after` reaches `value`. Returns the value Done() has once the output
-	// is written; a run that fails signals it too, and clears Working().
+	// is written. Null pointers: they are in Memory(). A run that fails signals it too, and clears Working().
 	uint64_t Queue(vk::Semaphore after, uint64_t value, const int8_t* input, int8_t* output);
 
 	[[nodiscard]] vk::Semaphore Done() const { return m_done; }
@@ -50,9 +53,12 @@ private:
 	using OpenFunction  = void* (*)(const char* folder, char* error, size_t error_size);
 	using RunFunction   = int (*)(void* network, const int8_t* input, int8_t* output);
 	using CloseFunction = void (*)(void* network);
+	// fd, offset and size of the input, then of the output. 0 on success.
+	using MemoryFunction = int (*)(void* network, int64_t values[6]);
 
 	vk::Device              m_device;
 	vk::Semaphore           m_done;
+	Fsr4Network::Outside    m_memory;
 	void*                   m_network = nullptr;
 	RunFunction             m_run     = nullptr;
 	CloseFunction           m_close   = nullptr;

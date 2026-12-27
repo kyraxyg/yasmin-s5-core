@@ -189,12 +189,22 @@ int main(int argc, char** argv) {
 	vk::DeviceQueueCreateInfo queue_info {};
 	queue_info.queueCount       = 1;
 	queue_info.pQueuePriorities = &priority;
-	const char*          extensions[] = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+	const char*          extensions[] = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+	                                     VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME};
 	vk::DeviceCreateInfo device_info {};
 	device_info.pNext                   = &f2;
 	device_info.queueCreateInfoCount    = 1;
 	device_info.pQueueCreateInfos       = &queue_info;
 	device_info.enabledExtensionCount   = 1;
+	uint32_t extension_count = 0;
+	(void)physical.enumerateDeviceExtensionProperties(nullptr, &extension_count, nullptr);
+	std::vector<vk::ExtensionProperties> available(extension_count);
+	(void)physical.enumerateDeviceExtensionProperties(nullptr, &extension_count, available.data());
+	if (std::getenv("NPU") != nullptr && std::ranges::any_of(available, [](const auto& e) {
+		    return std::string_view(e.extensionName.data()) == VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME;
+	    })) {
+		device_info.enabledExtensionCount = 3;
+	}
 	device_info.ppEnabledExtensionNames = extensions;
 	vk::Device device;
 	Check(physical.createDevice(&device_info, nullptr, &device), "device");
@@ -205,7 +215,24 @@ int main(int argc, char** argv) {
 	Fsr4Network network;
 	const auto  start = std::chrono::steady_clock::now();
 	const char* npu_folder = std::getenv("NPU");
-	const auto  error = network.Create(physical, device, {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()}, npu_folder != nullptr);
+	Libs::Graphics::Fsr4Npu npu; // NPU=<folder> runs the network there
+	std::vector<double> npu_times;
+	vk::Semaphore       first_done;
+	uint64_t            first_value = 0;
+	if (npu_folder != nullptr) {
+		const auto why = npu.Open(device, npu_folder);
+		if (!why.empty()) {
+			std::printf("HATA: NPU: %s\n", why.c_str());
+			return 1;
+		}
+		vk::SemaphoreTypeCreateInfo type {};
+		type.semaphoreType = vk::SemaphoreType::eTimeline;
+		vk::SemaphoreCreateInfo semaphore {};
+		semaphore.pNext = &type;
+		Check(device.createSemaphore(&semaphore, nullptr, &first_done), "semaphore");
+	}
+	const auto  error = network.Create(physical, device, {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()}, npu_folder != nullptr ? &npu.Memory() : nullptr);
+	if (npu_folder != nullptr) std::printf("NPU bellegi: %s\n", network.SharedInput() == nullptr ? "ortak" : "kopyali");
 	if (!error.empty()) Fail(error.c_str());
 	std::printf("kurulum %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 
@@ -283,22 +310,6 @@ int main(int argc, char** argv) {
 	vk::QueryPool queries;
 	Check(device.createQueryPool(&query_info, nullptr, &queries), "queries");
 
-	Libs::Graphics::Fsr4Npu npu; // NPU=<folder> runs the network there
-	std::vector<double> npu_times;
-	vk::Semaphore       first_done;
-	uint64_t            first_value = 0;
-	if (npu_folder != nullptr) {
-		const auto why = npu.Open(device, npu_folder);
-		if (!why.empty()) {
-			std::printf("HATA: NPU: %s\n", why.c_str());
-			return 1;
-		}
-		vk::SemaphoreTypeCreateInfo type {};
-		type.semaphoreType = vk::SemaphoreType::eTimeline;
-		vk::SemaphoreCreateInfo semaphore {};
-		semaphore.pNext = &type;
-		Check(device.createSemaphore(&semaphore, nullptr, &first_done), "semaphore");
-	}
 
 	std::vector<Rgb>    low(pixels);
 	std::vector<double> times[3];

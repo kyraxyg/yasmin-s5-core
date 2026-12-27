@@ -137,8 +137,11 @@ void TemporalUpscaler::LoadFsr4() {
 		if (!on_npu) Say("[fsr4] the NPU cannot run the network, the GPU does: " + why);
 	}
 	const auto error = m_fsr4.Create(m_graphics.physical_device, m_graphics.device,
-	                                 {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()}, on_npu);
-	Say(error.empty() ? (on_npu ? "[fsr4] ready, network on the NPU" : "[fsr4] ready") : "[fsr4] failed: " + error + "; GSR 2 runs");
+	                                 {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()},
+	                                 on_npu ? &m_fsr4_npu.Memory() : nullptr);
+	Say(error.empty() ? (!on_npu                             ? "[fsr4] ready"
+	                     : m_fsr4.SharedInput() == nullptr ? "[fsr4] ready, network on the NPU, in its own memory"
+	                                                       : "[fsr4] ready, network on the NPU, with copies") : "[fsr4] failed: " + error + "; GSR 2 runs");
 	m_fsr4_ready.store(error.empty(), std::memory_order_release);
 }
 
@@ -149,7 +152,7 @@ void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, P
 	    !Policy::Fsr4Input(input)) {
 		return;
 	}
-	const bool on_npu = m_fsr4.SharedInput() != nullptr;
+	const bool on_npu = m_fsr4.RunsOutside();
 	if (on_npu && !m_fsr4_npu.Working()) {
 		m_fsr4_ready.store(false, std::memory_order_release);
 		Say("[fsr4] the NPU failed; GSR 2 runs");

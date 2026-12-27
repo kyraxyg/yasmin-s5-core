@@ -56,13 +56,27 @@ public:
 	Fsr4Network(const Fsr4Network&)            = delete;
 	Fsr4Network& operator=(const Fsr4Network&) = delete;
 
-	// Empty on success, else what failed. With `shared`, something else runs the network: its
-	// shaders are not compiled, RecordFirst leaves the input at SharedInput() for the host and
-	// RecordLast reads what the host wrote to SharedOutput().
+	// The dma-bufs of a processor that runs the network in place of the GPU; both hold NetworkSize
+	// bytes at the offset. Without them (fd -1) the host carries the bytes.
+	struct Outside {
+		struct Memory {
+			int            fd     = -1;
+			vk::DeviceSize offset = 0;
+			vk::DeviceSize size   = 0; // of the whole dma-buf
+		};
+		Memory input;
+		Memory output;
+	};
+
+	// Empty on success, else what failed. With `outside`, something else runs the network: its
+	// shaders are not compiled, RecordFirst leaves the input in that processor's memory and RecordLast
+	// reads the output there. When the GPU cannot use that memory, or there is none, the host has to
+	// carry SharedInput() to it and the output to SharedOutput(); else those are null.
 	[[nodiscard]] std::string Create(vk::PhysicalDevice physical, vk::Device device,
-	                                 std::span<const uint8_t> pack, bool shared = false);
+	                                 std::span<const uint8_t> pack, const Outside* outside = nullptr);
 	[[nodiscard]] const int8_t* SharedInput() const { return m_shared; }
-	[[nodiscard]] int8_t*       SharedOutput() const { return m_shared + NetworkSize; }
+	[[nodiscard]] int8_t*       SharedOutput() const { return m_shared != nullptr ? m_shared + NetworkSize : nullptr; }
+	[[nodiscard]] bool          RunsOutside() const { return m_outside; }
 	void                      Destroy();
 
 	// Records the whole upscale outside a render pass. The output is then readable by fragment
@@ -100,7 +114,9 @@ private:
 	bool MakeTexture(vk::Format format, Texture& texture);
 	bool MakeBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage, vk::MemoryPropertyFlags flags,
 	                Buffer& buffer);
-	void BindEdge(vk::CommandBuffer command, const Input& input, vk::DeviceSize scratch_offset);
+	void BindEdge(vk::CommandBuffer command, const Input& input,
+	              const vk::DescriptorBufferInfo& scratch);
+	bool Import(const Outside::Memory& memory, Buffer& buffer);
 	void Free(Texture& texture);
 	void Free(Buffer& buffer);
 
@@ -123,6 +139,11 @@ private:
 	Buffer                             m_initializers;
 	Buffer                             m_weights;
 	Buffer                             m_constants;
+	Buffer                             m_outside_in;
+	Buffer                             m_outside_out;
+	vk::DescriptorBufferInfo           m_first_target; // where the first pass writes
+	vk::DescriptorBufferInfo           m_last_source;  // where the last pass reads
+	bool                               m_outside = false;
 	int8_t*                            m_shared = nullptr; // the scratch buffer, mapped
 	bool                               m_fresh = true; // images have no layout yet
 };

@@ -36,6 +36,13 @@ std::string Fsr4Npu::Open(vk::Device device, const std::string& folder) {
 		Close();
 		return error[0] != '\0' ? error.data() : "the network does not open";
 	}
+	const auto memory = reinterpret_cast<MemoryFunction>(dlsym(library, "yasmin_npu_memory"));
+	int64_t    m[6]   = {};
+	if (memory != nullptr && memory(m_network, m) == 0) {
+		const auto size = [](int64_t v) { return static_cast<vk::DeviceSize>(v); };
+		m_memory.input  = {static_cast<int>(m[0]), size(m[1]), size(m[2])};
+		m_memory.output = {static_cast<int>(m[3]), size(m[4]), size(m[5])};
+	}
 	m_stop = false;
 	m_working.store(true, std::memory_order_release);
 	m_thread = std::thread([this] { Work(); });
