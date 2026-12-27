@@ -1,6 +1,7 @@
 #include "common/PerformanceAdmission.h"
 #include "graphics/guest_gpu/graphicsRun.h"
 #include "graphics/guest_gpu/processWatchdog.h"
+#include "graphics/host_gpu/renderer/autoLod.h"
 #include "graphics/host_gpu/renderer/gpuPipeline.h"
 #include "graphics/host_gpu/renderer/gpuPipelineItems.h"
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
@@ -3147,6 +3148,7 @@ void CommandProcessor::Flip() {
 	auto& command = CurrentBuffer();
 	auto request = Sync::PrepareVideoOutFlip(command, m_flip.handle, m_flip.index, m_flip.flip_mode,
 	                                         m_flip.flip_arg);
+	AutoLod::NoteFlip();
 	(void)command.Handle();
 	GetScheduler().DeferPriorityNotification(
 	    [&renderer = m_renderer, request] { renderer.GetVideoOut().CompleteFlip(request); });
@@ -3169,6 +3171,7 @@ void CommandProcessor::Flip(void* dst_gpu_addr, uint32_t value) {
 		std::memcpy(dst_gpu_addr, &value, sizeof(value));
 	auto request = Sync::PrepareVideoOutFlip(command, m_flip.handle, m_flip.index, m_flip.flip_mode,
 	                                         m_flip.flip_arg);
+	AutoLod::NoteFlip();
 	(void)command.Handle();
 	GetScheduler().DeferPriorityNotification(
 	    [&renderer = m_renderer, request] { renderer.GetVideoOut().CompleteFlip(request); });
@@ -3197,6 +3200,7 @@ void CommandProcessor::FlipWithInterrupt(uint32_t eop_event_type, uint32_t cache
 		std::memcpy(dst_gpu_addr, &value, sizeof(value));
 	auto request = Sync::PrepareVideoOutFlip(command, m_flip.handle, m_flip.index, m_flip.flip_mode,
 	                                         m_flip.flip_arg);
+	AutoLod::NoteFlip();
 	(void)command.Handle();
 	GetScheduler().DeferPriorityNotification(
 	    [&renderer = m_renderer, event_id = m_interrupt_event_id, request] {
@@ -3218,6 +3222,7 @@ void CommandProcessor::PrepareCpuFlip(uint64_t request_id) {
 	ProcessorScope processor_scope(*this);
 
 	m_renderer.GetVideoOut().PrepareFlip(request_id, command);
+	AutoLod::NoteFlip();
 	GetScheduler().DeferPriorityNotification(
 	    [this, request_id] { m_renderer.GetVideoOut().CompleteFlip(request_id); });
 	GetScheduler().Flush();

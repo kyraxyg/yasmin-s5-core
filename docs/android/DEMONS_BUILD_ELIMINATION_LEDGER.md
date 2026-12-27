@@ -1913,3 +1913,11 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 176 (this change): lod_far only for surfaces of at most lod_far_px (1000) samples, the finer list for the first draws after a surface came into view, and
   a count every 3rd frame for coarse ones. Which of these the trunk needed is not known. Local build and MeshDecimateTests pass, not measured on the device.
   No Demon's Souls branch was cut.
+- 176 results (50d57835, run 52156487346, artifact 17994143982, APK SHA-256
+  43b2d9df5df5532057a60c7587a2b2bf15aa589a292991b32466ac83eca91723, same signer, installed). lod_far=50 lod_far_drop=30 12.5 / 12.8 fps, off
+  11.8 / 12.0 fps; GPU about 75 / 73 against 75 / 78 ms; CPU 91 to 94 C. Broken: in some frames of the turning video the path in the middle of the
+  screen is drawn coarse. The frame counter moved when a flip was shown, on another thread; the 169 trace, numbered in a similar way, has frame numbers that
+  change amid the G-buffer. A count could then miss the draw that covers the screen. Stays off.
+- 177 (this change): the auto LOD frame ends where the flip packet lies among the draws, and a count covers two frames. Affects KYTY_AUTO_LOD=1, which is on
+  for Astro Bot. The log has the fewest and most scene draws of a frame. Local build and MeshDecimateTests pass, not measured on the device.
+  No Demon's Souls branch was cut.

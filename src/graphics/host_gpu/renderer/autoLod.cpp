@@ -295,8 +295,10 @@ struct Cache::Impl {
 		uint64_t            most    = 0;
 	};
 	static constexpr uint32_t CountEvery = 8;  // flips
-	static constexpr uint32_t CountFar   = 3;  // flips, for a surface drawn with the coarse list
+	static constexpr uint32_t CountFar   = 4;  // flips, for a surface drawn with the coarse list
 	static constexpr uint32_t CountLost  = 40; // flips
+	// Two frames are counted, so that all draws of a surface are in it wherever the flip lies among them.
+	static constexpr uint32_t CountFor   = 2;
 	static constexpr uint32_t Alive = 120; // flips
 	std::unordered_map<uint32_t, Size>            sizes;
 	std::unordered_map<uint64_t, Group>           groups; // by hash
@@ -308,6 +310,7 @@ struct Cache::Impl {
 	int64_t                                       far_samples = 0;
 	uint64_t                                      returned = 0, finer = 0; // back to the finer list: came into view, counted
 	uint64_t                                      finer_most = 0;
+	uint32_t                                      scene_draws = 0, fewest = UINT32_MAX, most = 0; // per frame
 	uint64_t                                      far_draws = 0;
 	uint32_t                                      generation = 0;
 	uint32_t                                      flip       = 0;
@@ -433,7 +436,7 @@ struct Cache::Impl {
 			auto& group = found->second;
 			group.open--;
 			group.most = std::max(group.most, result.samples);
-			if (group.open != 0 || flip == group.counted) continue;
+			if (group.open != 0 || flip - group.counted < CountFor) continue;
 			const double triangles = group.members[0].index_count / 3.0;
 			const double ratio     = static_cast<double>(group.most) / triangles * 100.0;
 			// Finer at once, coarser only after two counts.
@@ -522,6 +525,11 @@ struct Cache::Impl {
 	// Between two frames, so that the depth and the colour pass of one frame agree.
 	void NextFrame(RenderContext& context, uint32_t now) {
 		flip = now;
+		if (scene_draws != 0) {
+			fewest = std::min(fewest, scene_draws);
+			most   = std::max(most, scene_draws);
+		}
+		scene_draws = 0;
 		std::erase_if(retired, [&](const auto& old) { return context.GetCommandScheduler().IsFree(old.first); });
 		static const auto error  = Setting("KYTY_AUTO_LOD_ERROR", 30);
 		static const auto shadow = Setting("KYTY_AUTO_LOD_SHADOW_ERROR", 100);
@@ -585,9 +593,11 @@ struct Cache::Impl {
 			if (settings[3] != 0) {
 				size_t with = 0, far = 0;
 				for (const auto& [hash, group]: groups) with += group.has_far, far += group.has_far && group.far;
-				Log::PrintfAlways("[AUTO_LOD] far: surfaces with a coarse list=%zu, small on the screen=%zu, coarse draws=%llu, finer again: came into view=%llu counted=%llu (most samples %llu)\n",
+				Log::PrintfAlways("[AUTO_LOD] far: surfaces with a coarse list=%zu, small on the screen=%zu, coarse draws=%llu, finer again: came into view=%llu counted=%llu (most samples %llu), scene draws in a frame %u to %u\n",
 				                  with, far, static_cast<unsigned long long>(far_draws), static_cast<unsigned long long>(returned),
-				                  static_cast<unsigned long long>(finer), static_cast<unsigned long long>(finer_most));
+				                  static_cast<unsigned long long>(finer), static_cast<unsigned long long>(finer_most), fewest, most);
+				fewest = UINT32_MAX;
+				most   = 0;
 				far_draws = returned = finer = finer_most = 0;
 			}
 			drawn = original = draws = 0;
@@ -682,6 +692,7 @@ Reduced Cache::Find(RenderContext& context, const Source& guest, Role role) {
 			impl.dirty   = true;
 			size->usable = false;
 		}
+		impl.scene_draws++;
 		entry.roles |= role;
 		entry.used = impl.flip;
 	}
@@ -732,10 +743,10 @@ Reduced Cache::Find(RenderContext& context, const Source& guest, Role role) {
 					group.open    = 0;
 					group.most    = 0;
 				}
-				if (group.counted == impl.flip) {
+				if (impl.flip - group.counted < Impl::CountFor) {
 					group.open++;
 					result.coverage_key = entry.hash;
-					result.coverage_frame = impl.flip;
+					result.coverage_frame = group.counted;
 				}
 			}
 		}

@@ -22,7 +22,6 @@
 #include "graphics/host_gpu/renderer/renderContext.h"
 #include "graphics/presentation/gameStep.h"
 #include "graphics/presentation/presenter.h"
-#include "graphics/host_gpu/renderer/autoLod.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/presentation/renderDoc.h"
 #include "kernel/addressFold.h"
@@ -1431,7 +1430,6 @@ bool FlipQueue::Flip(uint32_t micros) {
 	for (size_t i = count; i != 0; i--) {
 		requests[i - 1].cfg->mutex.Unlock();
 	}
-	Graphics::AutoLod::NoteFlip();
 	if (due) {
 		Graphics::RenderDocOnGuestFlip(m_presenter.Renderer());
 		if (Config::GraphicsDebugDumpEnabled() &&

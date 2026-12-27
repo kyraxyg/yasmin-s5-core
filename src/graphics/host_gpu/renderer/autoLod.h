@@ -24,7 +24,7 @@ namespace AutoLod {
 
 // A write to guest memory by the CPU or the GPU. Any thread, also inside the fault handler.
 void NoteWrite(uint64_t address, uint64_t size) noexcept;
-// A guest frame ended. Any thread.
+// A guest frame ended: where its flip lies among the draws, not when it is shown.
 void NoteFlip() noexcept;
 // 0: off, 1: fewer triangles, 2: the same triangles in a better order.
 [[nodiscard]] int64_t Mode();
