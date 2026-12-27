@@ -93,7 +93,7 @@ void TestGraphicsReadiness() {
     unsigned cases=0;
     for(const auto title:titles)for(bool android:{false,true})for(bool coverage:{false,true}){
         const auto policy=ForTitle(title,android);
-        const bool expected=android&&title=="PPSA21564";
+        const bool expected=android&&(title=="PPSA21564"||title=="PPSA21567");
         assert(policy.complete==expected);
         assert(policy.AllowAsyncPrograms()==!expected);
         assert(policy.BlockGraphicsPipeline(coverage)==(expected||coverage));

@@ -1564,3 +1564,16 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   137 on the device: Astro Bot ended after 10 s at the start, "requires maintenance8 for a dynamic sample texel offset"
   in pixel program cd79e9380be80ffb. The folded predicate left Select(true, a, b), which hid a constant offset. 137 and
   the 138 run of e4f3edd2 must not be used. Correction: decided selects and logic are removed, not only marked.
+- 139: revision 84c7e12b, run 52035476478, artifact 17946353725, APK SHA-256
+  53be13a7e64ff839e9552ce9faab4bb7890a5e9fb7fbcf50cfdd946865660455. Starts and runs; the broken grey particles are gone.
+  Measured on an AYN Odin 3, level start on foot, probe 4.5 to 4.7 ms: 9.1 to 10.4 fps, 92 to 97 ms GPU per frame; two,
+  three or four workers make no clear difference, the GPU is the limit. With every draw cut to 300 indices and one
+  instance the GPU still needs 62 to 64 ms, so at most a third of the frame is geometry.
+- The dark blue sky, found: draws whose pipeline was not ready were dropped, and the level draws its sky lighting once.
+  The rule that forbids this for Astro Bot named only PPSA21564, not PPSA21567 (the same game). Every load with
+  KYTY_PIPELINE_STATS on, which slows pipeline creation, was dark blue; two loads with it off were right. The log shows
+  up to 64 dropped draws in one second of a load. Not the cause: KYTY_WIDE_LOADS, KYTY_ROBUST_CONST, drain_lite,
+  gpu_pipe, KYTY_LANE_BRANCHES, KYTY_GAME_SPEED, the game patches.
+- 140 (this change): PPSA21567 waits for its pipelines too. A shader seen for the first time can now cause a pause in
+  place of a missing object. Unconfirmed until a load with KYTY_PIPELINE_STATS on shows the right sky.
+  No Demon's Souls branch was cut by 136 to 140, and none was tested on them.
