@@ -119,6 +119,9 @@ struct SrtRuntime {
     bool measured_indirect_runs = false;
     // Immutable arithmetic only: original readers, no clean-memo or run authority.
     bool serial_arithmetic = false;
+	// Evaluate from the plan's operand table (SrtCompactPlan.h) instead of the instruction list. Same
+	// readers, order, memo and results.
+	bool compact_plan = false;
     // The run readers also serve runs below nested pointers (DirectAddressRead::nested_run_length)
     // and stay available through a read capture. Fan-out workers: their reads have no side effects.
     bool nested_runs = false;
@@ -216,6 +219,8 @@ public:
 	// proof; padding copied by a broad interval is not a specialization dependency.
 	static bool   CanBatchOrdinaryReads(const SrtRuntime& runtime);
 	static bool   CapturesOrdinaryReads(const SrtRuntime& runtime);
+	// ObserveOrdinaryRead of `words` consecutive dwords, one by one.
+	static void   ObserveOrdinaryWords(const SrtRuntime& runtime, uint64_t address, size_t words);
 	static void   ObserveOrdinaryRead(const SrtRuntime& runtime, uint64_t address, size_t bytes);
 	static size_t SaveOrdinaryCapture(const SrtRuntime& runtime);
 	static void   RestoreOrdinaryCapture(const SrtRuntime& runtime, size_t saved);
@@ -320,7 +325,6 @@ private:
 	          SrtWalker* clean_evaluator = nullptr);
 	ResourcePlan::EvaluationContext& AcquireContext();
 	void ResetUnknowns();
-	static float Float32(uint64_t bits);
 	bool EvaluateWide(Value value, uint64_t& result,
 	                  const ResourcePlan::DirectAddressRead* direct = nullptr);
 	template<class Compute>
@@ -337,6 +341,11 @@ private:
 	template<class ReadOperand>
 	bool EvaluateInstWithOperands(const Inst& inst, uint64_t& result, ReadOperand&& arg);
 	bool EvaluateArithmetic(uint16_t root, uint64_t& result);
+	bool EvaluateRef(uint32_t ref, uint64_t& result);
+	bool EvaluateNode(const SrtCompactPlan::Node& node, uint64_t& result);
+	bool EvaluateAndUnderMask(const Inst& inst, uint64_t& result);
+	bool ReadBufferWord(uint64_t low, uint64_t high, uint64_t offset, uint64_t records, uint64_t word3,
+	                    int64_t immediate, bool vector, uint64_t& result);
 
 	const ResourcePlan&              m_program;
 	ResourcePlan::Scratch&           m_scratch;
@@ -348,6 +357,8 @@ private:
 	uint8_t                         m_read_policy;
 	ResourcePlan::EvaluationContext& m_context;
 	const SrtArithmeticProgram* m_arithmetic = nullptr;
+	const SrtCompactPlan* m_compact = nullptr;
+	uint32_t m_mask_ref = SrtCompactPlan::NoMask; // m_active_mask's slot
 	// Nested EXEC walkers and the explicit clean evaluator share one stack
 	// budget while retaining their separate value/unknown memo contexts.
 	uint8_t m_arithmetic_depth = 0;

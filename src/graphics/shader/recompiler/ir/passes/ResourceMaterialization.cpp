@@ -1604,6 +1604,7 @@ static void FinishResourcePlan(ResourcePlan& plan) {
 	    std::getenv("KYTY_ASTRO_SRT_ARITHMETIC"));
 	if (exact_srt && DemonsCausalMatrix::Mode() == DemonsCausalMatrix::Control)
 		CompileSrtArithmeticProgram(plan);
+	CompileSrtCompactPlan(plan);
 }
 
 void RestoreResourcePlan(ResourcePlan& plan) {

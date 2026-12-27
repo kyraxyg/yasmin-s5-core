@@ -454,6 +454,16 @@ bool SrtReadCapture::CapturesOrdinaryReads(const SrtRuntime& runtime) {
 	return runtime.read_memory == ReadOrdinary;
 }
 
+void SrtReadCapture::ObserveOrdinaryWords(const SrtRuntime& runtime, uint64_t address, size_t words) {
+	if (runtime.read_memory != ReadOrdinary || static_cast<const SrtReadCapture*>(runtime.userdata)->m_source.read_memory == ReadOrdinary ||
+	    SrtTls().read_source != nullptr) {
+		for (size_t i = 0; i < words; ++i) ObserveOrdinaryRead(runtime, address + i * 4u, 4u);
+		return;
+	}
+	auto& ranges = static_cast<SrtReadCapture*>(runtime.userdata)->m_ranges;
+	for (size_t i = 0; i < words; ++i) ranges.emplace_back(address + i * 4u, 4u);
+}
+
 void SrtReadCapture::ObserveOrdinaryRead(const SrtRuntime& runtime, uint64_t address, size_t bytes) {
 	const auto* source = SrtTls().read_source;
 	if (runtime.read_memory == LoggedOrdinaryRead && source != nullptr) {
@@ -1557,6 +1567,557 @@ void CompileSrtWalker(ResourcePlan& program) {
 #endif
 }
 
+namespace {
+
+float AsFloat(uint64_t bits) {
+	return std::bit_cast<float>(static_cast<uint32_t>(bits));
+}
+
+// The operations that only combine their operands. `arg` evaluates one, in the order and only when the
+// operation needs it.
+bool IsPureOp(ValueOpcode op) {
+	switch (op) {
+		case ValueOpcode::BitCastU32F32:
+		case ValueOpcode::BitCastF32U32:
+		case ValueOpcode::CompositeConstructU64:
+		case ValueOpcode::IAdd32:
+		case ValueOpcode::IAdd64:
+		case ValueOpcode::ISub32:
+		case ValueOpcode::ISub64:
+		case ValueOpcode::IMul32:
+		case ValueOpcode::IMul64:
+		case ValueOpcode::UMulHi:
+		case ValueOpcode::UMin32:
+		case ValueOpcode::UMax32:
+		case ValueOpcode::ConvertF32U32:
+		case ValueOpcode::ConvertU32F32:
+		case ValueOpcode::FPMul32:
+		case ValueOpcode::FPTrunc32:
+		case ValueOpcode::FPRecipIFlag32:
+		case ValueOpcode::FPIsNan32:
+		case ValueOpcode::FPOrdLessThanEqual32:
+		case ValueOpcode::FPOrdGreaterThanEqual32:
+		case ValueOpcode::BitwiseAnd32:
+		case ValueOpcode::BitwiseAnd64:
+		case ValueOpcode::BitwiseOr32:
+		case ValueOpcode::BitwiseXor32:
+		case ValueOpcode::BitwiseNot32:
+		case ValueOpcode::ShiftLeftLogical32:
+		case ValueOpcode::ShiftLeftLogical64:
+		case ValueOpcode::ShiftRightLogical32:
+		case ValueOpcode::ShiftRightLogical64:
+		case ValueOpcode::ShiftRightArithmetic32:
+		case ValueOpcode::ShiftRightArithmetic64:
+		case ValueOpcode::BitFieldUExtract:
+		case ValueOpcode::BitFieldSExtract:
+		case ValueOpcode::BitFieldInsert:
+		case ValueOpcode::IEqual32:
+		case ValueOpcode::INotEqual32:
+		case ValueOpcode::IEqual64:
+		case ValueOpcode::INotEqual64:
+		case ValueOpcode::ULessThan32:
+		case ValueOpcode::ULessThanEqual32:
+		case ValueOpcode::UGreaterThan32:
+		case ValueOpcode::SGreaterThanEqual32:
+		case ValueOpcode::LogicalOr:
+		case ValueOpcode::LogicalXor:
+		case ValueOpcode::ConditionRef:
+		case ValueOpcode::LogicalNot: return true;
+		default: return false;
+	}
+}
+
+bool FlushesDenorms(const Inst& inst) {
+	const auto op = inst.GetOpcode();
+	return (op == ValueOpcode::FPOrdLessThanEqual32 || op == ValueOpcode::FPOrdGreaterThanEqual32) &&
+	       inst.Flags<FPCompareFlags>().flush_input_denorms;
+}
+
+template<class ReadOperand>
+bool EvaluatePure(ValueOpcode op, bool flush_denorm, uint64_t& result, ReadOperand&& arg) {
+	uint64_t   a       = 0;
+	uint64_t   b       = 0;
+	uint64_t   c       = 0;
+	const auto binary  = [&]() { return arg(0, a) && arg(1, b); };
+	const auto ternary = [&]() {
+		return arg(0, a) && arg(1, b) && arg(2, c);
+	};
+	switch (op) {
+		case ValueOpcode::BitCastU32F32:
+		case ValueOpcode::BitCastF32U32: return arg(0, result);
+		case ValueOpcode::CompositeConstructU64:
+			if (!binary()) {
+				return false;
+			}
+			result = static_cast<uint32_t>(a) |
+			         (static_cast<uint64_t>(static_cast<uint32_t>(b)) << 32u);
+			return true;
+		case ValueOpcode::IAdd32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a + b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::IAdd64:
+			if (binary()) {
+				result = a + b;
+				return true;
+			}
+			return false;
+		case ValueOpcode::ISub32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a - b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ISub64:
+			if (binary()) {
+				result = a - b;
+				return true;
+			}
+			return false;
+		case ValueOpcode::IMul32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a * b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::IMul64:
+			if (binary()) {
+				result = a * b;
+				return true;
+			}
+			return false;
+		case ValueOpcode::UMulHi:
+			if (binary()) {
+				result = (static_cast<uint64_t>(static_cast<uint32_t>(a)) * static_cast<uint32_t>(b)) >> 32u;
+				return true;
+			}
+			return false;
+		case ValueOpcode::UMin32:
+		case ValueOpcode::UMax32:
+			if (binary()) {
+				result = op == ValueOpcode::UMin32
+				    ? std::min(static_cast<uint32_t>(a), static_cast<uint32_t>(b))
+				    : std::max(static_cast<uint32_t>(a), static_cast<uint32_t>(b));
+				return true;
+			}
+			return false;
+		case ValueOpcode::ConvertF32U32:
+			if (arg(0, a)) {
+				result = std::bit_cast<uint32_t>(static_cast<float>(static_cast<uint32_t>(a)));
+				return true;
+			}
+			return false;
+		case ValueOpcode::ConvertU32F32:
+			if (arg(0, a)) {
+				const auto value = AsFloat(a);
+				if (!std::isfinite(value) || value < 0.0f ||
+				    static_cast<double>(value) > UINT32_MAX) {
+					return false;
+				}
+				result = static_cast<uint32_t>(value);
+				return true;
+			}
+			return false;
+		case ValueOpcode::FPMul32:
+			if (binary()) {
+				result = std::bit_cast<uint32_t>(AsFloat(a) * AsFloat(b));
+				return true;
+			}
+			return false;
+		case ValueOpcode::FPTrunc32:
+			if (arg(0, a)) {
+				result = std::bit_cast<uint32_t>(std::trunc(AsFloat(a)));
+				return true;
+			}
+			return false;
+		case ValueOpcode::FPRecipIFlag32:
+			if (arg(0, a)) {
+				const auto exponent = (a >> 23u) & 0xffu;
+				// Normal positive powers of two have exact normal reciprocals in every FP mode.
+				if ((a & 0x807fffffu) != 0u || exponent == 0u || exponent >= 254u) return false;
+				result = (254u - exponent) << 23u;
+				return true;
+			}
+			return false;
+		case ValueOpcode::FPIsNan32:
+			if (arg(0, a)) {
+				result = std::isnan(AsFloat(a));
+				return true;
+			}
+			return false;
+		case ValueOpcode::FPOrdLessThanEqual32:
+		case ValueOpcode::FPOrdGreaterThanEqual32:
+			if (binary()) {
+				const auto operand = [&](uint64_t bits) {
+					if (flush_denorm &&
+					    (bits & 0x7fffffffu) < 0x00800000u) {
+						bits &= 0x80000000u;
+					}
+					return AsFloat(bits);
+				};
+				result = op == ValueOpcode::FPOrdLessThanEqual32
+				             ? operand(a) <= operand(b)
+				             : operand(a) >= operand(b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitwiseAnd32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a & b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitwiseAnd64:
+			if (binary()) {
+				result = a & b;
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitwiseOr32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a | b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitwiseXor32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a ^ b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitwiseNot32:
+			if (arg(0, a)) {
+				result = ~static_cast<uint32_t>(a);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ShiftLeftLogical32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a) << (b & 31u);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ShiftLeftLogical64:
+			if (binary()) {
+				result = a << (b & 63u);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ShiftRightLogical32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a) >> (b & 31u);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ShiftRightLogical64:
+			if (binary()) {
+				result = a >> (b & 63u);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ShiftRightArithmetic32:
+			if (binary()) {
+				result = static_cast<uint32_t>(
+				    std::bit_cast<int32_t>(static_cast<uint32_t>(a)) >> (b & 31u));
+				return true;
+			}
+			return false;
+		case ValueOpcode::ShiftRightArithmetic64:
+			if (binary()) {
+				result = static_cast<uint64_t>(std::bit_cast<int64_t>(a) >> (b & 63u));
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitFieldUExtract:
+			if (ternary()) {
+				const auto offset = static_cast<uint32_t>(b);
+				const auto width  = static_cast<uint32_t>(c);
+				if (offset > 32u || width > 32u - offset) {
+					return false;
+				}
+				const auto mask = width == 32u  ? UINT32_MAX
+				                  : width == 0u ? 0u
+				                                : (uint32_t {1} << width) - 1u;
+				result = width == 0u ? 0u : (static_cast<uint32_t>(a) >> offset) & mask;
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitFieldSExtract:
+			if (ternary()) {
+				const auto offset = static_cast<uint32_t>(b);
+				const auto width  = static_cast<uint32_t>(c);
+				if (offset > 32u || width > 32u - offset) {
+					return false;
+				}
+				if (width == 0u) {
+					result = 0;
+					return true;
+				}
+				const auto mask = width == 32u ? UINT32_MAX : (uint32_t {1} << width) - 1u;
+				auto       bits = (static_cast<uint32_t>(a) >> offset) & mask;
+				if (width < 32u && (bits & (uint32_t {1} << (width - 1u))) != 0u) {
+					bits |= ~mask;
+				}
+				result = bits;
+				return true;
+			}
+			return false;
+		case ValueOpcode::BitFieldInsert: {
+			uint64_t d = 0;
+			if (!ternary() || !arg(3, d)) {
+				return false;
+			}
+			const auto offset = static_cast<uint32_t>(c);
+			const auto width  = static_cast<uint32_t>(d);
+			if (offset > 32u || width > 32u - offset) {
+				return false;
+			}
+			if (width == 0u) {
+				result = static_cast<uint32_t>(a);
+				return true;
+			}
+			const auto mask =
+			    width == 32u ? UINT32_MAX : ((uint32_t {1} << width) - 1u) << offset;
+			result = (static_cast<uint32_t>(a) & ~mask) |
+			         ((static_cast<uint32_t>(b) << offset) & mask);
+			return true;
+		}
+		case ValueOpcode::IEqual32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a) == static_cast<uint32_t>(b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::INotEqual32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a) != static_cast<uint32_t>(b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::IEqual64:
+		case ValueOpcode::INotEqual64:
+			if (!binary()) return false;
+			result = op == ValueOpcode::IEqual64 ? a == b : a != b;
+			return true;
+		case ValueOpcode::ULessThan32:
+			// No U32 is below zero, including an unknown loop-carried value.
+			if (!arg(1, b)) return false;
+			if (static_cast<uint32_t>(b) == 0u) {
+				result = 0u;
+				return true;
+			}
+			if (arg(0, a)) {
+				result = static_cast<uint32_t>(a) < static_cast<uint32_t>(b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ULessThanEqual32:
+			// A zero lower bound accepts every U32, including a varying lane value.
+			if (!arg(0, a)) return false;
+			if (a == 0u) {
+				result = 1u;
+				return true;
+			}
+			if (arg(1, b)) {
+				result = static_cast<uint32_t>(a) <= static_cast<uint32_t>(b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::UGreaterThan32:
+			if (binary()) {
+				result = static_cast<uint32_t>(a) > static_cast<uint32_t>(b);
+				return true;
+			}
+			return false;
+		case ValueOpcode::SGreaterThanEqual32:
+			if (binary()) {
+				result = std::bit_cast<int32_t>(static_cast<uint32_t>(a)) >=
+				         std::bit_cast<int32_t>(static_cast<uint32_t>(b));
+				return true;
+			}
+			return false;
+		case ValueOpcode::LogicalOr: {
+			const bool left = arg(0, a);
+			if (left && a != 0u) {
+				result = 1u;
+				return true;
+			}
+			if (!arg(1, b) || (b == 0u && !left)) return false;
+			result = b != 0u;
+			return true;
+		}
+		case ValueOpcode::LogicalXor:
+			if (binary()) {
+				result = (a != 0u) != (b != 0u);
+				return true;
+			}
+			return false;
+		case ValueOpcode::ConditionRef: return arg(0, result);
+		case ValueOpcode::LogicalNot:
+			if (arg(0, a)) {
+				result = a == 0u;
+				return true;
+			}
+			return false;
+		default: return false;
+	}
+}
+
+} // namespace
+
+namespace {
+
+// KYTY_SRT_COMPACT=1: every walk uses the operand table (tests, and comparisons on a device).
+bool CompactPlanForced() {
+	static const bool forced = [] {
+		const char* value = std::getenv("KYTY_SRT_COMPACT");
+		return value != nullptr && std::strcmp(value, "1") == 0;
+	}();
+	return forced;
+}
+
+} // namespace
+
+void CompileSrtCompactPlan(ResourcePlan& program) {
+	program.srt_compact = {};
+	for (const auto& inst: program.value_storage) (void)inst.EvaluationIndex(program.evaluation_value_count);
+	SrtCompactPlan compact;
+	compact.nodes.resize(program.evaluation_value_count);
+	for (const auto& inst: program.value_storage) {
+		compact.nodes[inst.EvaluationIndex(program.evaluation_value_count)].inst = &inst;
+	}
+	bool       complete = true;
+	const auto ref      = [&](Value value) -> uint32_t {
+		value = value.Resolve();
+		if (value.IsImmediate()) {
+			uint64_t bits = 0;
+			switch (value.GetType()) {
+				case Type::U1: bits = value.U1(); break;
+				case Type::U8: bits = value.U8(); break;
+				case Type::U16: bits = value.U16(); break;
+				case Type::U32: bits = value.U32(); break;
+				case Type::U64: bits = value.U64(); break;
+				case Type::F32: bits = std::bit_cast<uint32_t>(value.F32Value()); break;
+				default: return SrtCompactPlan::NoRef;
+			}
+			compact.constants.push_back(bits);
+			return SrtCompactPlan::ConstantBit | static_cast<uint32_t>(compact.constants.size() - 1u);
+		}
+		const auto* inst = value.TryInstruction();
+		if (inst == nullptr) return SrtCompactPlan::NoRef;
+		const auto index = inst->EvaluationIndex(program.evaluation_value_count);
+		// A value outside value_storage (a hand-built plan) has no entry: keep the instruction walk.
+		if (index >= compact.nodes.size() || compact.nodes[index].inst != inst) {
+			complete = false;
+			return SrtCompactPlan::NoRef;
+		}
+		return index;
+	};
+	using Kind = SrtCompactPlan::Kind;
+	for (auto& node: compact.nodes) {
+		if (node.inst == nullptr) {
+			complete = false;
+			break;
+		}
+		const auto& inst  = *node.inst;
+		const auto  count = inst.NumArgs();
+		node.op           = inst.GetOpcode();
+		const auto args   = [&](size_t n) {
+			for (size_t i = 0; i < n; ++i) node.args[i] = ref(inst.Arg(i));
+		};
+		if (IsRuntimeSelect(node.op)) {
+			if (count != 3u) continue;
+			args(3);
+			node.select = true;
+			node.kind   = Kind::Select;
+			continue;
+		}
+		if (IsPureOp(node.op)) {
+			if (count > 4u) continue;
+			args(count);
+			node.flush_denorm = FlushesDenorms(inst);
+			node.kind         = Kind::Pure;
+			continue;
+		}
+		switch (node.op) {
+			case ValueOpcode::GetUserData: {
+				if (count != 1u || inst.Arg(0).GetType() != Type::ScalarReg) break;
+				const auto reg = RegIndex(inst.Arg(0).ScalarRegister());
+				if (reg < program.user_data_base) break;
+				node.offset = static_cast<int64_t>(reg - program.user_data_base);
+				node.kind   = Kind::UserData;
+				break;
+			}
+			case ValueOpcode::GetShaderBase: node.kind = Kind::ShaderBase; break;
+			case ValueOpcode::LogicalAnd:
+				if (count != 2u) break;
+				args(2);
+				node.kind = Kind::And;
+				break;
+			case ValueOpcode::CompositeExtractU64:
+			case ValueOpcode::CompositeExtractU32x2: {
+				if (count != 2u) break;
+				const auto component = inst.Arg(1).Resolve();
+				if (!component.IsImmediate() || component.GetType() != Type::U32 || component.U32() >= 2u) break;
+				node.component = static_cast<uint8_t>(component.U32());
+				if (node.op == ValueOpcode::CompositeExtractU64) {
+					args(1);
+					node.kind = Kind::ExtractU64;
+					break;
+				}
+				const auto* source = inst.Arg(0).ResolveInstruction();
+				if (source == nullptr || source->NumArgs() < 2u) break;
+				if (source->GetOpcode() == ValueOpcode::CompositeConstructU32x2) {
+					node.args[0] = ref(source->Arg(node.component));
+					node.kind    = Kind::Alias;
+				} else if (source->GetOpcode() == ValueOpcode::IAddCarry32) {
+					node.args[0] = ref(source->Arg(0));
+					node.args[1] = ref(source->Arg(1));
+					node.kind    = Kind::ExtractCarry;
+				}
+				break;
+			}
+			case ValueOpcode::LoadAddressU32:
+			case ValueOpcode::ReadConstBuffer: {
+				// A clean read belongs to the strict evaluator, when there is one: decided per walk.
+				if (count < 2u || !IsRawRead(program, inst) || inst.Flags<SrtReadFlags>().clean != 0u) break;
+				const bool  buffer = node.op == ValueOpcode::ReadConstBuffer;
+				const auto* handle = inst.Arg(0).ResolveInstruction();
+				if (handle == nullptr || handle->NumArgs() < 2u || (buffer && handle->NumArgs() != 4u)) break;
+				node.args[0] = ref(handle->Arg(0));
+				node.args[1] = ref(handle->Arg(1));
+				node.args[2] = ref(inst.Arg(1));
+				if (buffer) {
+					node.args[3] = ref(handle->Arg(2));
+					node.args[4] = ref(handle->Arg(3));
+				}
+				node.offset = static_cast<int32_t>(program.memory_info[inst.Flags<SrtReadFlags>().index].offset);
+				node.kind   = buffer ? Kind::BufferRead : Kind::AddressRead;
+				break;
+			}
+			default: break;
+		}
+	}
+	for (const auto& source: program.descriptor_sources) {
+		auto& descriptor = compact.descriptors.emplace_back();
+		descriptor.words.fill(SrtCompactPlan::NoRef);
+		for (uint32_t i = 0; i < source.dword_count && i < descriptor.words.size(); ++i) {
+			if (!source.dwords[i].IsEmpty()) descriptor.words[i] = ref(source.dwords[i]);
+		}
+	}
+	for (const auto& block: program.control_flow) {
+		compact.conditions.push_back(block.condition.IsEmpty() ? SrtCompactPlan::NoRef : ref(block.condition));
+	}
+	for (const auto& read: program.srt_reads) {
+		const auto* inst = read.value.ResolveInstruction();
+		compact.slots.push_back(inst == nullptr || inst->Flags<SrtReadFlags>().clean != 0u ? SrtCompactPlan::NoRef
+		                                                                                    : ref(read.value));
+	}
+	if (complete && compact.nodes.size() < SrtCompactPlan::ConstantBit) program.srt_compact = std::move(compact);
+}
+
 SrtWalker::SrtWalker(const ResourcePlan& program, const SrtRuntime& runtime,
                      SrtWalker* clean_evaluator)
     : SrtWalker(program, program.scratch, runtime, clean_evaluator) {}
@@ -1572,7 +2133,9 @@ SrtWalker::SrtWalker(const ResourcePlan& program, ResourcePlan::Scratch& scratch
       m_arithmetic((runtime.read_clean_memory != nullptr || runtime.serial_arithmetic) && !program.srt_arithmetic.nodes.empty()
                        ? &program.srt_arithmetic : nullptr),
       m_arithmetic_budget(clean_evaluator != nullptr ? clean_evaluator->m_arithmetic_budget
-                                                   : &m_arithmetic_depth) {}
+                                                   : &m_arithmetic_depth),
+      m_compact((runtime.compact_plan || CompactPlanForced()) && !program.srt_compact.Empty() ? &program.srt_compact
+                                                                                             : nullptr) {}
 
 SrtWalker::SrtWalker(SrtWalker& parent, Value active_mask, bool clean,
                      SrtWalker* clean_evaluator)
@@ -1583,7 +2146,15 @@ SrtWalker::SrtWalker(SrtWalker& parent, Value active_mask, bool clean,
       m_read_policy((parent.m_read_policy & 1u) | (clean ? 1u : 0u) |
                     (clean_evaluator != nullptr ? 2u : 0u)), m_context(AcquireContext()),
       m_arithmetic(m_active_mask.IsEmpty() ? parent.m_arithmetic : nullptr),
-      m_arithmetic_budget(parent.m_arithmetic_budget) {}
+      m_arithmetic_budget(parent.m_arithmetic_budget), m_compact(parent.m_compact) {
+	if (m_compact == nullptr || m_active_mask.IsEmpty()) return;
+	// A constant mask has no slot to compare with: this context evaluates the instructions.
+	if (const auto* mask = m_active_mask.TryInstruction(); mask != nullptr) {
+		m_mask_ref = mask->EvaluationIndex(m_program.evaluation_value_count);
+	} else {
+		m_compact = nullptr;
+	}
+}
 
 SrtWalker::~SrtWalker() {
 	if (m_session != this) return;
@@ -1643,12 +2214,97 @@ void SrtWalker::ResetUnknowns() {
 	}
 }
 
-float SrtWalker::Float32(uint64_t bits) {
-	return std::bit_cast<float>(static_cast<uint32_t>(bits));
+// EvaluateWide by table reference: the same mask rules, memo and order.
+bool SrtWalker::EvaluateRef(uint32_t ref, uint64_t& result) {
+	if ((ref & SrtCompactPlan::ConstantBit) != 0u) {
+		if (ref == SrtCompactPlan::NoRef) return false;
+		result = m_compact->constants[ref & ~SrtCompactPlan::ConstantBit];
+		return true;
+	}
+	if (ref == m_mask_ref) {
+		result = 1u;
+		return true;
+	}
+	const auto& node = m_compact->nodes[ref];
+	if (node.select && node.args[0] == m_mask_ref) return EvaluateRef(node.args[1], result);
+	return EvaluateSlot(ref, result, [&](uint64_t& out) { return EvaluateNode(node, out); });
+}
+
+bool SrtWalker::EvaluateNode(const SrtCompactPlan::Node& node, uint64_t& result) {
+	using Kind = SrtCompactPlan::Kind;
+	uint64_t a = 0;
+	uint64_t b = 0;
+	switch (node.kind) {
+		case Kind::Pure:
+			return EvaluatePure(node.op, node.flush_denorm, result, [&](size_t index, uint64_t& value) {
+				return EvaluateRef(node.args[index], value);
+			});
+		case Kind::UserData:
+			if (static_cast<uint64_t>(node.offset) >= m_runtime.user_data.size()) return false;
+			result = m_runtime.user_data[static_cast<size_t>(node.offset)];
+			NoteUserDataRead(static_cast<size_t>(node.offset));
+			return true;
+		case Kind::ShaderBase: result = m_runtime.shader_base; return true;
+		case Kind::Alias: return EvaluateRef(node.args[0], result);
+		case Kind::ExtractU64:
+			if (!EvaluateRef(node.args[0], a)) return false;
+			result = static_cast<uint32_t>(a >> (node.component * 32u));
+			return true;
+		case Kind::ExtractCarry:
+			if (!EvaluateRef(node.args[0], a) || !EvaluateRef(node.args[1], b)) return false;
+			result = static_cast<uint32_t>((static_cast<uint64_t>(static_cast<uint32_t>(a)) + static_cast<uint32_t>(b)) >>
+			                               (node.component * 32u));
+			return true;
+		case Kind::AddressRead: {
+			uint64_t offset  = 0;
+			uint64_t address = 0;
+			if (!EvaluateRef(node.args[0], a) || !EvaluateRef(node.args[1], b) ||
+			    !EvaluateRef(node.args[2], offset)) return false;
+			const auto base     = ((b << 32u) | static_cast<uint32_t>(a)) & AddressMask;
+			const auto relative = (node.offset & ~int64_t {3}) +
+			                      static_cast<int64_t>(static_cast<uint32_t>(offset) & ~3u);
+			return AddSignedAddress(base & ~uint64_t {3}, relative, address) &&
+			       ReadRawAddress(base, address, false, result);
+		}
+		case Kind::BufferRead: {
+			uint64_t offset  = 0;
+			uint64_t records = 0;
+			uint64_t word3   = 0;
+			return EvaluateRef(node.args[0], a) && EvaluateRef(node.args[1], b) &&
+			       EvaluateRef(node.args[2], offset) && EvaluateRef(node.args[3], records) &&
+			       EvaluateRef(node.args[4], word3) &&
+			       ReadBufferWord(a, b, offset, records, word3, node.offset, false, result);
+		}
+		case Kind::Select: {
+			auto& predicate = m_clean_evaluator != nullptr ? *m_clean_evaluator : *this;
+			return predicate.EvaluateRef(node.args[0], a) && EvaluateRef(node.args[a != 0u ? 1u : 2u], result);
+		}
+		case Kind::And: {
+			const bool left = EvaluateRef(node.args[0], a);
+			if (left && a == 0u) {
+				result = 0u;
+				return true;
+			}
+			if (EvaluateRef(node.args[1], b) && (b == 0u || left)) {
+				result = b != 0u;
+				return true;
+			}
+			return !left && EvaluateAndUnderMask(*node.inst, result);
+		}
+		case Kind::Original: break;
+	}
+	return EvaluateInst(*node.inst, result);
 }
 
 bool SrtWalker::EvaluateWide(Value value, uint64_t& result,
                              const ResourcePlan::DirectAddressRead* direct) {
+	if (m_compact != nullptr) {
+		if (direct != nullptr && m_active_mask.IsEmpty()) return EvaluateRef(direct->result_slot, result);
+		value = value.Resolve();
+		if (const auto* inst = value.TryInstruction(); inst != nullptr) {
+			return EvaluateRef(inst->EvaluationIndex(m_program.evaluation_value_count), result);
+		}
+	}
 	const Inst* inst;
 	uint32_t index;
 	if (direct && m_runtime.read_clean_memory && m_active_mask.IsEmpty()) {
@@ -1788,6 +2444,41 @@ bool SrtWalker::EvaluateExtract(const Inst& inst, uint64_t& result) {
 	return false;
 }
 
+bool SrtWalker::ReadBufferWord(uint64_t low, uint64_t high, uint64_t offset, uint64_t records, uint64_t word3,
+                               int64_t immediate, bool vector, uint64_t& result) {
+	const auto base    = ((high << 32u) | static_cast<uint32_t>(low)) & AddressMask;
+	uint64_t   address = 0;
+	if (immediate < 0) {
+		return false;
+	}
+	// RDNA2 scalar loads add their two byte offsets *before* discarding
+	// the low address bits. Rounding each operand individually loses the
+	// carry (e.g. a SRT table word at dynamic 1 + immediate 3 is at +4).
+	// Keep the host SRT walker in agreement with the shader-side BDA path.
+	const uint64_t raw_offset = static_cast<uint64_t>(immediate) +
+	                            static_cast<uint32_t>(offset);
+	const uint64_t byte_offset = raw_offset & ~uint64_t {3};
+	const auto stride  = (static_cast<uint32_t>(high) >> 16u) & 0x3fffu;
+	if (vector) {
+		// Only the uniform, unswizzled structured DWORD address is evaluated on the host.
+		if ((high & (1u << 31u)) != 0u || (word3 & ((1u << 23u) | 0xf0000000u)) != 0u)
+			return false;
+		if (stride == 0u || records == 0u || ((word3 >> 12u) & 0x7fu) == 0u) {
+			result = 0u;
+			return true;
+		}
+	}
+	const auto size = stride == 0u
+	                      ? static_cast<uint64_t>(static_cast<uint32_t>(records))
+	                      : static_cast<uint64_t>(stride) * static_cast<uint32_t>(records);
+	if (byte_offset > size || size - byte_offset < sizeof(uint32_t)) {
+		result = 0u;
+		return true;
+	}
+	address = ((base & ~uint64_t {3}) + raw_offset) & ~uint64_t {3};
+	return ReadRawAddress(base, address, vector, result);
+}
+
 bool SrtWalker::EvaluateRawRead(const Inst& inst, uint64_t& result) {
 	const auto flags = inst.Flags<SrtReadFlags>();
 	if (flags.index >= m_program.memory_info.size()) {
@@ -1823,34 +2514,7 @@ bool SrtWalker::EvaluateRawRead(const Inst& inst, uint64_t& result) {
 		if (handle->NumArgs() != 4u || !Arg(*handle, 2, records) || !Arg(*handle, 3, word3)) {
 			return false;
 		}
-		if (immediate < 0) {
-			return false;
-		}
-		// RDNA2 scalar loads add their two byte offsets *before* discarding
-		// the low address bits. Rounding each operand individually loses the
-		// carry (e.g. a SRT table word at dynamic 1 + immediate 3 is at +4).
-		// Keep the host SRT walker in agreement with the shader-side BDA path.
-		const uint64_t raw_offset = static_cast<uint64_t>(immediate) +
-		                            static_cast<uint32_t>(offset);
-		const uint64_t byte_offset = raw_offset & ~uint64_t {3};
-		const auto stride  = (static_cast<uint32_t>(high) >> 16u) & 0x3fffu;
-		if (vector) {
-			// Only the uniform, unswizzled structured DWORD address is evaluated on the host.
-			if ((high & (1u << 31u)) != 0u || (word3 & ((1u << 23u) | 0xf0000000u)) != 0u)
-				return false;
-			if (stride == 0u || records == 0u || ((word3 >> 12u) & 0x7fu) == 0u) {
-				result = 0u;
-				return true;
-			}
-		}
-		const auto size = stride == 0u
-		                      ? static_cast<uint64_t>(static_cast<uint32_t>(records))
-		                      : static_cast<uint64_t>(stride) * static_cast<uint32_t>(records);
-		if (byte_offset > size || size - byte_offset < sizeof(uint32_t)) {
-			result = 0u;
-			return true;
-		}
-		address = ((base & ~uint64_t {3}) + raw_offset) & ~uint64_t {3};
+		return ReadBufferWord(low, high, offset, records, word3, immediate, vector, result);
 	} else {
 		const auto relative = (immediate & ~int64_t {3}) +
 		                      static_cast<int64_t>(static_cast<uint32_t>(offset) & ~3u);
@@ -1936,15 +2600,42 @@ bool SrtWalker::ReadRawAddress(uint64_t base, uint64_t address, bool vector, uin
 	return true;
 }
 
+bool SrtWalker::EvaluateAndUnderMask(const Inst& inst, uint64_t& result) {
+	uint64_t b = 0;
+	// Only construct a nested active-mask SrtWalker (AcquireContext + full RHS re-walk)
+	// when RHS can actually reference the LHS active-mask value (or exceeds quick scan).
+	const Value needle = inst.Arg(0).Resolve();
+	int budget = 24;
+	const auto may_contain = [&](auto&& self, Value v, int depth) -> bool {
+		v = v.Resolve();
+		if (v == needle) return true;
+		if (v.IsImmediate()) return false;
+		if (depth <= 0 || --budget <= 0) return true;
+		const auto* cur = v.ResolveInstruction();
+		if (cur == nullptr) return false;
+		const size_t n = cur->NumArgs();
+		for (size_t i = 0; i < n; ++i) {
+			if (self(self, cur->Arg(i), depth - 1)) return true;
+		}
+		return false;
+	};
+	if (may_contain(may_contain, inst.Arg(1), 6)) {
+		// Only lanes satisfying the left EXEC factor can make the conjunction
+		// true. Use a separate memo so this assumption cannot escape its RHS.
+		SrtWalker active(m_clean_evaluator != nullptr ? *m_clean_evaluator : *this,
+		                 inst.Arg(0));
+		if (active.EvaluateWide(inst.Arg(1), b) && b == 0u) {
+			result = 0u;
+			return true;
+		}
+	}
+	return false;
+}
+
 template<class ReadOperand>
 bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, ReadOperand&& arg) {
-	uint64_t   a       = 0;
-	uint64_t   b       = 0;
-	uint64_t   c       = 0;
-	const auto binary  = [&]() { return arg(0, a) && arg(1, b); };
-	const auto ternary = [&]() {
-		return arg(0, a) && arg(1, b) && arg(2, c);
-	};
+	uint64_t a = 0;
+	uint64_t b = 0;
 	switch (inst.GetOpcode()) {
 		case ValueOpcode::GetUserData: {
 			const auto reg = RegIndex(inst.Arg(0).ScalarRegister());
@@ -1970,17 +2661,8 @@ bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, Rea
 			SrtWalker active(*this, inst.Arg(1), false, &clean_active);
 			return active.EvaluateWide(inst.Arg(0), result);
 		}
-		case ValueOpcode::BitCastU32F32:
-		case ValueOpcode::BitCastF32U32: return arg(0, result);
 		case ValueOpcode::CompositeExtractU64:
 		case ValueOpcode::CompositeExtractU32x2: return EvaluateExtract(inst, result);
-		case ValueOpcode::CompositeConstructU64:
-			if (!binary()) {
-				return false;
-			}
-			result = static_cast<uint32_t>(a) |
-			         (static_cast<uint64_t>(static_cast<uint32_t>(b)) << 32u);
-			return true;
 		case ValueOpcode::LoadAddressU32:
 		case ValueOpcode::ReadConstBuffer:
 		case ValueOpcode::LoadBufferU32:
@@ -1993,239 +2675,7 @@ bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, Rea
 				}
 				return EvaluateRawRead(inst, result);
 			}
-			break;
-		case ValueOpcode::IAdd32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a + b);
-				return true;
-			}
 			return false;
-		case ValueOpcode::IAdd64:
-			if (binary()) {
-				result = a + b;
-				return true;
-			}
-			return false;
-		case ValueOpcode::ISub32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a - b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ISub64:
-			if (binary()) {
-				result = a - b;
-				return true;
-			}
-			return false;
-		case ValueOpcode::IMul32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a * b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::IMul64:
-			if (binary()) {
-				result = a * b;
-				return true;
-			}
-			return false;
-		case ValueOpcode::UMulHi:
-			if (binary()) {
-				result = (static_cast<uint64_t>(static_cast<uint32_t>(a)) * static_cast<uint32_t>(b)) >> 32u;
-				return true;
-			}
-			return false;
-		case ValueOpcode::UMin32:
-		case ValueOpcode::UMax32:
-			if (binary()) {
-				result = inst.GetOpcode() == ValueOpcode::UMin32
-				    ? std::min(static_cast<uint32_t>(a), static_cast<uint32_t>(b))
-				    : std::max(static_cast<uint32_t>(a), static_cast<uint32_t>(b));
-				return true;
-			}
-			return false;
-		case ValueOpcode::ConvertF32U32:
-			if (arg(0, a)) {
-				result = std::bit_cast<uint32_t>(static_cast<float>(static_cast<uint32_t>(a)));
-				return true;
-			}
-			return false;
-		case ValueOpcode::ConvertU32F32:
-			if (arg(0, a)) {
-				const auto value = Float32(a);
-				if (!std::isfinite(value) || value < 0.0f ||
-				    static_cast<double>(value) > UINT32_MAX) {
-					return false;
-				}
-				result = static_cast<uint32_t>(value);
-				return true;
-			}
-			return false;
-		case ValueOpcode::FPMul32:
-			if (binary()) {
-				result = std::bit_cast<uint32_t>(Float32(a) * Float32(b));
-				return true;
-			}
-			return false;
-		case ValueOpcode::FPTrunc32:
-			if (arg(0, a)) {
-				result = std::bit_cast<uint32_t>(std::trunc(Float32(a)));
-				return true;
-			}
-			return false;
-		case ValueOpcode::FPRecipIFlag32:
-			if (arg(0, a)) {
-				const auto exponent = (a >> 23u) & 0xffu;
-				// Normal positive powers of two have exact normal reciprocals in every FP mode.
-				if ((a & 0x807fffffu) != 0u || exponent == 0u || exponent >= 254u) return false;
-				result = (254u - exponent) << 23u;
-				return true;
-			}
-			return false;
-		case ValueOpcode::FPIsNan32:
-			if (arg(0, a)) {
-				result = std::isnan(Float32(a));
-				return true;
-			}
-			return false;
-		case ValueOpcode::FPOrdLessThanEqual32:
-		case ValueOpcode::FPOrdGreaterThanEqual32:
-			if (binary()) {
-				const auto operand = [&](uint64_t bits) {
-					if (inst.Flags<FPCompareFlags>().flush_input_denorms &&
-					    (bits & 0x7fffffffu) < 0x00800000u) {
-						bits &= 0x80000000u;
-					}
-					return Float32(bits);
-				};
-				result = inst.GetOpcode() == ValueOpcode::FPOrdLessThanEqual32
-				             ? operand(a) <= operand(b)
-				             : operand(a) >= operand(b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitwiseAnd32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a & b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitwiseAnd64:
-			if (binary()) {
-				result = a & b;
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitwiseOr32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a | b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitwiseXor32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a ^ b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitwiseNot32:
-			if (arg(0, a)) {
-				result = ~static_cast<uint32_t>(a);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ShiftLeftLogical32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a) << (b & 31u);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ShiftLeftLogical64:
-			if (binary()) {
-				result = a << (b & 63u);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ShiftRightLogical32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a) >> (b & 31u);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ShiftRightLogical64:
-			if (binary()) {
-				result = a >> (b & 63u);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ShiftRightArithmetic32:
-			if (binary()) {
-				result = static_cast<uint32_t>(
-				    std::bit_cast<int32_t>(static_cast<uint32_t>(a)) >> (b & 31u));
-				return true;
-			}
-			return false;
-		case ValueOpcode::ShiftRightArithmetic64:
-			if (binary()) {
-				result = static_cast<uint64_t>(std::bit_cast<int64_t>(a) >> (b & 63u));
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitFieldUExtract:
-			if (ternary()) {
-				const auto offset = static_cast<uint32_t>(b);
-				const auto width  = static_cast<uint32_t>(c);
-				if (offset > 32u || width > 32u - offset) {
-					return false;
-				}
-				const auto mask = width == 32u  ? UINT32_MAX
-				                  : width == 0u ? 0u
-				                                : (uint32_t {1} << width) - 1u;
-				result = width == 0u ? 0u : (static_cast<uint32_t>(a) >> offset) & mask;
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitFieldSExtract:
-			if (ternary()) {
-				const auto offset = static_cast<uint32_t>(b);
-				const auto width  = static_cast<uint32_t>(c);
-				if (offset > 32u || width > 32u - offset) {
-					return false;
-				}
-				if (width == 0u) {
-					result = 0;
-					return true;
-				}
-				const auto mask = width == 32u ? UINT32_MAX : (uint32_t {1} << width) - 1u;
-				auto       bits = (static_cast<uint32_t>(a) >> offset) & mask;
-				if (width < 32u && (bits & (uint32_t {1} << (width - 1u))) != 0u) {
-					bits |= ~mask;
-				}
-				result = bits;
-				return true;
-			}
-			return false;
-		case ValueOpcode::BitFieldInsert: {
-			uint64_t d = 0;
-			if (!ternary() || !arg(3, d)) {
-				return false;
-			}
-			const auto offset = static_cast<uint32_t>(c);
-			const auto width  = static_cast<uint32_t>(d);
-			if (offset > 32u || width > 32u - offset) {
-				return false;
-			}
-			if (width == 0u) {
-				result = static_cast<uint32_t>(a);
-				return true;
-			}
-			const auto mask =
-			    width == 32u ? UINT32_MAX : ((uint32_t {1} << width) - 1u) << offset;
-			result = (static_cast<uint32_t>(a) & ~mask) |
-			         ((static_cast<uint32_t>(b) << offset) & mask);
-			return true;
-		}
 		case ValueOpcode::SelectU32:
 		case ValueOpcode::SelectU1:
 		case ValueOpcode::SelectF32: {
@@ -2235,60 +2685,6 @@ bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, Rea
 			}
 			return false;
 		}
-		case ValueOpcode::IEqual32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a) == static_cast<uint32_t>(b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::INotEqual32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a) != static_cast<uint32_t>(b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::IEqual64:
-		case ValueOpcode::INotEqual64:
-			if (!binary()) return false;
-			result = inst.GetOpcode() == ValueOpcode::IEqual64 ? a == b : a != b;
-			return true;
-		case ValueOpcode::ULessThan32:
-			// No U32 is below zero, including an unknown loop-carried value.
-			if (!arg(1, b)) return false;
-			if (static_cast<uint32_t>(b) == 0u) {
-				result = 0u;
-				return true;
-			}
-			if (arg(0, a)) {
-				result = static_cast<uint32_t>(a) < static_cast<uint32_t>(b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ULessThanEqual32:
-			// A zero lower bound accepts every U32, including a varying lane value.
-			if (!arg(0, a)) return false;
-			if (a == 0u) {
-				result = 1u;
-				return true;
-			}
-			if (arg(1, b)) {
-				result = static_cast<uint32_t>(a) <= static_cast<uint32_t>(b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::UGreaterThan32:
-			if (binary()) {
-				result = static_cast<uint32_t>(a) > static_cast<uint32_t>(b);
-				return true;
-			}
-			return false;
-		case ValueOpcode::SGreaterThanEqual32:
-			if (binary()) {
-				result = std::bit_cast<int32_t>(static_cast<uint32_t>(a)) >=
-				         std::bit_cast<int32_t>(static_cast<uint32_t>(b));
-				return true;
-			}
-			return false;
 		case ValueOpcode::LogicalAnd: {
 			const bool left = arg(0, a);
 			if (left && a == 0u) {
@@ -2300,59 +2696,10 @@ bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, Rea
 				return true;
 			}
 			if (!left) {
-				// Only construct a nested active-mask SrtWalker (AcquireContext + full RHS re-walk)
-				// when RHS can actually reference the LHS active-mask value (or exceeds quick scan).
-				const Value needle = inst.Arg(0).Resolve();
-				int budget = 24;
-				const auto may_contain = [&](auto&& self, Value v, int depth) -> bool {
-					v = v.Resolve();
-					if (v == needle) return true;
-					if (v.IsImmediate()) return false;
-					if (depth <= 0 || --budget <= 0) return true;
-					const auto* cur = v.ResolveInstruction();
-					if (cur == nullptr) return false;
-					const size_t n = cur->NumArgs();
-					for (size_t i = 0; i < n; ++i) {
-						if (self(self, cur->Arg(i), depth - 1)) return true;
-					}
-					return false;
-				};
-				if (may_contain(may_contain, inst.Arg(1), 6)) {
-					// Only lanes satisfying the left EXEC factor can make the conjunction
-					// true. Use a separate memo so this assumption cannot escape its RHS.
-					SrtWalker active(m_clean_evaluator != nullptr ? *m_clean_evaluator : *this,
-					                 inst.Arg(0));
-					if (active.EvaluateWide(inst.Arg(1), b) && b == 0u) {
-						result = 0u;
-						return true;
-					}
-				}
+				return EvaluateAndUnderMask(inst, result);
 			}
 			return false;
 		}
-		case ValueOpcode::LogicalOr: {
-			const bool left = arg(0, a);
-			if (left && a != 0u) {
-				result = 1u;
-				return true;
-			}
-			if (!arg(1, b) || (b == 0u && !left)) return false;
-			result = b != 0u;
-			return true;
-		}
-		case ValueOpcode::LogicalXor:
-			if (binary()) {
-				result = (a != 0u) != (b != 0u);
-				return true;
-			}
-			return false;
-		case ValueOpcode::ConditionRef: return arg(0, result);
-		case ValueOpcode::LogicalNot:
-			if (arg(0, a)) {
-				result = a == 0u;
-				return true;
-			}
-			return false;
 		case ValueOpcode::UndefU1:
 		case ValueOpcode::UndefU8:
 		case ValueOpcode::UndefU16:
@@ -2360,7 +2707,8 @@ bool SrtWalker::EvaluateInstWithOperands(const Inst& inst, uint64_t& result, Rea
 		case ValueOpcode::UndefU64: return false;
 		default: break;
 	}
-	return false;
+	const auto op = inst.GetOpcode();
+	return EvaluatePure(op, FlushesDenorms(inst), result, arg);
 }
 
 bool SrtWalker::EvaluateInst(const Inst& inst, uint64_t& result) {
@@ -2525,6 +2873,15 @@ bool SrtWalker::EvaluateDescriptor(uint32_t source, DescriptorValue& result) {
 			} else if (!Evaluate(descriptor.dwords[i], result.dwords[i])) {
 				return false;
 			}
+		}
+		return true;
+	}
+	if (m_compact != nullptr) {
+		const auto& words = m_compact->descriptors[source].words;
+		for (uint32_t index = 0; index < descriptor.dword_count; ++index) {
+			uint64_t wide = 0;
+			if (!EvaluateRef(words[index], wide)) return false;
+			result.dwords[index] = static_cast<uint32_t>(wide);
 		}
 		return true;
 	}
@@ -2716,9 +3073,19 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
             slot < m_program.producer_sampler_slot_owner.size() &&
             m_program.producer_sampler_slot_owner[slot]!=UINT32_MAX;
     };
+	// With the operand table and no native capture, an ordinary slot is just its value.
+	const bool table_slots = m_compact != nullptr && m_active_mask.IsEmpty() && m_runtime.native_words == nullptr &&
+	                         m_runtime.deferred_native_words == nullptr && m_runtime.producer_sampler_uses == nullptr &&
+	                         m_program.srt_clean_slots.size() == m_program.srt_reads.size();
 	const auto refresh = [&](uint32_t slot) {
 		if (slot >= m_program.srt_reads.size()) return false;
 		const auto& read = m_program.srt_reads[slot];
+		if (table_slots && m_program.srt_clean_slots[slot] == 0u && m_compact->slots[slot] != SrtCompactPlan::NoRef) {
+			uint64_t wide = 0;
+			if (read.flat_offset >= flat.size() || !EvaluateRef(m_compact->slots[slot], wide)) return false;
+			flat[read.flat_offset] = static_cast<uint32_t>(wide);
+			return true;
+		}
 		bool clean;
 		if (m_program.srt_clean_slots.size() == m_program.srt_reads.size()) {
 			clean = m_program.srt_clean_slots[slot] != 0;
@@ -2949,9 +3316,9 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
 							    ::Libs::Graphics::UfcPerf::FastPath::SrtCapturedFields, batch);
 							if (first.user_pair == UINT32_MAX) ::Libs::Graphics::UfcPerf::NoteFastPath(
 							    ::Libs::Graphics::UfcPerf::FastPath::SrtNestedFields, batch);
+							if (captured) SrtReadCapture::ObserveOrdinaryWords(m_runtime, addr, batch);
 							for (size_t j = 0; j < batch; ++j) {
 								const auto index = m_program.srt_direct_reads[slot + j].result_slot;
-								if (captured) SrtReadCapture::ObserveOrdinaryRead(m_runtime, addr + j * 4u, sizeof(uint32_t));
 								m_context.values[index] = {words[j], m_context.generation};
 								flat[m_program.srt_reads[slot + j].flat_offset] = words[j];
 							}
@@ -3076,11 +3443,15 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
 			reachable[index] = 1u;
 			const auto& block = m_program.control_flow[index];
 			uint32_t condition = 0;
+			uint64_t wide_condition = 0;
 			const ScopedSpecializationSite site("branch");
 			if(m_runtime.current_resource_branch)*m_runtime.current_resource_branch=index;
 			if (!block.condition.IsEmpty() &&
 			    (m_runtime.read_specialization_memory != nullptr || !m_program.capture_specialization_reads) &&
-			    predicate.Evaluate(block.condition, condition)) {
+			    (predicate.m_compact != nullptr
+			         ? predicate.EvaluateRef(predicate.m_compact->conditions[index], wide_condition)
+			               && ((condition = static_cast<uint32_t>(wide_condition)), true)
+			         : predicate.Evaluate(block.condition, condition))) {
 				pending.push_back(block.successors[condition != 0u ? 0u : 1u]);
 			} else {
 				pending.insert(pending.end(), block.successors.begin(), block.successors.end());

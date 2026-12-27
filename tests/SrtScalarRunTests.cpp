@@ -6,13 +6,6 @@
 #include <cstdlib>
 #include <string_view>
 
-#include "graphics/host_gpu/renderer/ufcPerf.h"
-
-// The timers live in the renderer; these tests link the walker alone.
-namespace Libs::Graphics::UfcPerf {
-Stage SwitchStage(Stage next) { return next; }
-} // namespace Libs::Graphics::UfcPerf
-
 #ifndef SRT_WIDE_RUN_CANDIDATE
 #define SRT_WIDE_RUN_CANDIDATE 1
 #endif

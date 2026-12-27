@@ -2918,3 +2918,10 @@ int main() {
 #include "graphics/shader/recompiler/ir/Type.cpp"
 #include "graphics/shader/recompiler/ir/Value.cpp"
 #include "graphics/shader/recompiler/ir/opcodes/ValueOpcodes.cpp"
+
+#include "graphics/host_gpu/renderer/ufcPerf.h"
+
+// The timers live in the renderer; these tests link the walker alone.
+namespace Libs::Graphics::UfcPerf {
+Stage SwitchStage(Stage next) { return next; }
+} // namespace Libs::Graphics::UfcPerf

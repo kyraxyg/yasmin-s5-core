@@ -1686,3 +1686,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   back unchanged, so caching results by input is not worth it.
 - 154 (this change): with fan_repeat=1 a "[walk-cost]" list of the shaders whose walks cost most, and why each one cannot use the compiled
   table walk (srt_code). A measurement, default off. No Demon's Souls branch was cut.
+  Revision d2235078, run 52085636166, artifact 17966883023, APK SHA-256
+  0dbaf79aeda23a40eaea9c061d03be48419129c0888025085e327db8ddca7bed. Level start: of the listed walk time 98.7 % is in shaders with
+  control flow (21 us per walk), which the compiled table walk never takes; the rest reads nothing.
+- 155 (this change): KYTY_FAN_COMPACT=1 / live fan_compact=1, default off: the walk workers evaluate from a contiguous operand table of the
+  plan (SrtCompactPlan.h) instead of its instruction list, with the same memo, readers and order. Every plan gets the table; only walks
+  with the setting use it. tests/SrtArithmeticProgramTests.cpp compares both on its fixtures and on 600 random graphs with control flow
+  (results, reads, order, failures); on the Odin its synthetic benchmark takes 21 % less time per walk. Not measured in a game yet.
+  resource_materialization_tests did not link on Android and stops at "exact memo rebuilt a stale entry key" there; with the assertions
+  only reported, the failures (72 lines, exact memo and serial walk) are identical before the change, after it, and with the table on.
+  No Demon's Souls branch was cut.

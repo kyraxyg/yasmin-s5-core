@@ -15,6 +15,10 @@ void Check(bool ok, const char* message) {
 	if (!ok) { std::fprintf(stderr, "SrtArithmeticProgramTests: %s\n", message); std::abort(); }
 }
 
+// Which preparation the "compiled" side of every comparison gets: SrtArithmeticProgram or, when
+// set, SrtCompactPlan. The original side never has either.
+bool g_compact = false;
+
 struct Fixture {
 	ResourcePlan plan;
 	std::vector<Value> results;
@@ -42,7 +46,10 @@ struct Fixture {
 	void Seal(bool arithmetic = true) {
 		CompileSrtWalker(plan);
 		for (const auto& inst: plan.value_storage) (void)inst.EvaluationIndex(plan.evaluation_value_count);
-		if (arithmetic) CompileSrtArithmeticProgram(plan);
+		if (!arithmetic) return;
+		if (!g_compact) return CompileSrtArithmeticProgram(plan);
+		CompileSrtCompactPlan(plan);
+		Check(!plan.srt_compact.Empty(), "a plan got no operand table");
 	}
 };
 
@@ -90,7 +97,7 @@ struct Reader {
 		return {.user_data = user, .read_memory = Read<1>, .userdata = this,
 		        .read_specialization_memory = Read<2>, .mapped = Mapped,
 		        .read_branch_memory = Read<3>, .read_clean_memory = clean ? Read<4> : nullptr,
-		        .serial_arithmetic = !clean};
+		        .serial_arithmetic = !clean, .compact_plan = g_compact};
 	}
 };
 thread_local Reader* Reader::current = nullptr;
@@ -138,7 +145,7 @@ Fixture AddressFixture(bool arithmetic, bool shared = false) {
 void TestMaterialization() {
 	for (const bool shared: {false, true}) {
 		auto original = AddressFixture(false, shared), compiled = AddressFixture(true, shared);
-		Check(!compiled.plan.srt_arithmetic.nodes.empty(), "address fixture did not compile");
+		Check(g_compact || !compiled.plan.srt_arithmetic.nodes.empty(), "address fixture did not compile");
 		for (const bool clean: {false, true}) {
 			for (uint32_t draw = 0; draw < 64; ++draw) {
 				Reader a, b;
@@ -361,6 +368,7 @@ void TestArithmeticAndLimits() {
 		Check(EvaluateSequence(original, a, true, false) == EvaluateSequence(compiled, b, true, false),
 		      "cycle rejection or visiting-node reentry changed unknown propagation");
 	}
+	if (g_compact) return;
 	Fixture oversized;
 	oversized.results = {oversized.Add(oversized.Add(oversized.User(2), Value(1u)), Value(2u))};
 	while (oversized.plan.value_storage.size() <= SrtArithmeticProgram::MaxSlots)
@@ -495,6 +503,174 @@ void TestScalarPhiAndMissing() {
 		}
 }
 
+// Random value graphs under a branching control flow: every operation the evaluator knows, shared
+// operands, selects, EXEC masks, unknowns, clean reads, constant buffers, and reads that fail.
+struct Random {
+	uint32_t state;
+	uint32_t Next(uint32_t bound) {
+		state ^= state << 13u;
+		state ^= state >> 17u;
+		state ^= state << 5u;
+		return state % bound;
+	}
+};
+
+Fixture GraphFixture(bool compiled, uint32_t seed, uint32_t values, uint32_t blocks, bool friendly) {
+	Fixture f;
+	f.plan.memory_info.push_back({.kind = ResourceKind::ScalarBuffer, .planning_only = true});
+	Random random {seed * 2654435761u + 1u};
+	std::vector<Value> words {f.User(0), f.User(1), f.User(2), f.User(3), Value(0u), Value(4u), Value(64u)};
+	std::vector<Value> bits {Value(true), Value(false), f.Emit(ValueOpcode::INotEqual32, {f.User(3), Value(0u)})};
+	const auto word = [&] { return words[random.Next(static_cast<uint32_t>(words.size()))]; };
+	const auto bit  = [&] { return bits[random.Next(static_cast<uint32_t>(bits.size()))]; };
+	constexpr std::array binary {ValueOpcode::IAdd32, ValueOpcode::ISub32, ValueOpcode::IMul32, ValueOpcode::UMulHi,
+	    ValueOpcode::UMin32, ValueOpcode::UMax32, ValueOpcode::BitwiseAnd32, ValueOpcode::BitwiseOr32,
+	    ValueOpcode::BitwiseXor32, ValueOpcode::ShiftLeftLogical32, ValueOpcode::ShiftRightLogical32,
+	    ValueOpcode::ShiftRightArithmetic32};
+	constexpr std::array compare {ValueOpcode::IEqual32, ValueOpcode::INotEqual32, ValueOpcode::ULessThan32,
+	    ValueOpcode::ULessThanEqual32, ValueOpcode::UGreaterThan32, ValueOpcode::SGreaterThanEqual32};
+	const auto read = [&](bool clean) {
+		const auto handle = f.Emit(ValueOpcode::GetAddressResource, {word(), Value(0u)});
+		const auto value  = f.Emit(ValueOpcode::LoadAddressU32,
+		    {handle, random.Next(3) == 0 ? word() : Value(random.Next(64) * 4u), Value(0u), Value(true)});
+		value.Instruction()->SetFlags(SrtReadFlags {.index = 0, .clean = clean});
+		return value;
+	};
+	for (uint32_t i = 0; i < values; ++i) {
+		switch (random.Next(friendly ? 8u : 14u)) {
+			case 0: case 1: words.push_back(f.Emit(binary[random.Next(binary.size())], {word(), word()})); break;
+			case 2: case 3: words.push_back(read(false)); break;
+			case 4: bits.push_back(f.Emit(compare[random.Next(compare.size())], {word(), word()})); break;
+			case 5: words.push_back(f.Emit(ValueOpcode::SelectU32, {bit(), word(), word()})); break;
+			case 6: {
+				const auto handle = f.Emit(ValueOpcode::GetBufferResource,
+				    {word(), Value(random.Next(2) * (16u << 16u)), Value(random.Next(8) * 16u), Value(0u)});
+				const auto value = f.Emit(ValueOpcode::ReadConstBuffer, {handle, Value(random.Next(40) * 4u)});
+				value.Instruction()->SetFlags(SrtReadFlags {.index = 1});
+				words.push_back(value);
+				break;
+			}
+			case 7: {
+				const auto pair = f.Emit(ValueOpcode::CompositeConstructU64, {word(), word()});
+				words.push_back(f.Emit(ValueOpcode::CompositeExtractU64, {pair, Value(random.Next(2))}));
+				break;
+			}
+			case 8: bits.push_back(f.Emit(random.Next(2) ? ValueOpcode::LogicalAnd : ValueOpcode::LogicalOr, {bit(), bit()})); break;
+			case 9: bits.push_back(f.Emit(ValueOpcode::LogicalNot, {bit()})); break;
+			case 10: words.push_back(f.Emit(ValueOpcode::ReadFirstLane, {word(), bit()})); break;
+			case 11: words.push_back(random.Next(2) ? read(true) : f.Emit(ValueOpcode::UndefU32)); break;
+			case 12: words.push_back(f.Emit(ValueOpcode::BitFieldUExtract, {word(), Value(random.Next(34)), Value(random.Next(9))})); break;
+			default: {
+				const auto pair = f.Emit(random.Next(2) ? ValueOpcode::IAddCarry32 : ValueOpcode::CompositeConstructU32x2, {word(), word()});
+				words.push_back(f.Emit(ValueOpcode::CompositeExtractU32x2, {pair, Value(random.Next(2))}));
+				break;
+			}
+		}
+	}
+	f.plan.control_flow.resize(blocks);
+	for (uint32_t i = 0; i < blocks; ++i) {
+		auto& block = f.plan.control_flow[i];
+		if (i + 1u < blocks) {
+			block.successors = {i + 1u};
+			if (random.Next(2)) {
+				block.condition = bit();
+				block.successors.push_back(i + 1u + random.Next(std::min(4u, blocks - i - 1u)));
+			}
+		}
+		for (uint32_t n = random.Next(4); n != 0; --n) {
+			const auto slot = static_cast<uint32_t>(f.plan.srt_reads.size());
+			f.plan.srt_reads.push_back({read(false), slot});
+			block.srt_reads.push_back(slot);
+		}
+		if (random.Next(3) == 0) {
+			DescriptorSource source;
+			source.dwords      = {word(), Value(0u), word(), Value(0u)};
+			source.dword_count = 4;
+			const auto index   = static_cast<uint32_t>(f.plan.descriptor_sources.size());
+			f.plan.descriptor_sources.push_back(source);
+			f.plan.info.buffers.push_back({.source = index});
+			block.sources.push_back(index);
+		}
+	}
+	f.plan.sources_outside_blocks.assign(f.plan.descriptor_sources.size(), 0u);
+	f.plan.requires_specialization_memory = !friendly;
+	f.Seal(compiled);
+	return f;
+}
+
+void TestRandomGraphs() {
+	uint32_t completed = 0, total = 0;
+	uint64_t calls = 0;
+	for (uint32_t seed = 1; seed <= 600; ++seed) {
+		const bool friendly = seed % 2 == 0;
+		auto original = GraphFixture(false, seed, 20 + seed % 60, 2 + seed % 24, friendly);
+		auto compiled = GraphFixture(true, seed, 20 + seed % 60, 2 + seed % 24, friendly);
+		for (uint32_t draw = 0; draw < 8; ++draw) {
+			Reader a, b;
+			a.user[0] = b.user[0] = 0x100000u + draw * 4096u;
+			a.user[2] = b.user[2] = draw;
+			a.user[3] = b.user[3] = draw & 1u;
+			a.mutate = b.mutate = draw % 2 == 0;
+			a.fail_at = b.fail_at = draw % 4 == 1 ? 1u + seed % 7u : 0u;
+			a.unmapped_every = b.unmapped_every = draw % 4 == 3 ? 3u : 0u;
+			ResourceSnapshot sa, sb;
+			ResourceSpecialization va, vb;
+			const bool oka = MaterializeResources(original.plan, a.Runtime(false), sa, va);
+			const bool okb = MaterializeResources(compiled.plan, b.Runtime(false), sb, vb);
+			Check(oka == okb && a.events == b.events && a.calls == b.calls && a.user == b.user &&
+			          a.mapped_calls == b.mapped_calls,
+			      "a random graph changed success, a read, or their order");
+			Check(!oka || (SameSnapshot(sa, sb) && va == vb), "a random graph changed the resources");
+			completed += oka ? 1u : 0u;
+			calls += b.calls;
+			++total;
+		}
+	}
+	Check(completed > total / 10u && calls > total, "the random graphs hardly evaluate anything");
+	std::printf("Random graphs: %u walks, %u complete, %llu reads\n", total, completed, static_cast<unsigned long long>(calls));
+}
+
+// Many different plans in turn, as in a frame: the instruction lists do not stay in the cache.
+// `table_only`: nothing but the table side, for a profiler.
+void BenchmarkGraphs(bool table_only = false) {
+	using Clock = std::chrono::steady_clock;
+	constexpr uint32_t Plans = 96;
+	const uint32_t     Rounds = table_only ? 300 : 60;
+	g_compact = true;
+	std::vector<Fixture> original, compiled;
+	for (uint32_t seed = 1; original.size() < Plans; ++seed) {
+		auto f = GraphFixture(false, seed * 2u, 200, 68, true);
+		Reader reader;
+		ResourceSnapshot snapshot;
+		ResourceSpecialization specialization;
+		if (!MaterializeResources(f.plan, reader.Runtime(false), snapshot, specialization)) continue;
+		original.push_back(std::move(f));
+		compiled.push_back(GraphFixture(true, seed * 2u, 200, 68, true));
+	}
+	uint64_t reads = 0;
+	const auto run = [&](std::vector<Fixture>& fixtures) {
+		Reader reader;
+		reader.log = false;
+		const auto runtime = reader.Runtime(false);
+		ResourceSnapshot snapshot;
+		ResourceSpecialization specialization;
+		const auto begin = Clock::now();
+		for (uint32_t round = 0; round < Rounds; ++round)
+			for (auto& f: fixtures) (void)MaterializeResources(f.plan, runtime, snapshot, specialization);
+		reads = reader.calls / (Rounds * Plans);
+		return std::chrono::duration<double, std::micro>(Clock::now() - begin).count() / (Rounds * Plans);
+	};
+	std::array<double, 9> before {}, after {};
+	for (size_t i = 0; i < before.size(); ++i) {
+		if (!table_only) before[i] = run(original);
+		after[i]  = run(compiled);
+	}
+	std::sort(before.begin(), before.end());
+	std::sort(after.begin(), after.end());
+	std::printf("Control-flow benchmark: plans=%u reads=%llu original_us=%.2f table_us=%.2f ratio=%.3f\n", Plans,
+	            static_cast<unsigned long long>(reads), before[4], after[4], after[4] / before[4]);
+}
+
 void Benchmark() {
 	using Clock = std::chrono::steady_clock;
 	constexpr uint32_t Draws = 120000;
@@ -549,15 +725,27 @@ void DbgExit(int) { std::abort(); }
 } // namespace Common
 
 int main(int argc, char** argv) {
-	TestMaterialization();
-	TestPrefixAndReentry();
-	TestControlAndActiveMask();
-	TestReentryBudget();
-	TestArithmeticAndLimits();
-	TestScalarRecipes();
-	TestScalarPhiAndMissing();
+	if (argc > 1 && std::string_view(argv[1]) == "--graphs") {
+		BenchmarkGraphs(argc > 2);
+		return 0;
+	}
+	for (const bool compact: {false, true}) {
+		g_compact = compact;
+		TestMaterialization();
+		TestPrefixAndReentry();
+		TestControlAndActiveMask();
+		TestReentryBudget();
+		TestArithmeticAndLimits();
+		TestScalarRecipes();
+		TestScalarPhiAndMissing();
+		TestRandomGraphs();
+	}
 	std::puts("SrtArithmeticProgramTests: all cases passed");
-	if (argc > 1 && std::string_view(argv[1]) == "--benchmark") Benchmark();
+	if (argc > 1 && std::string_view(argv[1]) == "--benchmark") {
+		BenchmarkGraphs();
+		g_compact = false;
+		Benchmark();
+	}
 	return 0;
 }
 

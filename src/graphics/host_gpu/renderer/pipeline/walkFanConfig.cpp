@@ -117,13 +117,23 @@ bool ComputeEnabled() {
 
 namespace {
 std::atomic<bool> g_arithmetic {false};
+std::atomic<bool> g_compact {false};
 } // namespace
 
 bool ArithmeticEnabled() {
 	return g_arithmetic.load(std::memory_order_relaxed);
 }
 
+bool CompactEnabled() {
+	return g_compact.load(std::memory_order_relaxed);
+}
+
 void PollWorkers() {
+	static const bool compact = [] {
+		const char* value = std::getenv("KYTY_FAN_COMPACT");
+		return value != nullptr && std::strcmp(value, "1") == 0;
+	}();
+	g_compact.store(LiveKnobs::Int("fan_compact", compact ? 1 : 0) != 0, std::memory_order_relaxed);
 	static const bool arithmetic = [] {
 		const char* value = std::getenv("KYTY_FAN_ARITHMETIC");
 		return value != nullptr && std::strcmp(value, "1") == 0;
