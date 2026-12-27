@@ -34,6 +34,8 @@ struct Options {
 	float    whole_piece    = 0.1f;
 	// Cosine of the largest turn of a remaining triangle in one collapse.
 	float    turn_cosine    = 0.9f;
+	// For meshes of at least 64 pieces: this share of the pieces is left out, spread evenly.
+	float    drop_pieces    = 0.0f;
 	uint32_t max_passes     = 24;
 };
 
@@ -154,6 +156,38 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 			const double piece = std::max({h.x - l.x, h.y - l.y, h.z - l.z});
 			const double own   = std::min(limit, piece * options.piece_error);
 			limit2[p]          = piece < extent * options.whole_piece ? -1.0 : own * own; // -1: no collapse
+		}
+	}
+
+	if (options.drop_pieces > 0) {
+		std::vector<uint32_t> root(at.size()), number(at.size(), None);
+		for (uint32_t p = 0; p < root.size(); p++) root[p] = p;
+		const auto find = [&](uint32_t p) {
+			while (root[p] != p) p = root[p] = root[root[p]];
+			return p;
+		};
+		for (size_t i = 0; i < out.size(); i += 3) {
+			root[find(point[out[i + 1]])] = find(point[out[i]]);
+			root[find(point[out[i + 2]])] = find(point[out[i]]);
+		}
+		uint32_t pieces = 0;
+		for (size_t i = 0; i < out.size(); i += 3) {
+			if (auto& n = number[find(point[out[i]])]; n == None) n = pieces++;
+		}
+		if (pieces >= 64) {
+			// The golden ratio spreads what is kept evenly over neighbours in the list.
+			const auto dropped = [&](uint32_t n) {
+				const double at_n = n * 0.6180339887498949;
+				return at_n - std::floor(at_n) < options.drop_pieces;
+			};
+			size_t kept = 0;
+			for (size_t i = 0; i < out.size(); i += 3) {
+				if (dropped(number[find(point[out[i]])])) continue;
+				for (size_t k = 0; k < 3; k++) out[kept + k] = out[i + k];
+				kept += 3;
+			}
+			out.resize(kept);
+			if (out.empty()) return {};
 		}
 	}
 

@@ -52,9 +52,18 @@ struct Reduced {
 	vk::Buffer     buffer = nullptr;
 	vk::DeviceSize offset = 0;
 	uint32_t       count  = 0; // 0: draw the guest's list
+	uint64_t       coverage_key = 0; // not 0: count the draw's samples and pass them to AddCoverage
+	uint32_t       coverage_frame = 0;
 };
 
 // Owned and called by the thread that records draws.
+//
+// lod_far (KYTY_AUTO_LOD_FAR, off by default): surfaces that pass less than lod_far/100 samples per
+// triangle in their best draw get a second, much coarser list, chosen between frames for all passes of
+// the surface. lod_far_err, lod_far_drop: its error limit in 1/10000 and the percentage of small pieces
+// (leaves) it leaves out; lod_far=-1 uses it everywhere, for measuring.
+void AddCoverage(uint64_t key, uint32_t frame, uint64_t samples);
+
 class Cache {
 public:
 	Cache();

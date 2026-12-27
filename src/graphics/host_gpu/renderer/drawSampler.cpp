@@ -2,6 +2,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/host_gpu/graphicContext.h"
+#include "graphics/host_gpu/renderer/autoLod.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/masterSemaphore.h"
 
@@ -38,6 +39,10 @@ VisibilityTicket DrawSampler::Take() noexcept {
 }
 
 void DrawSampler::GiveUp(const VisibilityTicket& ticket) {
+	if (ticket.lod) {
+		AutoLod::AddCoverage(ticket.key, ticket.frame, DrawVisibility::Unknown);
+		return;
+	}
 	DrawVisibility::Instance().Deliver({{.key = ticket.key, .frame = ticket.frame, .samples = DrawVisibility::Unknown}});
 	if (ticket.trace) DrawTrace::WriteSamples(ticket.frame, ticket.serial, DrawVisibility::Unknown);
 }
@@ -112,6 +117,10 @@ void DrawSampler::Collect() {
 		for (size_t i = 0; i < samples.size(); i++) {
 			const auto& ticket = recording.draws[i];
 			const auto  count  = read ? samples[i] : DrawVisibility::Unknown;
+			if (ticket.lod) {
+				AutoLod::AddCoverage(ticket.key, ticket.frame, count);
+				continue;
+			}
 			results.push_back({.key = ticket.key, .frame = ticket.frame, .samples = count});
 			if (ticket.trace) DrawTrace::WriteSamples(ticket.frame, ticket.serial, count);
 		}

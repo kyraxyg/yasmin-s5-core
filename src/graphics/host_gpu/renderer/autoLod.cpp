@@ -83,7 +83,18 @@ struct Job {
 	// The lists of one surface; the fields above stay unused, except hash: the expected one.
 	std::vector<Source>                group;
 	std::vector<std::vector<uint32_t>> group_indices;
+	MeshDecimate::Options              far_options;
+	bool                               want_far = false;
+	std::vector<std::vector<uint32_t>> far_indices;
 };
+
+struct Coverage {
+	uint64_t key     = 0;
+	uint32_t frame   = 0;
+	uint64_t samples = 0;
+};
+std::mutex            g_coverage_mutex;
+std::vector<Coverage> g_coverage;
 
 uint32_t IndexBytes(vk::IndexType type) { return type == vk::IndexType::eUint16 ? 2u : 4u; }
 
@@ -148,6 +159,10 @@ void RunGroup(Job& job) {
 	job.readable      = true;
 	job.group_indices = MeshDecimate::DecimateTogether(lists, corners, job.options);
 	if (!job.group_indices.empty() && job.group_indices[0].size() * 10 > corners.size() * 9) job.group_indices.clear();
+	if (!job.want_far) return;
+	job.far_indices = MeshDecimate::DecimateTogether(lists, corners, job.far_options);
+	const auto near = job.group_indices.empty() ? corners.size() : job.group_indices[0].size();
+	if (!job.far_indices.empty() && job.far_indices[0].size() * 10 > near * 8) job.far_indices.clear();
 }
 
 void Run(Job& job) {
@@ -218,6 +233,11 @@ void NoteWrite(uint64_t address, uint64_t size) noexcept {
 	}
 }
 
+void AddCoverage(uint64_t key, uint32_t frame, uint64_t samples) {
+	const std::lock_guard lock(g_coverage_mutex);
+	g_coverage.push_back({key, frame, samples});
+}
+
 void NoteFlip() noexcept { g_flips.fetch_add(1, std::memory_order_relaxed); }
 
 int64_t Mode() {
@@ -240,6 +260,7 @@ struct Cache::Impl {
 		uint32_t used    = 0; // flip of the last draw
 		uint8_t  roles   = 0;
 		Reduced  reduced;
+		Reduced  coarse; // lod_far
 	};
 
 	struct Chunk {
@@ -264,7 +285,16 @@ struct Cache::Impl {
 	struct Group {
 		std::vector<Source> members;
 		bool                working = false;
+		// lod_far: draw the coarse lists; how many samples the best draw of the counted frame passed.
+		bool                has_far = false;
+		bool                far     = false;
+		uint32_t            counted = 0; // the flip whose draws are counted
+		uint32_t            open    = 0; // of them, results that are missing
+		uint32_t            small   = 0; // counts in a row below the limit
+		uint64_t            most    = 0;
 	};
+	static constexpr uint32_t CountEvery = 8;  // flips
+	static constexpr uint32_t CountLost  = 40; // flips
 	static constexpr uint32_t Alive = 120; // flips
 	std::unordered_map<uint32_t, Size>            sizes;
 	std::unordered_map<uint64_t, Group>           groups; // by hash
@@ -272,7 +302,8 @@ struct Cache::Impl {
 	bool                                          dirty   = false;
 	std::vector<Chunk>                            chunks;
 	std::vector<std::pair<uint64_t, std::vector<Chunk>>> retired; // with the tick that last used them
-	std::array<int64_t, 3>                        settings {-1, -1, -1};
+	std::array<int64_t, 6>                        settings {-1, -1, -1, 0, 0, 0};
+	uint64_t                                      far_draws = 0;
 	uint32_t                                      generation = 0;
 	uint32_t                                      flip       = 0;
 	uint32_t                                      reported   = 0;
@@ -327,7 +358,7 @@ struct Cache::Impl {
 		queue.clear();
 	}
 
-	bool Store(RenderContext& context, Entry& entry, vk::IndexType type, const std::vector<uint32_t>& indices) {
+	bool Store(RenderContext& context, Reduced& into, vk::IndexType type, const std::vector<uint32_t>& indices) {
 		const auto width = IndexBytes(type);
 		const auto bytes = indices.size() * width;
 		if (bytes > ChunkBytes) return false;
@@ -342,7 +373,7 @@ struct Cache::Impl {
 		auto* out   = chunk.buffer->Mapped().data() + chunk.used;
 		for (size_t i = 0; i < indices.size(); i++) std::memcpy(out + i * width, &indices[i], width);
 		chunk.buffer->Flush(chunk.used, bytes);
-		entry.reduced = {chunk.buffer->Handle(), chunk.used, static_cast<uint32_t>(indices.size())};
+		into = {chunk.buffer->Handle(), chunk.used, static_cast<uint32_t>(indices.size())};
 		chunk.used += (bytes + 63u) & ~uint64_t {63u};
 		return true;
 	}
@@ -362,11 +393,16 @@ struct Cache::Impl {
 			if (found == entries.end()) continue;
 			auto& entry   = found->second;
 			entry.reduced = {};
+			entry.coarse  = {};
 			if (good && !job.group_indices.empty()) {
-				good = Store(context, entry, job.group[i].index_type, job.group_indices[i]);
+				good = Store(context, entry.reduced, job.group[i].index_type, job.group_indices[i]);
+			}
+			if (good && !job.far_indices.empty()) {
+				good = Store(context, entry.coarse, job.group[i].index_type, job.far_indices[i]);
 			}
 			if (good) entry.state = State::Reduced; // a count of zero: the whole list, in every pass
 		}
+		group->second.has_far = good && !job.far_indices.empty();
 		if (good) return;
 		// Whole in every pass. The group stays, so that it is not tried again before its data changes.
 		for (const auto& source: job.group) {
@@ -374,6 +410,30 @@ struct Cache::Impl {
 			if (found == entries.end() || found->second.state != State::Reduced) continue;
 			found->second.state   = State::Known;
 			found->second.reduced = {};
+			found->second.coarse  = {};
+		}
+	}
+
+	// Between two frames: which surfaces are so small on the screen that the coarse lists do.
+	void ApplyCoverage() {
+		std::vector<Coverage> results;
+		{
+			const std::lock_guard lock(g_coverage_mutex);
+			results.swap(g_coverage);
+		}
+		if (settings[3] <= 0) return;
+		for (const auto& result: results) {
+			const auto found = groups.find(result.key);
+			if (found == groups.end() || found->second.open == 0 || found->second.counted != result.frame) continue;
+			auto& group = found->second;
+			group.open--;
+			group.most = std::max(group.most, result.samples);
+			if (group.open != 0 || flip == group.counted) continue;
+			const double triangles = group.members[0].index_count / 3.0;
+			const double ratio     = static_cast<double>(group.most) / triangles * 100.0;
+			// Finer at once, coarser only after two counts.
+			group.small = ratio < static_cast<double>(settings[3]) * (group.far ? 1.5 : 1.0) ? group.small + 1u : 0u;
+			group.far   = group.small >= 2u || (group.far && group.small != 0);
 		}
 	}
 
@@ -430,6 +490,13 @@ struct Cache::Impl {
 				Job job {.options    = {.relative_error = static_cast<float>(settings[0]) / 10000.0f,
 				                        .edge_error     = static_cast<float>(settings[2]) / 100.0f},
 				         .generation = generation};
+				job.want_far    = settings[3] != 0;
+				job.far_options = {.relative_error = static_cast<float>(settings[4]) / 10000.0f,
+				                   .edge_error     = 100.0f,
+				                   .piece_error    = 0.1f,
+				                   .whole_piece    = 0.0f,
+				                   .turn_cosine    = 0.25f,
+				                   .drop_pieces    = static_cast<float>(settings[5]) / 100.0f};
 				job.hash  = hash;
 				job.group = members;
 				queue.push_back(std::move(job));
@@ -445,8 +512,11 @@ struct Cache::Impl {
 		static const auto error  = Setting("KYTY_AUTO_LOD_ERROR", 30);
 		static const auto shadow = Setting("KYTY_AUTO_LOD_SHADOW_ERROR", 100);
 		static const auto edge   = Setting("KYTY_AUTO_LOD_EDGE", 100);
-		const std::array<int64_t, 3> wanted {LiveKnobs::Int("lod_err", error), LiveKnobs::Int("lod_shadow_err", shadow),
-		                                     LiveKnobs::Int("lod_edge", edge)};
+		static const auto far_limit = Setting("KYTY_AUTO_LOD_FAR", 0);
+		const std::array<int64_t, 6> wanted {LiveKnobs::Int("lod_err", error), LiveKnobs::Int("lod_shadow_err", shadow),
+		                                     LiveKnobs::Int("lod_edge", edge), LiveKnobs::Int("lod_far", far_limit),
+		                                     LiveKnobs::Int("lod_far_err", 200),
+		                                     std::clamp<int64_t>(LiveKnobs::Int("lod_far_drop", 0), 0, 90)};
 		if (wanted != settings) {
 			settings = wanted;
 			Reset(context);
@@ -480,10 +550,11 @@ struct Cache::Impl {
 				continue;
 			}
 			entry.state = job.readable && !job.indices.empty() &&
-			                      Store(context, entry, job.source.index_type, job.indices)
+			                      Store(context, entry.reduced, job.source.index_type, job.indices)
 			                  ? State::Reduced
 			                  : State::Full;
 		}
+		ApplyCoverage();
 		if (dirty || flip - planned >= 30u) Plan();
 		if (now - reported >= 300u) {
 			reported = now;
@@ -496,6 +567,13 @@ struct Cache::Impl {
 			Log::PrintfAlways("[AUTO_LOD] lists=%zu reduced=%zu full=%zu sizes=%zu usable=%zu groups=%zu chunks=%zu draws=%llu indices=%llu of %llu\n",
 			                  entries.size(), reduced, full, sizes.size(), usable, groups.size(), chunks.size(), static_cast<unsigned long long>(draws),
 			                  static_cast<unsigned long long>(drawn), static_cast<unsigned long long>(original));
+			if (settings[3] != 0) {
+				size_t with = 0, far = 0;
+				for (const auto& [hash, group]: groups) with += group.has_far, far += group.has_far && group.far;
+				Log::PrintfAlways("[AUTO_LOD] far: surfaces with a coarse list=%zu, small on the screen=%zu, coarse draws=%llu\n",
+				                  with, far, static_cast<unsigned long long>(far_draws));
+				far_draws = 0;
+			}
 			drawn = original = draws = 0;
 			if (sorted > 0) {
 				Log::PrintfAlways("[AUTO_LOD] sorted %.0f triangles, vertex runs per triangle %.3f -> %.3f\n", sorted,
@@ -612,9 +690,35 @@ Reduced Cache::Find(RenderContext& context, const Source& guest, Role role) {
 		return {};
 	}
 	if (scene && (!size->usable || entry.state != State::Reduced)) return {};
-	if (entry.reduced.count == 0) return {};
-	impl.drawn -= source.index_count - entry.reduced.count;
-	return entry.reduced;
+	auto result = entry.reduced;
+	if (scene && entry.coarse.count != 0 && impl.settings[3] != 0) {
+		const auto found = impl.groups.find(entry.hash);
+		if (found != impl.groups.end()) {
+			auto& group = found->second;
+			if (group.far || impl.settings[3] < 0) {
+				result = entry.coarse;
+				impl.far_draws++;
+			}
+			// All draws of one frame are counted: one of them alone says nothing of the others. Its own depth
+			// pass does not count, the colour is what is seen.
+			if (impl.settings[3] > 0 && role != RoleDepth) {
+				const uint32_t since = impl.flip - group.counted;
+				if (group.counted == 0 || (group.open == 0 && since >= Impl::CountEvery + entry.hash % 4u) ||
+				    since > Impl::CountLost) {
+					group.counted = impl.flip;
+					group.open    = 0;
+					group.most    = 0;
+				}
+				if (group.counted == impl.flip) {
+					group.open++;
+					result.coverage_key = entry.hash;
+					result.coverage_frame = impl.flip;
+				}
+			}
+		}
+	}
+	if (result.count != 0) impl.drawn -= source.index_count - result.count;
+	return result;
 }
 
 } // namespace Libs::Graphics::AutoLod

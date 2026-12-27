@@ -1894,3 +1894,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   (about 175 of 175 dispatches per frame alone); 131 passes per frame still end for a dispatch. Its phases are void.
 - 174 (this change): mesh_hoist also in RecordMergedMesh, and a [MESH_HOIST] log line that counts the dispatches that ran ahead. Off by default,
   not measured yet. No Demon's Souls branch was cut.
+- 174 results (9a128568, run 52149511896, artifact 17990989756, APK SHA-256
+  fc36feb02beca63f8be11d767fcf46acc9917a37bfe61c1ae4abeed3cd414eec, same signer, installed). mesh_hoist works: 70 % of the dispatches run ahead,
+  passes per frame 262 / 267 -> 161 / 161 / 157, passes ended for a dispatch 108 to 119 -> 15 to 16. Off 12.0 / 12.3 fps, GPU 76.3 / 78.4 ms;
+  mode 1 12.6 fps, 76.3 ms; mode 2 12.3 / 12.8 fps, 77.9 / 76.2 ms. The mean is 3 % higher, within the spread of the phases, and GPU time does not
+  fall clearly. Pictures and a video with the camera turning look the same. Stays off by default. CPU 87 to 90 C.
+- 175 (this change): the draw trace of 169 says that 74 % of the G-buffer indices belong to surfaces whose best draw passes less than 0.1 samples per
+  triangle (93 % below 1). lod_far (KYTY_AUTO_LOD_FAR, off by default) gives such surfaces a second, coarser list, picked between frames for all
+  scene passes from occlusion counts taken about every 8th frame; back to the finer list after one count above the limit. lod_far_err and lod_far_drop
+  set its error limit and the share of small pieces (leaves) left out; lod_far=-1 uses it everywhere, for measuring. What comes into view can stay coarse
+  for some frames. Checked with MeshDecimateTests (ASan, UBSan) and a local build, not measured on the device. No Demon's Souls branch was cut.

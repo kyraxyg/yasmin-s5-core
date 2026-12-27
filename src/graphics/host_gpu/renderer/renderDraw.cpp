@@ -3584,6 +3584,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	PreparedVertexBuffers vertex_bindings;
 	PreparedIndexBuffer   index_binding;
 	DrawCallInfo          emitted = draw; // with KYTY_AUTO_LOD maybe fewer indices
+	VisibilityTicket      coverage;       // the draw's samples decide its surface's level (lod_far)
 	if (!mesh_active) {
 		LogDrawPhase(draw.Name(), "PrepareVertexBuffers");
 		AcquireVertexBuffers(buffer, state.vertex_info[0], vertex_bindings);
@@ -3828,6 +3829,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 					index_binding.offset = reduced.offset;
 					emitted.index_count  = reduced.count;
 				}
+				coverage = {.key = reduced.coverage_key, .frame = reduced.coverage_frame, .lod = true};
 			}
 			CommitIndexBuffer(shadow, vk_buffer, index_binding);
 		}
@@ -3952,6 +3954,8 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 			} else {
 				sampled = samples.BeginDraw(vk_buffer, ticket);
 			}
+		} else if (coverage.Active()) {
+			sampled = samples.BeginDraw(vk_buffer, coverage);
 		}
 		if (mesh_emulated && indirect != nullptr) {
 			vk_buffer.drawIndexedIndirect(emulated_mesh.draw_buffer, emulated_mesh.draw_offset, 1,

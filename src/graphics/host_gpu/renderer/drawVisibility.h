@@ -23,6 +23,7 @@ struct VisibilityTicket {
 	uint32_t frame  = 0;
 	uint32_t serial = 0; // counts all draws; the trace's name of the draw
 	bool     trace  = false; // write the draw to the trace file (DrawTrace)
+	bool     lod    = false; // the result is for AutoLod::AddCoverage
 
 	[[nodiscard]] bool Active() const noexcept { return key != 0; }
 };

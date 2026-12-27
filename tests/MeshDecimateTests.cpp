@@ -56,6 +56,37 @@ float Area(const Mesh& mesh, const std::vector<uint32_t>& indices, bool projecte
 
 } // namespace
 
+// A crown of leaves: the share asked for goes, whole leaves only, the same ones in every list.
+void TestDropPieces() {
+	Mesh mesh;
+	for (uint32_t leaf = 0; leaf < 400; leaf++) {
+		const auto  base = static_cast<uint32_t>(mesh.positions.size());
+		const float x = static_cast<float>(leaf % 20), y = static_cast<float>(leaf / 20);
+		for (const auto& [dx, dy]: {std::pair {0.0f, 0.0f}, {0.5f, 0.0f}, {0.0f, 0.5f}, {0.5f, 0.5f}}) {
+			mesh.positions.push_back({x + dx, y + dy, 0.0f});
+		}
+		for (const uint32_t i: {0u, 1u, 3u, 0u, 3u, 2u}) mesh.indices.push_back(base + i);
+	}
+	const auto options = Options {.relative_error = 0.0f, .drop_pieces = 0.5f};
+	const std::vector<std::vector<uint32_t>> lists {mesh.indices, mesh.indices};
+	const auto out = DecimateTogether(lists, [&] {
+		std::vector<Position> corners;
+		for (const auto i: mesh.indices) corners.push_back(mesh.positions[i]);
+		return corners;
+	}(), options);
+	Check(out.size() == 2 && out[0] == out[1], "drop: the lists stay together");
+	std::vector<uint32_t> triangles(400, 0);
+	std::vector<uint32_t> quarters(4, 0);
+	for (size_t i = 0; i < out[0].size(); i += 3) triangles[out[0][i] / 4]++;
+	uint32_t kept = 0;
+	for (uint32_t leaf = 0; leaf < 400; leaf++) {
+		Check(triangles[leaf] == 0 || triangles[leaf] == 2, "drop: whole leaves");
+		if (triangles[leaf] != 0) kept++, quarters[leaf / 100]++;
+	}
+	Check(kept > 180 && kept < 220, "drop: the share");
+	for (const auto n: quarters) Check(n > 40 && n < 60, "drop: spread evenly");
+}
+
 // The same triangles in another order, with fewer vertex shader runs.
 void TestReorder() {
 	const auto mesh  = Grid(64, [](float, float) { return 0.0f; });
@@ -116,6 +147,7 @@ static void TestTogether() {
 
 int main() {
 	TestReorder();
+	TestDropPieces();
 	TestTogether();
 	const auto flat = Grid(64, [](float, float) { return 0.0f; });
 	const auto less = Decimate(flat.indices, flat.positions, {});
