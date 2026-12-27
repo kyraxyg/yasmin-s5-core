@@ -943,6 +943,10 @@ struct ResourcePlan {
 		// Pure proof/read can cover monotone scalar fields separated by small
 		// gaps. Values and page boundaries are still resolved at each draw.
 		uint16_t clean_run_length = 1;
+		// The same two lengths when nested tables (a pointer read by an earlier slot) count as one
+		// base too; used only with SrtRuntime::nested_runs.
+		uint8_t  nested_run_length       = 1;
+		uint16_t nested_clean_run_length = 1;
 		uint32_t low_slot = UINT32_MAX, high_slot = UINT32_MAX;
 	};
 	// Indexed by SRT slot; populated only for exact scalar address reads.

@@ -1,6 +1,7 @@
 #ifndef EMULATOR_SRC_COMMON_FASTTLS_H_
 #define EMULATOR_SRC_COMMON_FASTTLS_H_
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 
@@ -65,6 +66,19 @@ inline void UnregisterRecordThread() noexcept {
 	return 0;
 }
 
+// The prepare workers (KytyWalk0-3), for WorkerSlot below.
+inline constexpr uint32_t MaxWorkers = 4;
+inline std::array<std::atomic<uintptr_t>, MaxWorkers> g_worker_tp {};
+
+inline void RegisterWorkerThread(uint32_t index) noexcept {
+	if (index < MaxWorkers) g_worker_tp[index].store(CurrentThreadPointer(), std::memory_order_release);
+}
+
+// Before the thread ends: a later thread may get the same thread pointer.
+inline void UnregisterWorkerThread(uint32_t index) noexcept {
+	if (index < MaxWorkers) g_worker_tp[index].store(0, std::memory_order_release);
+}
+
 // Eliminates dynamic TLSDESC calls in shared libraries for both hot GPU pipeline threads
 // (PM4 Front and KytyGpuRecord Back), falling back to ordinary thread_local on other threads.
 template <typename T, typename Tag>
@@ -89,6 +103,26 @@ public:
 private:
 	inline static T s_pm4 {};
 	inline static T s_record {};
+};
+
+// Slot, with a static copy for each registered prepare worker too.
+template <typename T, typename Tag>
+class WorkerSlot {
+public:
+	[[nodiscard]] static T& Get() noexcept {
+#if defined(__aarch64__) || defined(__x86_64__)
+		const auto tp = CurrentThreadPointer();
+		if (tp != 0) [[likely]] {
+			for (uint32_t i = 0; i < MaxWorkers; ++i) {
+				if (tp == g_worker_tp[i].load(std::memory_order_relaxed)) return s_worker[i];
+			}
+		}
+#endif
+		return Slot<T, Tag>::Get();
+	}
+
+private:
+	inline static std::array<T, MaxWorkers> s_worker {};
 };
 
 } // namespace Common::FastTls

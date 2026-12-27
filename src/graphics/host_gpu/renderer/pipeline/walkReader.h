@@ -129,10 +129,12 @@ public:
 
 private:
 	static bool ReadValues(void* userdata, uint64_t address, std::span<uint32_t> values);
+	static bool ReadRun(void* userdata, uint64_t address, std::span<uint32_t> values);
 	static bool ReadThread(void* userdata, uint64_t address, void* data, size_t size);
 
 	std::shared_ptr<const View> m_view;
 	Memory                      m_memory;
+	ShaderRecompiler::IR::SrtAddressProbe m_mapped = nullptr;
 	Reads                       m_reads;
 };
 

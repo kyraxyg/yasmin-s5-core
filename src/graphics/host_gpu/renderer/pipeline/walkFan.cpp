@@ -1,4 +1,5 @@
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
+#include "common/fastTls.h"
 #include "graphics/host_gpu/renderer/pipeSpin.h"
 
 #include <algorithm>
@@ -298,6 +299,11 @@ void WalkPool::Run(uint32_t index, const std::stop_token& stop) {
 #else
 	pthread_setname_np(pthread_self(), name);
 #endif
+	struct FastSlot {
+		uint32_t index;
+		explicit FastSlot(uint32_t i): index(i) { Common::FastTls::RegisterWorkerThread(i); }
+		~FastSlot() { Common::FastTls::UnregisterWorkerThread(index); }
+	} const fast_slot {index};
 	for (;;) {
 		std::shared_ptr<WalkJob> job;
 		// KYTY_PIPE_SPIN: the front submits the next item's jobs within microseconds.

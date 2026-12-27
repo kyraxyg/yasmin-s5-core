@@ -1,6 +1,7 @@
 #include "graphics/host_gpu/renderer/pipeline/walkReader.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace Libs::Graphics::WalkReader {
@@ -126,6 +127,23 @@ bool WorkerWalk::ReadValues(void* userdata, uint64_t address, std::span<uint32_t
 	return !values.empty() && static_cast<WorkerWalk*>(userdata)->Read(address, values.data(), values.size_bytes());
 }
 
+// Several scalar reads at once (SrtRuntime::read_scalar_run / read_clean_run). Declining has no
+// effect: the walker then makes the single reads, which refuse or read zero as before.
+bool WorkerWalk::ReadRun(void* userdata, uint64_t address, std::span<uint32_t> values) {
+	auto&      walk = *static_cast<WorkerWalk*>(userdata);
+	const auto size = values.size_bytes();
+	uint64_t   host = address;
+	if (size == 0 || UINT64_MAX - address < size || walk.m_memory.fold == nullptr ||
+	    walk.m_memory.read_backing == nullptr ||
+	    (walk.m_mapped != nullptr && !walk.m_mapped(address, size)) ||
+	    !walk.m_memory.fold(address, size, &host) || !walk.m_view->Clean(host, size) ||
+	    !walk.m_memory.read_backing(host, values.data(), size)) {
+		return false;
+	}
+	walk.m_reads.Note(host, host + size);
+	return true;
+}
+
 bool WorkerWalk::ReadThread(void* userdata, uint64_t address, void* data, size_t size) {
 	return static_cast<WorkerWalk*>(userdata)->Read(address, data, size);
 }
@@ -139,6 +157,16 @@ ShaderRecompiler::IR::SrtRuntime WorkerWalk::Runtime(const ShaderRecompiler::IR:
 	runtime.userdata                   = this;
 	runtime.read_specialization_memory = ReadValues;
 	runtime.read_branch_memory         = ReadValues;
+	static const bool runs = [] {
+		const char* value = std::getenv("KYTY_FAN_RUNS");
+		return value == nullptr || value[0] != '0';
+	}();
+	if (runs) {
+		m_mapped                = base.mapped;
+		runtime.read_scalar_run = ReadRun;
+		runtime.read_clean_run  = ReadRun;
+		runtime.nested_runs     = true;
+	}
 	return runtime;
 }
 

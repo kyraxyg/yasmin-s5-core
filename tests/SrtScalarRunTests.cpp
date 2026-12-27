@@ -6,6 +6,13 @@
 #include <cstdlib>
 #include <string_view>
 
+#include "graphics/host_gpu/renderer/ufcPerf.h"
+
+// The timers live in the renderer; these tests link the walker alone.
+namespace Libs::Graphics::UfcPerf {
+Stage SwitchStage(Stage next) { return next; }
+} // namespace Libs::Graphics::UfcPerf
+
 #ifndef SRT_WIDE_RUN_CANDIDATE
 #define SRT_WIDE_RUN_CANDIDATE 1
 #endif
@@ -421,6 +428,7 @@ void ObservedFunctional() {
 
 void NestedFunctional() {
     uint64_t checked = 0, reference_reads = 0, candidate_reads = 0, successful = 0;
+    uint64_t worker_reference = 0, worker_reads = 0;
     for (uint32_t count : {2u, 4u, 8u, 16u, 64u})
     for (uint32_t stride : {4u, 8u, 16u, 64u})
     for (uint32_t parents : {0u, 1u, 2u, 3u}) {
@@ -428,6 +436,8 @@ void NestedFunctional() {
         auto plan = ExtractResourcePlan(program);
         for (bool captured : {false, true})
         for (bool logging : {false, true})
+        // Fan-out workers ask for nested runs per runtime, without any opt-in.
+        for (bool nested : {false, true})
         for (uint32_t draw = 0; draw < 4; ++draw)
         for (uint32_t mode = 0; mode < 5; ++mode) {
             plan.capture_specialization_reads = captured;
@@ -449,6 +459,7 @@ void NestedFunctional() {
             const auto run = [&](Reader& memory, bool batching, auto& snapshot, auto& variant, auto& log) {
                 auto runtime = memory.Runtime(batching);
                 if (!batching) { runtime.read_scalar_run = nullptr; runtime.read_clean_run = nullptr; }
+                runtime.nested_runs = batching && nested;
                 if (!logging) return MaterializeResources(plan, runtime, snapshot, variant);
                 ScopedSrtReadLog scope(log, runtime, true);
                 return MaterializeResources(plan, scope.Runtime(), snapshot, variant);
@@ -462,12 +473,21 @@ void NestedFunctional() {
             // Captured runs and nested fields must retain the original log.
             if (logging && captured)
                 Check(SameLog(la, lb), "nested capture changed semantic log entries");
-            reference_reads += reference.ordinary;
-            candidate_reads += candidate.ordinary;
+            if (nested) {
+                worker_reference += reference.ordinary;
+                worker_reads += candidate.ordinary;
+            } else {
+                reference_reads += reference.ordinary;
+                candidate_reads += candidate.ordinary;
+            }
             successful += candidate.broad_ok;
             ++checked;
         }
     }
+
+    Check(worker_reads < worker_reference, "nested_runs did not batch any nested read");
+    std::printf("worker nested-run reference_callbacks=%llu candidate_callbacks=%llu\n",
+        static_cast<unsigned long long>(worker_reference), static_cast<unsigned long long>(worker_reads));
 
     // Distinct retained pointer expressions must not be merged because they
     // happened to return the same address in a previous invocation.
@@ -478,6 +498,7 @@ void NestedFunctional() {
         const bool grouped = !distinct && SRT_NESTED_RUN_CANDIDATE && ExtendedRunsRequested();
         Check(first.clean_run_length == (grouped ? 8 : 1),
               "nested group ignored its pointer identity or the opt-in");
+        Check(first.nested_clean_run_length == (distinct ? 1 : 8), "worker group ignored its pointer identity");
     }
 
     // Evaluate low and high under separate reader contexts first. Neither
@@ -649,7 +670,8 @@ int main(int argc, char** argv) {
         ScalarRunTests::Benchmark();
         return 0;
     }
-    MaterializationRegressionMain();
+    // --runs: only the run tests of this file.
+    if (argc <= 1 || std::string_view(argv[1]) != "--runs") MaterializationRegressionMain();
     ScalarRunTests::Functional();
     ScalarRunTests::ObservedFunctional();
     ScalarRunTests::NestedFunctional();

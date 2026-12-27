@@ -516,7 +516,7 @@ public:
 		const bool single_page = (virtual_addr & 4095u) + size <= 4096u;
 		const uint64_t page    = virtual_addr & ~uint64_t {4095};
 		const size_t   slot    = static_cast<size_t>((page >> 12u) ^ (page >> 22u)) & 1023u;
-		auto& pcache           = Common::FastTls::Slot<MappedPageCache, MappedPageCacheTag>::Get();
+		auto& pcache           = Common::FastTls::WorkerSlot<MappedPageCache, MappedPageCacheTag>::Get();
 		if (__builtin_expect(cached && single_page && pcache.owner == this && pcache.generation == generation &&
 		                     pcache.pages[slot] == page,
 		                     1)) {
@@ -750,7 +750,7 @@ private:
 	};
 	struct CommittedSpansTag {};
 	static std::array<CommittedSpan, 16>& CommittedSpansSlot() noexcept {
-		return Common::FastTls::Slot<std::array<CommittedSpan, 16>, CommittedSpansTag>::Get();
+		return Common::FastTls::WorkerSlot<std::array<CommittedSpan, 16>, CommittedSpansTag>::Get();
 	}
 
 	RangeMap              m_ranges;

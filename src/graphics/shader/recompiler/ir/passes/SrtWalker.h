@@ -119,6 +119,9 @@ struct SrtRuntime {
     bool measured_indirect_runs = false;
     // Immutable arithmetic only: original readers, no clean-memo or run authority.
     bool serial_arithmetic = false;
+    // The run readers also serve runs below nested pointers (DirectAddressRead::nested_run_length)
+    // and stay available through a read capture. Fan-out workers: their reads have no side effects.
+    bool nested_runs = false;
 };
 
 // Every input one resource materialization took from outside its plan, in order: guest memory

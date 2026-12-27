@@ -1552,3 +1552,12 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 137 (this change): that MBCNT is fixed, vertex and pixel programs get per-lane branches on Mesa Turnip by default (not
   for PPSA01341), and loop exits can become per-lane (KYTY_LANE_LOOPS). LaneLoopTests passed on the device.
   Unconfirmed until a device run: picture and frame rate.
+  Delivery of 137: run 52033923004, artifact 17945138396, APK SHA-256
+  ca89110c0fbf6b7467f4aac201c91c82e2128cb579ebc9964c2248b1eefe62fe.
+- 138 (this change), CPU side of the SRT fan-out, so nothing changes where the fan-out is off (PPSA01341): workers read
+  runs of fields with one proven read, below nested pointers too (KYTY_FAN_RUNS=0 turns it off), and reach their
+  thread state without the TLS resolver. On the device: WalkFanTests passed; srt_scalar_run_tests --runs passed, equal
+  results with 73984 instead of 107616 reader calls. Frame rate not measured yet.
+  srt_scalar_run_tests did not link before (a missing stub). Now that it does, two failures show, both also present
+  in the code before this change: "exact memo rebuilt a stale entry key", and "nested capture/log wrappers" with
+  KYTY_DS_SRT_EXTENDED_BATCH=1. Not examined further; workers walk without a read log.

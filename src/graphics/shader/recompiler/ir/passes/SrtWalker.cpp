@@ -60,7 +60,7 @@ struct SrtTlsState {
 };
 struct SrtTlsStateTag {};
 inline SrtTlsState& SrtTls() noexcept {
-	return Common::FastTls::Slot<SrtTlsState, SrtTlsStateTag>::Get();
+	return Common::FastTls::WorkerSlot<SrtTlsState, SrtTlsStateTag>::Get();
 }
 
 const char*& SpecializationTraceSite() {
@@ -374,7 +374,7 @@ SrtRuntime SrtReadCapture::ObservedRuntime() {
 	auto runtime = m_source;
 	runtime.userdata = this;
 	const bool extended = ExtendedScalarRunsEnabled() || m_source.exact_matrix_runs ||
-	    m_source.local_exact_memo || m_source.measured_indirect_runs;
+	    m_source.local_exact_memo || m_source.measured_indirect_runs || m_source.nested_runs;
 	runtime.read_scalar_run = extended && m_source.read_scalar_run != nullptr ? ReadScalarRun : nullptr;
 	runtime.read_clean_run = extended && m_source.read_clean_run != nullptr ? ReadCleanRun : nullptr;
 	runtime.read_specialization_memory = m_source.read_specialization_memory != nullptr
@@ -1354,7 +1354,7 @@ void CompileSrtWalker(ResourcePlan& program) {
 	const bool extended = ExtendedScalarRunsEnabled() ||
         (DemonsSrtHot::Enabled() && (program.shader_hash==DemonsSrtHot::MatrixReaderShader ||
             MeasuredIndirectRead::NativeLeafConsumer(0x16u,program.shader_hash)));
-	const auto same_base = [extended](const auto& first, const auto& next) {
+	const auto same_base = [](const auto& first, const auto& next, bool extended) {
 		if (first.inst == nullptr || next.inst == nullptr) return false;
 		if (first.user_pair != UINT32_MAX && first.user_pair == next.user_pair) return true;
 		// Equal memo indices denote the same retained low/high instructions,
@@ -1365,26 +1365,34 @@ void CompileSrtWalker(ResourcePlan& program) {
 	for (size_t i = program.srt_direct_reads.size(); i > 1; --i) {
 		auto& prev = program.srt_direct_reads[i - 2];
 		const auto& next = program.srt_direct_reads[i - 1];
-		if (same_base(prev, next) &&
-		    prev.relative + 4 == next.relative)
+		if (prev.relative + 4 != next.relative) continue;
+		if (same_base(prev, next, extended))
 			prev.run_length = std::min<unsigned>(16, 1u + next.run_length);
+		if (same_base(prev, next, true))
+			prev.nested_run_length = std::min<unsigned>(16, 1u + next.nested_run_length);
 	}
 	// Decode only structural adjacency. The pure reader must prove ownership
 	// of the complete interval at execution time, including every unused gap.
 	// Bound both scan work and read amplification; this is never a page cache.
-	for (size_t i = 0; i < program.srt_direct_reads.size(); ++i) {
-		auto& first = program.srt_direct_reads[i];
+	const auto clean_run = [&](size_t i, bool nested) -> uint16_t {
+		const auto& first = program.srt_direct_reads[i];
 		if (first.inst == nullptr || (first.user_pair == UINT32_MAX &&
-		    (!extended || first.low_slot == UINT32_MAX || first.high_slot == UINT32_MAX))) continue;
-		int64_t previous = first.relative;
+		    (!nested || first.low_slot == UINT32_MAX || first.high_slot == UINT32_MAX))) return 1;
+		uint16_t length   = 1;
+		int64_t  previous = first.relative;
 		const auto end = std::min(program.srt_direct_reads.size(), i + 128u);
 		for (size_t j = i + 1; j < end; ++j) {
 			const auto& next = program.srt_direct_reads[j];
-			if (!same_base(first, next) || next.relative < previous + 4 ||
+			if (!same_base(first, next, nested) || next.relative < previous + 4 ||
 			    next.relative - previous > 64 || next.relative - first.relative > 4092) break;
-			++first.clean_run_length;
+			++length;
 			previous = next.relative;
 		}
+		return length;
+	};
+	for (size_t i = 0; i < program.srt_direct_reads.size(); ++i) {
+		program.srt_direct_reads[i].clean_run_length        = clean_run(i, extended);
+		program.srt_direct_reads[i].nested_clean_run_length = clean_run(i, true);
 	}
 	if (!program.resource_tracking_complete || !program.srt_plan_complete ||
 	    program.capture_specialization_reads || !program.control_flow.empty() ||
@@ -2532,14 +2540,16 @@ bool SrtWalker::ResolveDirectAddress(const ResourcePlan::DirectAddressRead& read
 size_t SrtWalker::RefreshCleanRun(std::vector<uint32_t>& flat, uint32_t slot,
                                 size_t count, size_t& attempted) {
 	const auto& first = m_program.srt_direct_reads[slot];
+	const auto  scalar_run = m_runtime.nested_runs ? first.nested_run_length : first.run_length;
+	const auto  clean_run  = m_runtime.nested_runs ? first.nested_clean_run_length : first.clean_run_length;
 	uint64_t base = 0;
-	if (first.clean_run_length > first.run_length && CurrentDirectBase(first, base)) {
+	if (clean_run > scalar_run && CurrentDirectBase(first, base)) {
 		uint64_t address = 0;
 		if (base >= GUEST_MEMORY_MIN &&
 		    AddSignedAddress(base & ~uint64_t{3}, first.relative, address)) {
 			size_t batch = 0;
 			uint64_t bytes = 0;
-			const size_t limit = std::min<size_t>(first.clean_run_length, count);
+			const size_t limit = std::min<size_t>(clean_run, count);
 			for (; batch < limit; ++batch) {
 				const auto& read = m_program.srt_direct_reads[slot + batch];
 				const auto extent = uint64_t(read.relative - first.relative) + 4u;
@@ -2875,6 +2885,7 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
 	const auto refresh_sequence = [&](size_t count, auto slot_at) {
 		size_t scalar_until = 0;
 		size_t clean_until = 0;
+		const bool nested_runs = m_runtime.nested_runs;
 		for (size_t i = 0; i < count;) {
 			const uint32_t slot = slot_at(i);
             if(is_producer_word(slot)) {
@@ -2885,8 +2896,9 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
 			if (i >= clean_until && m_runtime.read_clean_run && m_runtime.mapped &&
 			    slot < m_program.srt_direct_reads.size()) {
 				const auto& first = m_program.srt_direct_reads[slot];
-				if (first.clean_run_length > first.run_length) {
-					const auto bound = std::min<size_t>(first.clean_run_length, count - i);
+				const size_t clean_run = nested_runs ? first.nested_clean_run_length : first.clean_run_length;
+				if (clean_run > (nested_runs ? first.nested_run_length : first.run_length)) {
+					const auto bound = std::min<size_t>(clean_run, count - i);
 					size_t consecutive = 0;
 					while (consecutive < bound && slot_at(i + consecutive) == slot + consecutive && !is_producer_word(slot+static_cast<uint32_t>(consecutive))) ++consecutive;
 					size_t attempted = 0;
@@ -2898,11 +2910,12 @@ bool SrtWalker::RefreshFlatBuffer(std::vector<uint32_t>& flat) {
 			size_t batch = 0;
 			if (i >= scalar_until && m_runtime.read_scalar_run && slot < m_program.srt_direct_reads.size()) {
 				const auto& first = m_program.srt_direct_reads[slot];
+				const size_t scalar_run = nested_runs ? first.nested_run_length : first.run_length;
 				uint64_t base = 0;
-				if (first.run_length > 1 && CurrentDirectBase(first, base)) {
+				if (scalar_run > 1 && CurrentDirectBase(first, base)) {
 					uint64_t addr = 0;
 					if (base >= GUEST_MEMORY_MIN && AddSignedAddress(base & ~uint64_t{3}, first.relative, addr)) {
-						const auto limit = std::min<size_t>({first.run_length, count - i,
+						const auto limit = std::min<size_t>({scalar_run, count - i,
 						                                    (4096 - (addr & 4095)) / 4});
 						for (; batch < limit && slot_at(i + batch) == slot + batch && !is_producer_word(slot+static_cast<uint32_t>(batch)); ++batch) {
 							const uint32_t cur_slot = slot + static_cast<uint32_t>(batch);
