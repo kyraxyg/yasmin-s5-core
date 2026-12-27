@@ -15,6 +15,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
 #include <fstream>
@@ -22,6 +23,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#if defined(__ANDROID__)
+#include <SDL3/SDL_system.h>
+#endif
 
 namespace Libs::Graphics {
 
@@ -42,6 +47,38 @@ bool Fsr4Wanted() {
 void Say(const std::string& line) {
 	Log::WriteToConsoleAndLog(line + "\n");
 	Common::PerfStats::EmitLine(line);
+}
+
+// Android runs code from the app's private folder, not from where adb can write, so the app takes
+// its own copy, as it does with custom GPU drivers. Returns the copy's folder, or says why not.
+std::string PrivateCopy(const std::string& folder, std::string& error) {
+#if defined(__ANDROID__)
+	namespace fs           = std::filesystem;
+	const char* const root = SDL_GetAndroidInternalStoragePath();
+	if (root == nullptr) {
+		error = "no private folder";
+		return {};
+	}
+	const auto      target = fs::path(root) / "fsr4npu";
+	std::error_code ec;
+	fs::create_directories(target, ec);
+	for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+		if (!it->is_regular_file(ec)) continue;
+		const auto      copy = target / it->path().filename();
+		std::error_code missing;
+		const auto      size = fs::file_size(copy, missing);
+		if (!missing && size == it->file_size(ec) &&
+		    fs::last_write_time(copy, missing) >= it->last_write_time(ec)) {
+			continue;
+		}
+		fs::copy_file(it->path(), copy, fs::copy_options::overwrite_existing, ec);
+	}
+	if (ec) error = "copying " + folder + ": " + ec.message();
+	return ec ? std::string {} : target.string();
+#else
+	static_cast<void>(error);
+	return folder;
+#endif
 }
 
 float JitterStrength() {
@@ -92,7 +129,9 @@ void TemporalUpscaler::LoadFsr4() {
 	const std::vector<char> pack((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 	bool on_npu = false;
 	if (const char* folder = std::getenv("KYTY_FSR4_NPU"); folder != nullptr && folder[0] != '\0') {
-		const auto why = m_fsr4_npu.Open(m_graphics.device, folder);
+		std::string why;
+		const auto  copy = PrivateCopy(folder, why);
+		if (why.empty()) why = m_fsr4_npu.Open(m_graphics.device, copy);
 		on_npu         = why.empty();
 		if (!on_npu) Say("[fsr4] the NPU cannot run the network, the GPU does: " + why);
 	}

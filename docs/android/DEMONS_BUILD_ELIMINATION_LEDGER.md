@@ -1941,3 +1941,8 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   shares the memory. The folder holds ONNX Runtime, Qualcomm's QNN libraries, the network and libyasmin_npu.so (source tests/manual/fsr4_npu_shim.cpp); none
   of the libraries or the network is in the repository or the APK. Alone on the device: network 2.8 to 6 ms on the NPU against 77 to 93 on the GPU, opening
   105 ms once compiled, 33.59 dB against 33.62 on the GPU over 40 frames. Not run in the game yet. No Demon's Souls branch was cut.
+- 179 results (02a9a192, run 52171448111, artifact 18000068910, APK SHA-256
+  66b385d6f61d538ab682d18e38159ea0dc12bbe78f1a4520e868a825bbe87313, same signer, installed). The NPU was not reached: Android does not let the app map code from
+  /data/local/tmp, so the network ran on the GPU.
+- 180 (this change): the app copies the KYTY_FSR4_NPU folder to its private folder and loads it there, as with custom GPU drivers. Local build passes, not
+  measured on the device. No Demon's Souls branch was cut.
