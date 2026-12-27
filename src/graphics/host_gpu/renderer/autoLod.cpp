@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
@@ -20,7 +21,6 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #if defined(__linux__)
@@ -60,7 +60,7 @@ struct SourceHash {
 		uint64_t h = s.index_address;
 		for (const uint64_t v: {uint64_t {s.index_count}, s.position_address, uint64_t {s.position_stride},
 		                        uint64_t {static_cast<uint32_t>(s.vertex_offset)}, uint64_t {s.shadow},
-		                        uint64_t {s.reorder}}) {
+		                        uint64_t {s.reorder}, uint64_t {s.snorm16}}) {
 			h = (h ^ v) * 0x9e3779b97f4a7c15ull;
 			h ^= h >> 29u;
 		}
@@ -79,12 +79,91 @@ struct Job {
 	bool                  readable     = false;
 	float                 runs_before  = 0; // reorder: vertex shader runs per triangle
 	float                 runs_after   = 0;
+	uint64_t              hash         = 0; // of the corners' positions; scene lists
+	// The lists of one surface; the fields above stay unused, except hash: the expected one.
+	std::vector<Source>                group;
+	std::vector<std::vector<uint32_t>> group_indices;
 };
 
 uint32_t IndexBytes(vk::IndexType type) { return type == vk::IndexType::eUint16 ? 2u : 4u; }
 
+uint32_t PositionBytes(const Source& source) { return source.snorm16 ? 8u : 12u; }
+
+MeshDecimate::Position ReadPosition(const Source& source, const uint8_t* data) {
+	if (source.snorm16) {
+		std::array<int16_t, 3> v {};
+		std::memcpy(v.data(), data, sizeof(v));
+		const auto value = [](int16_t x) { return std::max(static_cast<float>(x) / 32767.0f, -1.0f); };
+		return {value(v[0]), value(v[1]), value(v[2])};
+	}
+	MeshDecimate::Position p;
+	std::memcpy(&p, data, sizeof(p));
+	return {p.x + 0.0f, p.y + 0.0f, p.z + 0.0f};
+}
+
+// The list and the position of every corner; false if the guest data cannot be used.
+bool ReadCorners(const Source& source, std::vector<uint32_t>& indices, std::vector<MeshDecimate::Position>& corners,
+                 uint64_t& vertex_begin, uint64_t& vertex_bytes) {
+	const auto           width = IndexBytes(source.index_type);
+	std::vector<uint8_t> raw(size_t {source.index_count} * width);
+	if (!LibKernel::Memory::TryReadBacking(source.index_address, raw.data(), raw.size())) return false;
+	indices.assign(source.index_count, 0);
+	uint32_t low = UINT32_MAX, high = 0;
+	for (uint32_t i = 0; i < source.index_count; i++) {
+		std::memcpy(&indices[i], raw.data() + size_t {i} * width, width);
+		low  = std::min(low, indices[i]);
+		high = std::max(high, indices[i]);
+	}
+	const auto first = int64_t {low} + source.vertex_offset, last = int64_t {high} + source.vertex_offset;
+	if (first < 0 || last >= source.position_count || high - low > (1u << 20u)) return false;
+	vertex_begin = source.position_address + static_cast<uint64_t>(first) * source.position_stride;
+	vertex_bytes = uint64_t {high - low} * source.position_stride + PositionBytes(source);
+	raw.resize(vertex_bytes);
+	if (!LibKernel::Memory::TryReadBacking(vertex_begin, raw.data(), raw.size())) return false;
+	corners.resize(indices.size());
+	for (size_t i = 0; i < indices.size(); i++) {
+		corners[i] = ReadPosition(source, raw.data() + size_t {indices[i] - low} * source.position_stride);
+	}
+	return true;
+}
+
+uint64_t HashCorners(const std::vector<MeshDecimate::Position>& corners) {
+	uint64_t h = corners.size();
+	for (const auto& p: corners) {
+		for (const float v: {p.x, p.y, p.z}) {
+			h = (h ^ std::bit_cast<uint32_t>(v)) * 0x9e3779b97f4a7c15ull;
+			h ^= h >> 29u;
+		}
+	}
+	return h;
+}
+
+void RunGroup(Job& job) {
+	std::vector<std::vector<uint32_t>>  lists(job.group.size());
+	std::vector<MeshDecimate::Position> corners;
+	uint64_t                            begin = 0, bytes = 0;
+	for (size_t i = 0; i < job.group.size(); i++) {
+		if (!ReadCorners(job.group[i], lists[i], corners, begin, bytes) || HashCorners(corners) != job.hash) return;
+	}
+	job.readable      = true;
+	job.group_indices = MeshDecimate::DecimateTogether(lists, corners, job.options);
+	if (!job.group_indices.empty() && job.group_indices[0].size() * 10 > corners.size() * 9) job.group_indices.clear();
+}
+
 void Run(Job& job) {
+	if (!job.group.empty()) {
+		RunGroup(job);
+		return;
+	}
 	const auto& source = job.source;
+	if (!source.shadow && !source.reorder) {
+		// Scene lists only find out here which others draw the same surface.
+		std::vector<uint32_t>               indices;
+		std::vector<MeshDecimate::Position> corners;
+		job.readable = ReadCorners(source, indices, corners, job.vertex_begin, job.vertex_bytes);
+		if (job.readable) job.hash = HashCorners(corners);
+		return;
+	}
 	const auto  width  = IndexBytes(source.index_type);
 	std::vector<uint8_t> raw(size_t {source.index_count} * width);
 	if (!LibKernel::Memory::TryReadBacking(source.index_address, raw.data(), raw.size())) return;
@@ -112,12 +191,12 @@ void Run(Job& job) {
 	if (first < 0 || last >= source.position_count || high - low > (1u << 20u)) return;
 	const auto count = high - low + 1u;
 	job.vertex_begin = source.position_address + static_cast<uint64_t>(first) * source.position_stride;
-	job.vertex_bytes = uint64_t {count - 1u} * source.position_stride + sizeof(MeshDecimate::Position);
+	job.vertex_bytes = uint64_t {count - 1u} * source.position_stride + PositionBytes(source);
 	raw.resize(job.vertex_bytes);
 	if (!LibKernel::Memory::TryReadBacking(job.vertex_begin, raw.data(), raw.size())) return;
 	std::vector<MeshDecimate::Position> positions(count);
 	for (uint32_t i = 0; i < count; i++) {
-		std::memcpy(&positions[i], raw.data() + size_t {i} * source.position_stride, sizeof(positions[i]));
+		positions[i] = ReadPosition(source, raw.data() + size_t {i} * source.position_stride);
 	}
 	for (auto& index: indices) index -= low;
 	job.readable = true;
@@ -147,7 +226,8 @@ int64_t Mode() {
 }
 
 struct Cache::Impl {
-	enum class State : uint8_t { Waiting, Working, Reduced, Full };
+	// Known: a scene list whose corners were hashed, Reduced with its group or not at all.
+	enum class State : uint8_t { Waiting, Working, Known, Reduced, Full };
 
 	struct Entry {
 		State    state   = State::Waiting;
@@ -156,6 +236,9 @@ struct Cache::Impl {
 		uint32_t clock   = 0;
 		uint64_t vertex_begin = 0;
 		uint64_t vertex_bytes = 0;
+		uint64_t hash    = 0;
+		uint32_t used    = 0; // flip of the last draw
+		uint8_t  roles   = 0;
 		Reduced  reduced;
 	};
 
@@ -170,7 +253,23 @@ struct Cache::Impl {
 	static constexpr uint8_t  MaxChanges = 3;
 
 	std::unordered_map<Source, Entry, SourceHash> entries;
-	std::unordered_set<uint64_t>                  whole; // folded position addresses
+	// Scene lists by size. Two passes over one surface have lists of one size, so what is not
+	// settled for a size is not reduced at all.
+	struct Size {
+		std::vector<Source> lists;
+		uint32_t            blocked = 0; // flip of the last draw of this size that cannot be reduced
+		bool                has_blocked = false;
+		bool                usable      = false;
+	};
+	struct Group {
+		std::vector<Source> members;
+		bool                working = false;
+	};
+	static constexpr uint32_t Alive = 120; // flips
+	std::unordered_map<uint32_t, Size>            sizes;
+	std::unordered_map<uint64_t, Group>           groups; // by hash
+	uint32_t                                      planned = 0;
+	bool                                          dirty   = false;
 	std::vector<Chunk>                            chunks;
 	std::vector<std::pair<uint64_t, std::vector<Chunk>>> retired; // with the tick that last used them
 	std::array<int64_t, 3>                        settings {-1, -1, -1};
@@ -217,6 +316,8 @@ struct Cache::Impl {
 
 	void Reset(RenderContext& context) {
 		entries.clear();
+		sizes.clear();
+		groups.clear();
 		generation++;
 		if (!chunks.empty()) {
 			retired.emplace_back(context.GetCommandScheduler().CurrentTick(), std::move(chunks));
@@ -226,9 +327,9 @@ struct Cache::Impl {
 		queue.clear();
 	}
 
-	bool Store(RenderContext& context, Entry& entry, const Job& job) {
-		const auto width = IndexBytes(job.source.index_type);
-		const auto bytes = job.indices.size() * width;
+	bool Store(RenderContext& context, Entry& entry, vk::IndexType type, const std::vector<uint32_t>& indices) {
+		const auto width = IndexBytes(type);
+		const auto bytes = indices.size() * width;
 		if (bytes > ChunkBytes) return false;
 		if (chunks.empty() || chunks.back().used + bytes > ChunkBytes) {
 			if (chunks.size() == MaxChunks) return false;
@@ -239,11 +340,102 @@ struct Cache::Impl {
 		}
 		auto& chunk = chunks.back();
 		auto* out   = chunk.buffer->Mapped().data() + chunk.used;
-		for (size_t i = 0; i < job.indices.size(); i++) std::memcpy(out + i * width, &job.indices[i], width);
+		for (size_t i = 0; i < indices.size(); i++) std::memcpy(out + i * width, &indices[i], width);
 		chunk.buffer->Flush(chunk.used, bytes);
-		entry.reduced = {chunk.buffer->Handle(), chunk.used, static_cast<uint32_t>(job.indices.size())};
+		entry.reduced = {chunk.buffer->Handle(), chunk.used, static_cast<uint32_t>(indices.size())};
 		chunk.used += (bytes + 63u) & ~uint64_t {63u};
 		return true;
+	}
+
+	void FinishGroup(RenderContext& context, const Job& job) {
+		const auto group = groups.find(job.hash);
+		if (group == groups.end() || group->second.members != job.group) return;
+		group->second.working = false;
+		dirty                 = true;
+		bool good             = job.readable;
+		for (const auto& source: job.group) {
+			const auto found = entries.find(source);
+			good = good && found != entries.end() && found->second.state == State::Known && found->second.hash == job.hash;
+		}
+		for (size_t i = 0; i < job.group.size(); i++) {
+			const auto found = entries.find(job.group[i]);
+			if (found == entries.end()) continue;
+			auto& entry   = found->second;
+			entry.reduced = {};
+			if (good && !job.group_indices.empty()) {
+				good = Store(context, entry, job.group[i].index_type, job.group_indices[i]);
+			}
+			if (good) entry.state = State::Reduced; // a count of zero: the whole list, in every pass
+		}
+		if (good) return;
+		// Whole in every pass. The group stays, so that it is not tried again before its data changes.
+		for (const auto& source: job.group) {
+			const auto found = entries.find(source);
+			if (found == entries.end() || found->second.state != State::Reduced) continue;
+			found->second.state   = State::Known;
+			found->second.reduced = {};
+		}
+	}
+
+	// Which sizes may be reduced in the next frame, and work for the groups that are new.
+	void Plan() {
+		dirty   = false;
+		planned = flip;
+		for (auto& [count, size]: sizes) {
+			size.usable = false;
+			if (size.has_blocked && flip - size.blocked < Alive) continue;
+			std::unordered_map<uint64_t, std::pair<uint8_t, std::vector<Source>>> found;
+			bool settled = !size.lists.empty();
+			for (const auto& source: size.lists) {
+				const auto& entry = entries.at(source);
+				if (flip - entry.used >= Alive) continue;
+				if (entry.state != State::Known && entry.state != State::Reduced) {
+					settled = false;
+					break;
+				}
+				auto& [roles, members] = found[entry.hash];
+				roles |= entry.roles;
+				members.push_back(source);
+			}
+			if (!settled) continue;
+			// A pass without its partner: the partner has other positions or is not a list at all.
+			for (const auto& [hash, value]: found) {
+				const auto roles = value.first;
+				if (((roles & RoleDepth) != 0 && (roles & (RoleColor | RoleEqual)) == 0) ||
+				    ((roles & RoleEqual) != 0 && (roles & RoleDepth) == 0)) {
+					settled = false;
+				}
+			}
+			if (!settled) continue;
+			size.usable = true;
+			for (const auto& [hash, value]: found) {
+				const auto& members = value.second;
+				auto&       group   = groups[hash];
+				const bool  covered = std::ranges::all_of(members, [&](const Source& source) {
+					return std::ranges::find(group.members, source) != group.members.end();
+				});
+				if (covered) {
+					size.usable = size.usable && !group.working;
+					continue;
+				}
+				size.usable = false;
+				if (group.working) continue;
+				const std::lock_guard lock(mutex);
+				if (queue.size() >= MaxQueued) {
+					dirty = true;
+					continue;
+				}
+				for (const auto& source: members) entries.at(source).state = State::Known;
+				group = {.members = members, .working = true};
+				Job job {.options    = {.relative_error = static_cast<float>(settings[0]) / 10000.0f,
+				                        .edge_error     = static_cast<float>(settings[2]) / 100.0f},
+				         .generation = generation};
+				job.hash  = hash;
+				job.group = members;
+				queue.push_back(std::move(job));
+				wake.notify_one();
+			}
+		}
 	}
 
 	// Between two frames, so that the depth and the colour pass of one frame agree.
@@ -265,8 +457,13 @@ struct Cache::Impl {
 			ready.swap(done);
 		}
 		for (const auto& job: ready) {
+			if (job.generation != generation) continue;
+			if (!job.group.empty()) {
+				FinishGroup(context, job);
+				continue;
+			}
 			const auto found = entries.find(job.source);
-			if (job.generation != generation || found == entries.end()) continue;
+			if (found == entries.end()) continue;
 			auto& entry        = found->second;
 			if (job.source.reorder && job.readable) {
 				const auto triangles = job.source.index_count / 3.0;
@@ -276,17 +473,28 @@ struct Cache::Impl {
 			}
 			entry.vertex_begin = job.vertex_begin;
 			entry.vertex_bytes = job.vertex_bytes;
-			entry.state = job.readable && !job.indices.empty() && Store(context, entry, job) ? State::Reduced : State::Full;
+			if (!job.source.shadow && !job.source.reorder) {
+				entry.hash  = job.hash;
+				entry.state = job.readable ? State::Known : State::Full;
+				dirty       = true;
+				continue;
+			}
+			entry.state = job.readable && !job.indices.empty() &&
+			                      Store(context, entry, job.source.index_type, job.indices)
+			                  ? State::Reduced
+			                  : State::Full;
 		}
+		if (dirty || flip - planned >= 30u) Plan();
 		if (now - reported >= 300u) {
 			reported = now;
-			size_t reduced = 0, full = 0;
+			size_t reduced = 0, full = 0, usable = 0;
+			for (const auto& [count, size]: sizes) usable += size.usable;
 			for (const auto& [source, entry]: entries) {
 				reduced += entry.state == State::Reduced;
 				full += entry.state == State::Full;
 			}
-			Log::PrintfAlways("[AUTO_LOD] lists=%zu reduced=%zu full=%zu chunks=%zu draws=%llu indices=%llu of %llu\n",
-			                  entries.size(), reduced, full, chunks.size(), static_cast<unsigned long long>(draws),
+			Log::PrintfAlways("[AUTO_LOD] lists=%zu reduced=%zu full=%zu sizes=%zu usable=%zu groups=%zu chunks=%zu draws=%llu indices=%llu of %llu\n",
+			                  entries.size(), reduced, full, sizes.size(), usable, groups.size(), chunks.size(), static_cast<unsigned long long>(draws),
 			                  static_cast<unsigned long long>(drawn), static_cast<unsigned long long>(original));
 			drawn = original = draws = 0;
 			if (sorted > 0) {
@@ -312,7 +520,7 @@ struct Cache::Impl {
 		};
 		if (!clean(source.index_address, uint64_t {source.index_count} * IndexBytes(source.index_type)) ||
 		    (!source.reorder && !clean(source.position_address,
-		           uint64_t {source.position_count - 1u} * source.position_stride + sizeof(MeshDecimate::Position)))) {
+		           uint64_t {source.position_count - 1u} * source.position_stride + PositionBytes(source)))) {
 			return;
 		}
 		{
@@ -332,18 +540,34 @@ struct Cache::Impl {
 Cache::Cache()  = default;
 Cache::~Cache() = default;
 
-void Cache::KeepWhole(uint64_t position_address) {
-	if (!m_impl) m_impl = std::make_unique<Impl>();
-	auto& whole = m_impl->whole;
-	if (whole.size() >= 65536) whole.clear(); // streamed levels; the next frame fills it again
-	whole.insert(Kernel::AddressFold::Fold(position_address));
+namespace {
+
+int64_t Minimum() {
+	static const auto minimum = Setting("KYTY_AUTO_LOD_MIN", 600);
+	return LiveKnobs::Int("lod_min", minimum);
 }
 
-Reduced Cache::Find(RenderContext& context, const Source& guest) {
-	static const auto minimum = Setting("KYTY_AUTO_LOD_MIN", 600);
-	if (guest.index_count < LiveKnobs::Int("lod_min", minimum) || guest.index_count % 3 != 0 ||
+} // namespace
+
+void Cache::KeepWhole(uint32_t index_count) {
+	if (index_count < Minimum()) return;
+	if (!m_impl) m_impl = std::make_unique<Impl>();
+	auto& size       = m_impl->sizes[index_count];
+	size.blocked     = m_impl->flip;
+	size.has_blocked = true;
+	size.usable      = false;
+}
+
+Reduced Cache::Find(RenderContext& context, const Source& guest, Role role) {
+	const bool scene = !guest.reorder && !guest.shadow;
+	if (scene && (guest.index_count % 3 != 0 || guest.position_count == 0 ||
+	              guest.position_stride < PositionBytes(guest))) {
+		KeepWhole(guest.index_count);
+		return {};
+	}
+	if (guest.index_count < Minimum() || guest.index_count % 3 != 0 ||
 	    (!guest.reorder &&
-	     (guest.position_count == 0 || guest.position_stride < sizeof(MeshDecimate::Position)))) {
+	     (guest.position_count == 0 || guest.position_stride < PositionBytes(guest)))) {
 		return {};
 	}
 	if (!m_impl) m_impl = std::make_unique<Impl>();
@@ -354,8 +578,19 @@ Reduced Cache::Find(RenderContext& context, const Source& guest) {
 	auto source             = guest;
 	source.index_address    = Kernel::AddressFold::Fold(source.index_address);
 	if (!source.reorder) source.position_address = Kernel::AddressFold::Fold(source.position_address);
-	if (!source.reorder && !source.shadow && impl.whole.contains(source.position_address)) return {};
-	auto& entry             = impl.entries[source];
+	const auto [slot, added] = impl.entries.try_emplace(source);
+	auto&      entry         = slot->second;
+	Impl::Size* size         = scene ? &impl.sizes[source.index_count] : nullptr;
+	if (scene) {
+		// Not seen for a while, or in a new role: the plan did not count it.
+		if (added) size->lists.push_back(source);
+		if (added || (entry.roles & role) == 0 || impl.flip - entry.used >= Impl::Alive) {
+			impl.dirty   = true;
+			size->usable = false;
+		}
+		entry.roles |= role;
+		entry.used = impl.flip;
+	}
 	impl.draws++;
 	impl.original += source.index_count;
 	impl.drawn += source.index_count;
@@ -364,13 +599,20 @@ Reduced Cache::Find(RenderContext& context, const Source& guest) {
 		if (static_cast<int32_t>(impl.flip - entry.retry) >= 0 || entry.retry == 0) impl.Start(context, source, entry);
 		return {};
 	}
-	if (entry.state != State::Reduced) return {};
+	if (entry.state != State::Reduced && entry.state != State::Known) return {};
 	if (impl.Changed(source, entry)) {
+		if (scene) {
+			size->usable = false;
+			impl.dirty   = true;
+			impl.groups.erase(entry.hash);
+		}
 		// Data that keeps changing is left alone.
 		entry.state = ++entry.changes >= Impl::MaxChanges ? State::Full : State::Waiting;
 		entry.retry = impl.flip + 30u;
 		return {};
 	}
+	if (scene && (!size->usable || entry.state != State::Reduced)) return {};
+	if (entry.reduced.count == 0) return {};
 	impl.drawn -= source.index_count - entry.reduced.count;
 	return entry.reduced;
 }

@@ -1620,3 +1620,10 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 145 (this change): live knob flip_early (KYTY_FLIP_EARLY, off by default) shows a frame when it is ready instead of at
   the next 60 Hz vblank; the median frame times were 83.4 and 99.8 ms, 5 and 6 vblanks. Live knob lod_log lists large
   draws once. Not measured yet. No Demon's Souls branch was cut.
+- 145: revision ba2b3855, run 52051646801, artifact 17953575186, APK SHA-256
+  9175e7263c0f5c130abaa296cdc5588fd739ba43b33b672851ba2af0e7aa6f60. flip_early=1: 10.9, 10.9 and 11.1 fps, without it 10.9 to
+  11.1: no gain, stays off. lod_log: the depth pass before the scene has lists and vertex data of its own, with the
+  same number of indices as the colour list; about half of the draws have 16-bit positions, which auto_lod did not read.
+- 146 (this change), auto_lod=1 only, still off by default: scene lists whose corners have the same positions are reduced
+  together, so the depth, the colour and the equal-depth pass keep one shape; a list without its partner stays whole.
+  16-bit normalized positions are read. Not measured yet. No Demon's Souls branch was cut.

@@ -3015,13 +3015,15 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
 	const auto& vertex = state.vertex_info[0];
 	const auto  mode   = AutoLod::Mode();
 	LogLodDraw(primitive, draw, emit, state, source, hw);
-	if (mode == 0 || primitive != Prospero::PrimitiveType::kTriList || !draw.IsIndexed() ||
-	    source.host_data != nullptr || source.address == 0 || vertex.resources_num == 0 ||
-	    vertex.stage.program->stage != ShaderType::Vertex ||
-	    (state.ps_active && state.ps_input_info.object_primitive_id)) {
-		return {};
-	}
+	if (mode == 0 || primitive != Prospero::PrimitiveType::kTriList || !draw.IsIndexed()) return {};
+	const bool depth_only = state.color_count == 0 && state.depth_info.image_id;
+	const auto extent     = state.depth_info.desc.info.extent;
+	const bool shadow     = depth_only && extent.width == extent.height;
+	const bool readable   = source.host_data == nullptr && source.address != 0 && vertex.resources_num != 0 &&
+	                      vertex.stage.program->stage == ShaderType::Vertex &&
+	                      !(state.ps_active && state.ps_input_info.object_primitive_id);
 	if (mode == 2) {
+		if (!readable) return {};
 		// Blended surfaces depend on the order of their triangles.
 		for (uint32_t i = 0; i < state.color_count; i++) {
 			if (hw.GetBlendControl(state.color_info[i].target_slot).enable) return {};
@@ -3031,32 +3033,30 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
 		                            .index_type    = source.type,
 		                            .reorder       = true});
 	}
-	const auto& position = vertex.resources[0];
-	const auto  format   = position.Format();
-	if (vertex.resources_dst[0].fetch_index != 0 || (format != Prospero::BufferFormat::k32_32_32Float &&
-	                                                 format != Prospero::BufferFormat::k32_32_32_32Float)) {
+	const auto position = readable ? vertex.resources[0] : ShaderBufferResource {};
+	const auto format   = position.Format();
+	const bool snorm16  = format == Prospero::BufferFormat::k16_16_16_16SNorm;
+	const auto& depth_control = hw.GetDepthControl();
+	const bool equal = !depth_only && depth_control.z_enable && depth_control.zfunc == 2u;
+	// Colour over an existing surface without a depth of its own: its partner is not known.
+	const bool overlay = !depth_only && depth_control.z_enable && !depth_control.z_write_enable && !equal;
+	if (!readable || overlay || vertex.resources_dst[0].fetch_index != 0 ||
+	    (!snorm16 && format != Prospero::BufferFormat::k32_32_32Float &&
+	     format != Prospero::BufferFormat::k32_32_32_32Float)) {
+		if (!shadow) cache.KeepWhole(draw.index_count);
 		return {};
 	}
-	const bool depth_only = state.color_count == 0 && state.depth_info.image_id;
-	const auto extent     = state.depth_info.desc.info.extent;
-	const bool shadow     = depth_only && extent.width == extent.height;
-	// A surface drawn into depth first and coloured where its depth is equal must keep one shape in
-	// both passes, and the passes use lists of their own: leave both alone (they turned black).
-	static const bool all = std::getenv("KYTY_AUTO_LOD_ALL") != nullptr;
-	const auto&       depth_control = hw.GetDepthControl();
-	if (!all && ((depth_only && !shadow) || (!depth_only && depth_control.z_enable &&
-	               (!depth_control.z_write_enable || depth_control.zfunc == 2u)))) { // 2: equal
-		cache.KeepWhole(position.Base48());
-		return {};
-	}
-	return cache.Find(context, {.index_address    = source.address,
-	                            .index_count      = draw.index_count,
-	                            .index_type       = source.type,
-	                            .position_address = position.Base48(),
-	                            .position_stride  = position.Stride(),
-	                            .position_count   = position.NumRecords(),
-	                            .vertex_offset    = emit.vertex_offset,
-	                            .shadow           = shadow});
+	return cache.Find(context,
+	                  {.index_address    = source.address,
+	                   .index_count      = draw.index_count,
+	                   .index_type       = source.type,
+	                   .position_address = position.Base48(),
+	                   .position_stride  = position.Stride(),
+	                   .position_count   = position.NumRecords(),
+	                   .vertex_offset    = emit.vertex_offset,
+	                   .shadow           = shadow,
+	                   .snorm16          = snorm16},
+	                  depth_only ? AutoLod::RoleDepth : equal ? AutoLod::RoleEqual : AutoLod::RoleColor);
 }
 
 // KYTY_ASTRO_FOLIAGE_KEEP=<percent> (live knob plant_keep): Astro Bot's plant meshes are drawn with

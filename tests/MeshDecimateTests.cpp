@@ -84,8 +84,38 @@ void TestReorder() {
 	Check(sorted(Reorder(odd, 4, 24)) == sorted(odd), "repeated and degenerate triangles stay");
 }
 
+// A depth list with one vertex per position and a colour list with a seam, over one surface.
+static void TestTogether() {
+	const auto shape = [](float x, float y) { return 0.1f * std::sin(x * 5) * std::cos(y * 4); };
+	const auto color = Grid(32, shape, true);
+	std::vector<Position> corners;
+	for (const auto v: color.indices) corners.push_back(color.positions[v]);
+	std::vector<Position> depth_positions;
+	std::vector<uint32_t> depth;
+	for (const auto& p: corners) {
+		const auto at = std::find(depth_positions.begin(), depth_positions.end(), p);
+		depth.push_back(static_cast<uint32_t>(at - depth_positions.begin()));
+		if (at == depth_positions.end()) depth_positions.push_back(p);
+	}
+	Check(depth_positions.size() < color.positions.size(), "the depth list has no seam");
+	const std::vector<std::vector<uint32_t>> lists {depth, color.indices};
+	const auto out = DecimateTogether(lists, corners, {});
+	Check(out.size() == 2 && !out[0].empty() && out[0].size() == out[1].size(), "both lists get one size");
+	std::printf("together: %zu -> %zu indices\n", corners.size(), out[0].size());
+	Check(out[0].size() * 2 < corners.size(), "both lists shrink");
+	for (size_t i = 0; i < out[0].size(); i++) {
+		Check(depth_positions[out[0][i]] == color.positions[out[1][i]], "both lists have the same corners");
+	}
+	const auto left = [](uint32_t v) { return v % 34 <= 16; };
+	for (size_t i = 0; i < out[1].size(); i += 3) {
+		Check(left(out[1][i]) == left(out[1][i + 1]) && left(out[1][i]) == left(out[1][i + 2]), "the seam holds");
+	}
+	Check(DecimateTogether(std::vector<std::vector<uint32_t>> {depth, {0, 1, 2}}, corners, {}).empty(), "unequal sizes");
+}
+
 int main() {
 	TestReorder();
+	TestTogether();
 	const auto flat = Grid(64, [](float, float) { return 0.0f; });
 	const auto less = Decimate(flat.indices, flat.positions, {});
 	std::printf("flat: %zu -> %zu indices\n", flat.indices.size(), less.size());

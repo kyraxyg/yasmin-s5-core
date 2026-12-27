@@ -280,6 +280,39 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 	return out.size() < indices.size() ? out : std::vector<uint32_t> {};
 }
 
+// The same for several lists that draw one surface: corner i of every list lies at corners[i]. Each
+// gets the same triangles in the same order, so that passes which compare depths still agree.
+// Empty when nothing could be removed.
+inline std::vector<std::vector<uint32_t>> DecimateTogether(std::span<const std::vector<uint32_t>> lists,
+                                                           std::span<const Position> corners,
+                                                           const Options& options) {
+	if (lists.empty()) return {};
+	for (const auto& list: lists) {
+		if (list.size() != corners.size()) return {};
+	}
+	// A joint vertex for every combination of the lists' vertices; source[j] is a corner that has it.
+	std::vector<uint32_t> joint(corners.size()), source;
+	for (const auto& list: lists) {
+		std::unordered_map<uint64_t, uint32_t> ids;
+		source.clear();
+		for (uint32_t i = 0; i < corners.size(); i++) {
+			const auto [entry, added] =
+			    ids.try_emplace(uint64_t {joint[i]} << 32u | list[i], static_cast<uint32_t>(source.size()));
+			if (added) source.push_back(i);
+			joint[i] = entry->second;
+		}
+	}
+	std::vector<Position> positions(source.size());
+	for (size_t j = 0; j < source.size(); j++) positions[j] = corners[source[j]];
+	const auto reduced = Decimate(joint, positions, options);
+	if (reduced.empty()) return {};
+	std::vector<std::vector<uint32_t>> out(lists.size(), std::vector<uint32_t>(reduced.size()));
+	for (size_t k = 0; k < lists.size(); k++) {
+		for (size_t i = 0; i < reduced.size(); i++) out[k][i] = lists[k][source[reduced[i]]];
+	}
+	return out;
+}
+
 // Vertex shader runs per triangle with a first-in-first-out vertex cache of `size` entries.
 inline float CacheMissRatio(std::span<const uint32_t> indices, uint32_t vertices, uint32_t size) {
 	std::vector<uint32_t> stamp(vertices);

@@ -39,9 +39,14 @@ struct Source {
 	int32_t       vertex_offset    = 0;
 	bool          shadow           = false;
 	bool          reorder          = false; // sort only; the position fields stay zero
+	bool          snorm16          = false; // four 16-bit signed normalized values instead of floats
 
 	bool operator==(const Source&) const = default;
 };
+
+// What a pass does with the depth of the surface. Lists of one surface share their triangles:
+// a depth pass, the colour pass that tests against it and the one that wants equal depth.
+enum Role : uint8_t { RoleDepth = 1, RoleColor = 2, RoleEqual = 4 };
 
 struct Reduced {
 	vk::Buffer     buffer = nullptr;
@@ -58,11 +63,12 @@ public:
 	Cache& operator=(const Cache&) = delete;
 
 	// Call after the draw's vertex and index buffers were obtained from the buffer cache.
-	[[nodiscard]] Reduced Find(RenderContext& context, const Source& source);
+	// role is ignored for shadows.
+	[[nodiscard]] Reduced Find(RenderContext& context, const Source& source, Role role = RoleColor);
 
-	// Colour draws of these positions keep their triangles from now on: a pass that is not reduced
-	// draws the same surface.
-	void KeepWhole(uint64_t position_address);
+	// A draw into the scene that cannot be reduced: other lists of this size may be the same surface
+	// in another pass, so they keep their triangles too.
+	void KeepWhole(uint32_t index_count);
 
 private:
 	struct Impl;
