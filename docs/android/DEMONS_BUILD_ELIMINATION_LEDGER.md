@@ -1637,3 +1637,7 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   the copy faulted, and the fault waited for the record thread, which wanted the lock.
 - 147 (this change): PPSA21567 starts with KYTY_GPU_FAN=1 and KYTY_AUTO_LOD=1 (10/10/50); the probe copies without its
   lock. PPSA01341 keeps KYTY_GPU_FAN=0. No Demon's Souls branch was cut.
+- 148: 147 was replaced by this one before its build ended, so it holds the changes of 147 too. With the fan-out on, every queued dispatch counted as a write to
+  anywhere, so WAIT_REG_MEM drained the recorder (~120 a frame), as did DMA_DATA (~32) and occlusion dumps (~16). They no longer do
+  (KYTY_FAN_QUEUE=0 / live fan_queue=0 brings it back). Astro Bot skips the scalar overlap audit, an assertion that was most of PrepareBindingWrites
+  (6 % of the record thread). Checked with tests/PendingRangedWriteTests.cpp; not measured yet. No Demon's Souls branch was cut.
