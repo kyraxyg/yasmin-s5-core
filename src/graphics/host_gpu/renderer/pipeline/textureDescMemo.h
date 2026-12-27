@@ -6,6 +6,7 @@
 #include "graphics/shader/recompiler/ir/ShaderIR.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
@@ -37,6 +38,8 @@ public:
 		ShaderRecompiler::IR::ImageResource   resource;
 		TextureDescEntry                      entry;
 		TextureCache::UniqueImageHint          owner;
+		TextureCache::LookupProof              proof;       // KYTY_BIND_FAST
+		uint64_t                              version = 0; // names this content of `entry`, never reused
 	};
 
 	// The slots of one program (resized to `count`). Valid until the next SlotsFor or Clear.
@@ -55,6 +58,9 @@ public:
 		slot.resource = resource;
 		slot.entry    = std::move(entry);
 		slot.owner    = {};
+		slot.proof    = {};
+		static std::atomic<uint64_t> versions {0};
+		slot.version = versions.fetch_add(1, std::memory_order_relaxed) + 1;
 		return slot.entry;
 	}
 

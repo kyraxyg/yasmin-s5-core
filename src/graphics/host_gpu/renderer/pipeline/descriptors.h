@@ -38,6 +38,8 @@ struct TextureBinding {
 	std::vector<vk::ImageView> mip_views;
 	// image_id is the texture cache's 1x1 placeholder for an unbound texture (no nullDescriptor).
 	bool placeholder = false;
+	// KYTY_BIND_FAST: `desc` still is this TextureDescMemo content (0: not known).
+	uint64_t desc_version = 0;
 };
 
 struct PreparedBindings {

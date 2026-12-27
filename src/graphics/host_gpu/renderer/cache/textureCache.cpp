@@ -2835,7 +2835,19 @@ static bool MatchesStencilPlane(const ImageDescT& desc, const Image& plane, cons
         desc.info.guest_format == Prospero::BufferFormat::k8UInt;
 }
 
-ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageHint* hint) {
+bool TextureCache::UseProven(const LookupProof& proof) {
+	std::scoped_lock lock {m_lock};
+	if (proof.epoch == 0 || proof.epoch != m_image_registration_epoch.load(std::memory_order_relaxed)) {
+		return false;
+	}
+	auto& image              = m_slot_images[proof.image];
+	image.tick_accessed_last = m_scheduler.CurrentTick();
+	TouchImage(image);
+	return true;
+}
+
+ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageHint* hint, LookupProof* proof) {
+	if (proof != nullptr) *proof = {};
 	auto& command = m_scheduler.Current();
 	if (command.IsInvalid()) {
 		EXIT("TextureCache: image lookup requires a valid command buffer\n");
@@ -2897,6 +2909,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageH
 			}
 		}
 		const bool used_hint = bool(result);
+		const auto hinted    = result;
 		const auto candidates = used_hint ? ImageIds {} :
 		    FindImagesInRegion(desc.info.data.address, desc.info.data.size, false);
 		bool block_alias = false;
@@ -3126,6 +3139,15 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageH
 		}
 		image.tick_accessed_last = m_scheduler.CurrentTick();
 		TouchImage(image);
+		// Only what every shortcut above already relies on: one sole owner with the same backing (or the
+		// memo's answer), an ordinary color image without metadata, seen through the view that was asked for.
+		if (proof != nullptr && ((used_hint && result == hinted) || (single_exact_owner && !used_hint)) &&
+		    view_mip < 0 && view_layer < 0 && desc.absent_levels == 0 && desc.type == BindingType::Texture &&
+		    desc.info.metadata.kind == ImageMetadataKind::None && !desc.info.IsDepth() && !desc.info.HasStencil() &&
+		    !ViewPlacementEnabled() && image.registered && !image.depth_id && !image.info.IsDepth() &&
+		    !image.info.HasStencil() && epoch == m_image_registration_epoch.load(std::memory_order_relaxed)) {
+			*proof = {epoch, result};
+		}
 	}
 	MaterializeColorClear(result, desc, metadata_base_layer);
 	if (desc.type == BindingType::VideoOut &&

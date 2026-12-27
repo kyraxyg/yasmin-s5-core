@@ -1763,3 +1763,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 163 (this change), both default off: KYTY_BUDGET_LATCH=1 / live budget_latch=1 keeps a reduced GPU memory budget until 2 GB are
   available again, as PPSA24156 and PPSA01341 already do; KYTY_BIND_REPEAT=1 / live bind_repeat=1 counts how many prepared
   stages repeat the previous frame's (a measurement). Not measured yet. No Demon's Souls branch was cut.
+  Revision 1c420871, run 52112209974, artifact 17978210380, APK SHA-256
+  730e94d4dc271bc649acf4aa7cae46bd01d48e5869297d8577f242b2bef2be92. With budget_latch=1 one start, in the level, 0.6 GB free at least; the
+  budget stayed at 3.9 GiB and the level ran at 11.3 to 11.7 fps as before. One start proves nothing about the kills.
+  Instructions of the record thread per queued item: 114,300 and 113,000 without the small memos, 112,600 with image_memo=1, 109,900
+  with bind-memo=11, 111,400 with state-shadow=7, 104,800 and 108,700 with all three (6 % less); fps the same within its spread.
+  bind_repeat: 8,580 stages with 44,700 images per frame; 90 % of the stages have the images and samplers of an earlier stage
+  of the same program in the same frame, 20 % the same buffers, 8 % the same everything.
+- 164 (this change): KYTY_BIND_FAST=1 / live bind_fast=1 (default off; 2 checks every hit against the full path): a sampled texture whose
+  descriptor its program saw last keeps its translation and its image while no image is registered or retired. Ordinary color
+  images without metadata and with one possible owner only. Not measured yet. No Demon's Souls branch was cut.

@@ -887,6 +887,17 @@ const char* DeferredDsCounterRefusal(RenderContext& context,
     return nullptr;
 }
 
+// KYTY_BIND_FAST (live knob bind_fast; 1 on, 2 on with every hit checked against the full path; default
+// off): a sampled texture whose descriptor is the one its program saw last, and whose image the
+// texture cache proved to be the only answer, skips the translation, its checks and the lookup.
+static int64_t BindFastMode() {
+	static const int64_t start = [] {
+		const char* value = std::getenv("KYTY_BIND_FAST");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+	return LiveKnobs::Int("bind_fast", start);
+}
+
 void RenderExecutor::ResolveTexture(const ShaderRecompiler::IR::ImageResource&   resource,
                                     const ShaderRecompiler::IR::DescriptorValue& value,
                                     TextureDescMemo::Slot*                       slot,
@@ -904,12 +915,27 @@ void RenderExecutor::ResolveTexture(const ShaderRecompiler::IR::ImageResource&  
 	if (resource.atomic64 && !m_context.GetGraphics().shader_image_int64_atomics_enabled) {
 		EXIT("64-bit image atomics require shaderImageInt64Atomics\n");
 	}
-	auto descriptor = DecodeNativeDescriptor<ShaderTextureResource>(value);
 	const bool storage = resource.written;
+	const auto fast    = slot != nullptr && !storage && !resource.depth_compare ? BindFastMode() : 0;
+	if (fast == 1 && slot->proof.epoch != 0 && TextureDescMemo::Find(*slot, resource, value) != nullptr &&
+	    m_context.GetTextureCache().UseProven(slot->proof)) {
+		if (out.desc_version != slot->version) {
+			out.desc         = slot->entry.desc;
+			out.desc_version = slot->version;
+		}
+		out.image_id    = slot->proof.image;
+		out.image_view  = nullptr;
+		out.layout      = vk::ImageLayout::eUndefined;
+		out.placeholder = false;
+		out.mip_views.clear();
+		return;
+	}
+	auto descriptor = DecodeNativeDescriptor<ShaderTextureResource>(value);
 	if (storage) {
 		ValidateStorageImageResource(resource);
 	}
 
+	out.desc_version = 0;
 	out.image_id    = {};
 	out.image_view  = nullptr;
 	out.layout      = vk::ImageLayout::eUndefined;
@@ -953,7 +979,19 @@ void RenderExecutor::ResolveTexture(const ShaderRecompiler::IR::ImageResource&  
 	// lookup. This also keeps storage, stencil and depth out of the memo.
 	auto* owner = memo_owner && slot && !storage && !out.desc.info.IsDepth() && !out.desc.info.HasStencil()
 	    ? &slot->owner : nullptr;
-	auto       id                  = texture_cache.FindImage(out.desc, shader_conversion, owner);
+	const auto proven = fast == 2 && slot->proof.epoch == texture_cache.ImageRegistrationEpoch() ? slot->proof.image
+	                                                                                             : ImageId {};
+	auto       id                  = texture_cache.FindImage(out.desc, shader_conversion, owner,
+	                                                         fast != 0 ? &slot->proof : nullptr);
+	if (proven) {
+		static uint64_t checked = 0, wrong = 0;
+		const bool      bad     = proven != id || !(out.desc.view_info == slot->entry.desc.view_info) ||
+		                 out.desc.info.data.address != slot->entry.desc.info.data.address;
+		wrong += bad ? 1u : 0u;
+		if ((bad && wrong <= 32u) || (++checked & (checked - 1u)) == 0u) {
+			Log::PrintfAlways("[BIND_FAST] checked=%" PRIu64 " wrong=%" PRIu64 "\n", checked, wrong);
+		}
+	}
 	auto*      image               = &texture_cache.GetImage(id);
 	const bool stencil_association = static_cast<bool>(image->depth_id);
 	if (stencil_association) {
@@ -1305,6 +1343,7 @@ void RenderExecutor::PrepareBindings(const ShaderStageRuntime& runtime,
 			binding.image_id               = {};
 			binding.image_view             = nullptr;
 			binding.desc.info.data.address = 0;
+			binding.desc_version           = 0;
 			binding.layout                 = vk::ImageLayout::eUndefined;
 			binding.mip_views.clear();
 			binding.placeholder            = false;

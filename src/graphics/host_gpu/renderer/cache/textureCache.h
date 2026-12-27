@@ -67,8 +67,17 @@ public:
 	~TextureCache();
 	KYTY_CLASS_NO_COPY(TextureCache);
 
+	// Set by FindImage when the same request finds the same image, with nothing else to do but
+	// UseProven, for as long as no image is registered or retired (KYTY_BIND_FAST).
+	struct LookupProof {
+		uint64_t epoch = 0; // 0: none
+		ImageId  image {};
+	};
+
 	[[nodiscard]] ImageId       FindImage(ImageDesc& desc, bool exact_format = false,
-	                                      UniqueImageHint* hint = nullptr);
+	                                      UniqueImageHint* hint = nullptr, LookupProof* proof = nullptr);
+	// The use FindImage would note for the image; false when the proof has expired.
+	[[nodiscard]] bool          UseProven(const LookupProof& proof);
 	void                        UpdateImage(ImageId id);
 	[[nodiscard]] ImageId       FindImageFromRange(uint64_t address, uint64_t size,
 	                                               bool ensure_valid = true);
