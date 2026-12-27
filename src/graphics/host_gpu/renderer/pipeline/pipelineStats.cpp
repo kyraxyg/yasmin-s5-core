@@ -125,13 +125,13 @@ std::vector<std::string> ParseSpec(std::string_view spec) {
 }
 
 bool Matches(std::span<const std::string> prefixes, uint64_t guest_hash) {
-	char hex[17];
-	std::snprintf(hex, sizeof(hex), "%016" PRIx64, guest_hash);
-	const std::string_view text(hex, 16);
+	// Runs for every draw (skip lists), so the digits are compared without formatting the hash.
+	constexpr std::string_view digits = "0123456789abcdef";
 	for (const auto& prefix: prefixes) {
-		if (text.starts_with(prefix)) {
-			return true;
-		}
+		if (prefix.size() > 16) continue;
+		size_t i = 0;
+		while (i < prefix.size() && prefix[i] == digits[(guest_hash >> (60 - 4 * i)) & 15u]) ++i;
+		if (i == prefix.size()) return true;
 	}
 	return false;
 }

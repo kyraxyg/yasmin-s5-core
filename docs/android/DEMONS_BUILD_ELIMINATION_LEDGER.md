@@ -1641,3 +1641,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   anywhere, so WAIT_REG_MEM drained the recorder (~120 a frame), as did DMA_DATA (~32) and occlusion dumps (~16). They no longer do
   (KYTY_FAN_QUEUE=0 / live fan_queue=0 brings it back). Astro Bot skips the scalar overlap audit, an assertion that was most of PrepareBindingWrites
   (6 % of the record thread). Checked with tests/PendingRangedWriteTests.cpp; not measured yet. No Demon's Souls branch was cut.
+- 148: revision 454d54c9, run 52058551332, artifact 17955981211, APK SHA-256
+  8a808d8b28617f7aa01918d53604d59f4659af9e121d123c5412a373b796211c. Level start at debug level basic, means of 16 s: the app's own
+  defaults 11.75 and 11.7 fps, gpu_fan=0 9.75. fan_queue=0 gave 11.8 and 11.9: no gain from the queued packets, although
+  packet drains fell from about 179 to 14 a frame. Three loads at debug level performance did not hang (one of them with nopreamble).
+  GPU clock 1100 MHz all the time, thermal_pwrlevel 0, thermal status 4: heat does not lower the GPU clock.
+  diag_indices=3 took the GPU from 80 to 50 ms a frame and the frame rate stayed at 11: the CPU limits now, the GPU comes right behind it.
+  IR3_SHADER_DEBUG=nopreamble: GPU 90 instead of 80 ms (closed). lod_err=300: 71 ms, no more frames.
+  In the galaxy map one compute program, e507699f (480x270 groups), takes 17 ms a frame.
+- 149 (this change): the built-in skip list no longer formats the shader hash with snprintf for every draw (about 1 % of the
+  record thread). Compared with the old code on 2 million random inputs; not measured yet. No Demon's Souls branch was cut.
