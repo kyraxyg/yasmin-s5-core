@@ -537,20 +537,23 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordEmulatedMesh(
 
 	// The dispatch is recorded on the primary buffer, ahead of the deferred render pass, so
 	// consecutive emulated mesh draws keep sharing one pass (see CommandBuffer::BeginRendering).
-	if (output.reuses_current || CommandBuffer::RenderPassMode(m_context.GetGraphics()) < 2) {
+	// A dispatch that writes guest memory keeps its place among the draws.
+	const auto hoist = source.indirect == nullptr && !HasShaderBufferWrites(mesh_input.stage) ? CommandBuffer::MeshHoist() : 0;
+	const bool ahead = hoist > 0 && buffer.PassDeferred();
+	if (output.reuses_current || (!ahead && CommandBuffer::RenderPassMode(m_context.GetGraphics()) < 2)) {
 		// Earlier draws of this command buffer still read the range being rewritten; draws of
 		// the open pass would otherwise execute after this dispatch.
 		m_context.GetCommandScheduler().EndRendering(PassEnd::Compute);
 	}
-	const auto vk_buffer = buffer.Handle();
 	if (output.reuses_current) {
-		vk_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eVertexInput |
-		                              vk::PipelineStageFlagBits::eVertexShader,
-		                          vk::PipelineStageFlagBits::eComputeShader, {}, 0, nullptr, 0,
-		                          nullptr, 0, nullptr);
+		buffer.Handle().pipelineBarrier(vk::PipelineStageFlagBits::eVertexInput |
+		                                    vk::PipelineStageFlagBits::eVertexShader,
+		                                vk::PipelineStageFlagBits::eComputeShader, {}, 0, nullptr, 0,
+		                                nullptr, 0, nullptr);
 	}
 	PreparedBindings* stage = &mesh_bindings;
 	CommitBindings(buffer, vk::PipelineBindPoint::eCompute, pipeline, std::span {&stage, 1u});
+	const auto vk_buffer = hoist > 1 ? buffer.MeshHandle() : buffer.Handle();
 
 	std::array<uint32_t, PushData::MeshEmulationDrawDwordCount> push {};
 	if (source.indirect != nullptr) {
@@ -595,10 +598,15 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordEmulatedMesh(
 	written.buffer              = output.buffer;
 	written.offset              = output.offset;
 	written.size                = index_offset + sizes.index_bytes;
-	vk_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
-	                          vk::PipelineStageFlagBits::eVertexInput |
-	                              vk::PipelineStageFlagBits::eVertexShader,
-	                          {}, 0, nullptr, 1, &written, 0, nullptr);
+	if (hoist > 1) {
+		buffer.DeferMeshBarrier();
+	} else {
+		vk_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
+		                          vk::PipelineStageFlagBits::eVertexInput |
+		                              vk::PipelineStageFlagBits::eVertexShader,
+		                          {}, 0, nullptr, 1, &written, 0, nullptr);
+	}
+	if (hoist > 0) buffer.DeferNextPass();
 	if (index_offset + sizes.index_bytes >= (16ull << 20u)) {
 		// Large reservations (diagnostic for the Astro Bot GPU hang): shape of the draw.
 		static std::atomic_uint32_t s_large_logged = 0;

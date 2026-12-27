@@ -271,6 +271,16 @@ public:
 	// The secondary command buffer of the open render pass; valid only between BeginRendering
 	// and the next EndRendering.
 	[[nodiscard]] vk::CommandBuffer PassHandle() const;
+	// KYTY_MESH_HOIST (live mesh_hoist), for host render pass mode 0. A pass that a mesh-emulated draw
+	// opens is deferred like in modes 1 and 2, all others stay immediate; dispatches of later mesh
+	// draws then run ahead of the open pass instead of splitting it. 0: off, 1: on, 2: also one
+	// barrier for a run of such dispatches instead of one after each.
+	[[nodiscard]] static int64_t MeshHoist();
+	void               DeferNextPass() const noexcept { m_defer_next_pass = true; }
+	[[nodiscard]] bool PassDeferred() const noexcept { return m_pass_buffer != nullptr; }
+	// For a mesh dispatch that touches nothing an earlier one of the run wrote: its barrier stays pending.
+	[[nodiscard]] vk::CommandBuffer MeshHandle() const;
+	void                            DeferMeshBarrier() const noexcept { m_mesh_barrier_pending = true; }
 	void BindGraphicsPipeline(vk::Pipeline pipeline) const;
 	[[nodiscard]] RecordShadow& StateShadow() const noexcept { return m_record_shadow; }
 	[[nodiscard]] GraphicContext&   GetGraphics() const noexcept { return m_graphics; }
@@ -383,6 +393,8 @@ private:
 	};
 	mutable ComputeHazardSet m_cs_hazards {};
 	mutable bool             m_cs_barrier_pending  = false;
+	mutable bool             m_defer_next_pass      = false;
+	mutable bool             m_mesh_barrier_pending = false;
 	mutable bool             m_cs_pre_barrier_done = false;
 	mutable bool             m_cs_indirect_drained = false;
 	mutable bool             m_has_compute_cmds    = false;

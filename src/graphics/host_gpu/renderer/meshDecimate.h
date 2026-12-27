@@ -29,6 +29,11 @@ struct Options {
 	// Of the extent of the connected piece a vertex belongs to: a paved path is one mesh of many small
 	// stones, and what is little for the path cuts the corners off a stone.
 	float    piece_error    = 0.005f;
+	// Pieces below this share of the mesh's extent stay whole: they are small next to the limits above,
+	// and their bevels, which the collapse removes first, are what makes them look solid.
+	float    whole_piece    = 0.1f;
+	// Cosine of the largest turn of a remaining triangle in one collapse.
+	float    turn_cosine    = 0.9f;
 	uint32_t max_passes     = 24;
 };
 
@@ -148,7 +153,7 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 			const auto  &l = low[find(p)], &h = high[find(p)];
 			const double piece = std::max({h.x - l.x, h.y - l.y, h.z - l.z});
 			const double own   = std::min(limit, piece * options.piece_error);
-			limit2[p]          = own * own;
+			limit2[p]          = piece < extent * options.whole_piece ? -1.0 : own * own; // -1: no collapse
 		}
 	}
 
@@ -286,7 +291,7 @@ inline std::vector<uint32_t> Decimate(std::span<const uint32_t> indices, std::sp
 				if (b == to || c == to || b == c) continue;
 				const auto side = Sub(at[c], at[b]);
 				const auto n0 = Cross(side, Sub(at[from], at[b])), n1 = Cross(side, Sub(at[to], at[b]));
-				possible = Dot(n0, n1) > 0.25f * Length(n0) * Length(n1);
+				possible = Dot(n0, n1) > options.turn_cosine * Length(n0) * Length(n1);
 			}
 			if (!possible) continue;
 			for (uint32_t i = 0; i < variant_count; i++) become[variants[i].first] = variants[i].second;

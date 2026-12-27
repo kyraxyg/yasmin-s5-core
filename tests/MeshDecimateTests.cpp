@@ -172,8 +172,8 @@ int main() {
 				for (const auto v: {first + 2 * Sides, c, n, c + Sides, n + Sides, n, c + Sides, n, c}) path.indices.push_back(v);
 			}
 		}
-		const auto worst = [&](float piece_error, size_t& left) {
-			auto out = Decimate(path.indices, path.positions, {.relative_error = 0.001f, .edge_error = 0.5f, .piece_error = piece_error});
+		const auto worst = [&](float piece_error, float whole, float turn, size_t& left) {
+			auto out = Decimate(path.indices, path.positions, {.relative_error = 0.001f, .edge_error = 0.5f, .piece_error = piece_error, .whole_piece = whole, .turn_cosine = turn});
 			left     = out.size();
 			if (out.empty()) return 1.0f;
 			std::vector<float> top(Stones);
@@ -186,11 +186,12 @@ int main() {
 			return *std::ranges::min_element(top) / (Sides / 2.0f * 0.25f * std::sin(2 * std::numbers::pi_v<float> / Sides));
 		};
 		size_t     before = 0, after = 0;
-		const auto old = worst(1.0f, before), now = worst(Options {}.piece_error, after);
+		const auto old = worst(1.0f, 0.0f, 0.25f, before), now = worst(Options {}.piece_error, 0.0f, Options {}.turn_cosine, after);
 		std::printf("path: %zu indices; old limit %zu, worst stone %.3f; new limit %zu, worst stone %.3f\n", path.indices.size(),
 		            before, old, after, now);
 		Check(old < 0.9f, "the old limit cuts the corners off the stones");
 		Check(now > 0.97f, "the stones stay round");
+		Check(Decimate(path.indices, path.positions, {}).empty(), "small pieces of a large mesh stay whole");
 	}
 
 	Check(Decimate(std::vector<uint32_t> {0, 1, 9, 0, 1, 2}, box, {}).empty(), "an index past the vertices");

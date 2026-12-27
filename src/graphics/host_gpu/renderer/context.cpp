@@ -13,6 +13,7 @@
 #include "graphics/host_gpu/renderer/gpuPipeline.h"
 #include "graphics/host_gpu/renderer/gpuTimer.h"
 #include "graphics/host_gpu/renderer/image/imageView.h"
+#include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/pipeline/shaderResourceBarrier.h"
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/host_gpu/renderer/astroAttachmentReopen.h"
@@ -70,6 +71,21 @@ bool CommandBuffer::IsInvalid() const {
 
 vk::CommandBuffer CommandBuffer::Handle() const {
 	EXIT_IF(IsInvalid());
+	if (m_mesh_barrier_pending) {
+		// Everything but another mesh dispatch: the draws that read the outputs come after this.
+		m_mesh_barrier_pending = false;
+		vk::MemoryBarrier written {};
+		written.srcAccessMask = vk::AccessFlagBits::eShaderWrite;
+		written.dstAccessMask = vk::AccessFlagBits::eIndexRead | vk::AccessFlagBits::eShaderRead;
+		m_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
+		                         vk::PipelineStageFlagBits::eVertexInput | vk::PipelineStageFlagBits::eVertexShader,
+		                         {}, 1, &written, 0, nullptr, 0, nullptr);
+	}
+	return MeshHandle();
+}
+
+vk::CommandBuffer CommandBuffer::MeshHandle() const {
+	EXIT_IF(IsInvalid());
 	if (m_cs_barrier_pending) {
 		FlushPendingComputeBarrier();
 	}
@@ -77,6 +93,14 @@ vk::CommandBuffer CommandBuffer::Handle() const {
 	m_cs_indirect_drained = false;
 	++m_primary_cmd_seq;
 	return m_buffer;
+}
+
+int64_t CommandBuffer::MeshHoist() {
+	static const int64_t start = [] {
+		const char* value = std::getenv("KYTY_MESH_HOIST");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+	return LiveKnobs::Int("mesh_hoist", start);
 }
 
 vk::CommandBuffer CommandBuffer::BindHandle() const {
@@ -228,6 +252,8 @@ void CommandBuffer::Begin() {
 	m_record_shadow.Reset();
 	m_pass_pipeline = nullptr;
 	m_indirect_args_dirty = true;
+	m_defer_next_pass              = false;
+	m_mesh_barrier_pending         = false;
 	m_primary_cmd_seq              = 0;
 	m_compute_access_seq           = 0;
 	m_indirect_fixup_seq           = 0;
@@ -289,6 +315,7 @@ static bool SamePass(const RenderState& open, const RenderState& next) {
 }
 
 void CommandBuffer::BeginRendering(const RenderState& state) const {
+	const bool defer = std::exchange(m_defer_next_pass, false) || DefersRenderPasses();
 	if (m_rendering && SamePass(m_render_state, state)) {
 		return;
 	}
@@ -299,7 +326,7 @@ void CommandBuffer::BeginRendering(const RenderState& state) const {
 		EndRendering(PassEnd::State);
 	}
 	MarkGpu("misc-pass");
-	if (DefersRenderPasses()) {
+	if (defer) {
 		BeginPassBuffer(state);
 	} else {
 		RecordBeginRendering(state, false);
@@ -511,6 +538,9 @@ void CommandBuffer::EndRendering(PassEnd reason) const {
 		RecordBeginRendering(m_render_state, true);
 		Handle().executeCommands(1, &m_pass_buffer);
 		m_pass_buffer = nullptr;
+		// Executing a secondary command buffer leaves the state of the primary undefined; an
+		// immediate pass may follow.
+		m_scheduler.GetDynamicState().Invalidate();
 	}
 	Handle().endRendering();
 	if (m_timer.Enabled()) {

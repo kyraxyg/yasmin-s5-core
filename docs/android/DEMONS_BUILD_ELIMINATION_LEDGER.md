@@ -1877,3 +1877,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   with the old limit the worst stone loses its whole top, with the new one 2 %. New defaults for PPSA21567: KYTY_PIPE_QUIET=1,
   KYTY_FAN_COMPACT=1, KYTY_BUDGET_LATCH=1. Meshes of many pieces keep more triangles than before; the cost is not measured yet.
   No Demon's Souls branch was cut.
+- 172 results (e04f2049, run 52143336416, artifact 17990410137, APK SHA-256
+  26cd20f10c61eba827ce1bd6baaadf43ae5b0fd950f9841f5e76075f53e5df66, same signer, installed). 11.8 / 12.4 / 11.8 fps (the middle one with
+  fan_workers=2), auto_lod=0 11.3; GPU 78 to 79 ms (84 without auto LOD); CPU 88 to 90 C, 5.1 to 5.2 busy cores.
+  The path fix was not enough: with the lists made anew the stones keep their outline but look cracked, their bevels are gone.
+- 173 (this change): pieces below a tenth of their mesh's extent are not reduced at all, and a collapse may turn a triangle by at most 26 degrees.
+  KYTY_MESH_HOIST (live mesh_hoist, 0 by default): in render pass mode 0 every emulated mesh dispatch ended the open pass, a tile store and load
+  each time. 1 defers only passes that a mesh draw opens, so later dispatches run ahead of them; 2 also shares one barrier among a run of
+  dispatches. Dispatches with guest writes and indirect ones keep their place. The kind of work it aims at (mesh-cs, misc-mesh and the
+  blended passes) takes about 14 ms of 81 ms GPU time. Not measured yet. No Demon's Souls branch was cut.
+  Idea from the hazard tracking in github.com/Jetsku/KytyPS5 and github.com/imnotsharingmyname/pcportastrobot; no code taken.
