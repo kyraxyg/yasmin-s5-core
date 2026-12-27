@@ -1887,3 +1887,10 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   dispatches. Dispatches with guest writes and indirect ones keep their place. The kind of work it aims at (mesh-cs, misc-mesh and the
   blended passes) takes about 14 ms of 81 ms GPU time. Not measured yet. No Demon's Souls branch was cut.
   Idea from the hazard tracking in github.com/Jetsku/KytyPS5 and github.com/imnotsharingmyname/pcportastrobot; no code taken.
+- 173 results (48ba5255, run 52147099385, artifact 17990843019, APK SHA-256
+  d2da9259f34337c2e76ed35239022424a913a80b92b9731fbf495fbfae5d8c11, same signer, installed). Defaults 12.4 / 12.0 fps, GPU 77 to 79 ms,
+  CPU 84 to 88 C, 5.2 busy cores. The path stays whole when the reduced lists are made anew (one start, same view). mesh_hoist changed nothing
+  because it was not reached: KYTY_MESH_MERGE is on by default on Android, so every direct mesh draw takes RecordMergedMesh, where none is ever merged
+  (about 175 of 175 dispatches per frame alone); 131 passes per frame still end for a dispatch. Its phases are void.
+- 174 (this change): mesh_hoist also in RecordMergedMesh, and a [MESH_HOIST] log line that counts the dispatches that ran ahead. Off by default,
+  not measured yet. No Demon's Souls branch was cut.

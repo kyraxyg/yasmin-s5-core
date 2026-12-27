@@ -140,6 +140,19 @@ void LogBindingsMiss(const std::vector<uint64_t>& old_words, const std::vector<u
 	     new_words.size());
 }
 
+// How many mesh dispatches ran ahead of the open pass (KYTY_MESH_HOIST).
+void NoteHoist(bool on, bool ahead, bool guest_writes) {
+	static std::atomic_uint64_t total = 0, hoisted = 0, writing = 0;
+	if (!on && !guest_writes) return;
+	hoisted.fetch_add(ahead ? 1 : 0, std::memory_order_relaxed);
+	writing.fetch_add(guest_writes ? 1 : 0, std::memory_order_relaxed);
+	if (total.fetch_add(1, std::memory_order_relaxed) % 4000u == 3999u) {
+		Log::PrintfAlways("[MESH_HOIST] dispatches=%llu ahead=%llu with_guest_writes=%llu\n",
+		                  static_cast<unsigned long long>(total.load()), static_cast<unsigned long long>(hoisted.load()),
+		                  static_cast<unsigned long long>(writing.load()));
+	}
+}
+
 void NoteMergeOutcome(bool joined, MergeMiss miss, Common::PerfStats::Counter detail) {
 	if (!joined) {
 		Common::PerfStats::Count(detail);
@@ -430,16 +443,23 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordMergedMesh(
 		                std::min<uint64_t>(kMaxMergeGroups, compute_limits.maxComputeWorkGroupCount[0])));
 		const uint32_t capacity = alone ? 1u : MeshMerge::MaxDraws();
 
-		if (output.reuses_current || CommandBuffer::RenderPassMode(m_context.GetGraphics()) < 2) {
+		// See RecordEmulatedMesh. `writes` also covers reads that only rule out a shared dispatch.
+		const bool guest_writes = HasShaderBufferWrites(mesh_input.stage) || program_info.bda_writes ||
+		    mesh_bindings.gds.buffer != nullptr ||
+		    std::ranges::any_of(program_info.images, [](const auto& image) { return image.written; });
+		const auto hoist = guest_writes ? 0 : CommandBuffer::MeshHoist();
+		const bool ahead = hoist > 0 && buffer.PassDeferred();
+		if (output.reuses_current || (!ahead && CommandBuffer::RenderPassMode(m_context.GetGraphics()) < 2)) {
 			m_context.GetCommandScheduler().EndRendering(PassEnd::Compute);
 		}
-		const auto vk_buffer = buffer.Handle();
+		NoteHoist(hoist > 0, ahead && !output.reuses_current, guest_writes);
 		if (output.reuses_current) {
-			vk_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eVertexInput |
-			                              vk::PipelineStageFlagBits::eVertexShader,
-			                          vk::PipelineStageFlagBits::eComputeShader, {}, 0, nullptr, 0,
-			                          nullptr, 0, nullptr);
+			buffer.Handle().pipelineBarrier(vk::PipelineStageFlagBits::eVertexInput |
+			                                    vk::PipelineStageFlagBits::eVertexShader,
+			                                vk::PipelineStageFlagBits::eComputeShader, {}, 0, nullptr, 0,
+			                                nullptr, 0, nullptr);
 		}
+		const auto vk_buffer = hoist > 1 ? buffer.MeshHandle() : buffer.Handle();
 		RecordBindings(vk_buffer, vk::PipelineBindPoint::eCompute, pipeline);
 
 		batch.slot = table.Acquire();
@@ -473,10 +493,15 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordMergedMesh(
 		written.buffer              = output.buffer;
 		written.offset              = 0;
 		written.size                = VK_WHOLE_SIZE;
-		vk_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
-		                          vk::PipelineStageFlagBits::eVertexInput |
-		                              vk::PipelineStageFlagBits::eVertexShader,
-		                          {}, 0, nullptr, 1, &written, 0, nullptr);
+		if (hoist > 1) {
+			buffer.DeferMeshBarrier();
+		} else {
+			vk_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
+			                          vk::PipelineStageFlagBits::eVertexInput |
+			                              vk::PipelineStageFlagBits::eVertexShader,
+			                          {}, 0, nullptr, 1, &written, 0, nullptr);
+		}
+		if (hoist > 0) buffer.DeferNextPass();
 		batch.open        = !alone;
 		batch.buffer      = &buffer;
 		batch.epoch       = buffer.PrimaryEpoch();
@@ -545,6 +570,7 @@ RenderExecutor::EmulatedMeshDraw RenderExecutor::RecordEmulatedMesh(
 		// the open pass would otherwise execute after this dispatch.
 		m_context.GetCommandScheduler().EndRendering(PassEnd::Compute);
 	}
+	NoteHoist(hoist > 0, ahead && !output.reuses_current, false);
 	if (output.reuses_current) {
 		buffer.Handle().pipelineBarrier(vk::PipelineStageFlagBits::eVertexInput |
 		                                    vk::PipelineStageFlagBits::eVertexShader,
