@@ -291,9 +291,11 @@ struct Cache::Impl {
 		uint32_t            counted = 0; // the flip whose draws are counted
 		uint32_t            open    = 0; // of them, results that are missing
 		uint32_t            small   = 0; // counts in a row below the limit
+		uint32_t            seen    = 0; // the flip of the last draw
 		uint64_t            most    = 0;
 	};
 	static constexpr uint32_t CountEvery = 8;  // flips
+	static constexpr uint32_t CountFar   = 3;  // flips, for a surface drawn with the coarse list
 	static constexpr uint32_t CountLost  = 40; // flips
 	static constexpr uint32_t Alive = 120; // flips
 	std::unordered_map<uint32_t, Size>            sizes;
@@ -303,6 +305,9 @@ struct Cache::Impl {
 	std::vector<Chunk>                            chunks;
 	std::vector<std::pair<uint64_t, std::vector<Chunk>>> retired; // with the tick that last used them
 	std::array<int64_t, 6>                        settings {-1, -1, -1, 0, 0, 0};
+	int64_t                                       far_samples = 0;
+	uint64_t                                      returned = 0, finer = 0; // back to the finer list: came into view, counted
+	uint64_t                                      finer_most = 0;
 	uint64_t                                      far_draws = 0;
 	uint32_t                                      generation = 0;
 	uint32_t                                      flip       = 0;
@@ -432,8 +437,17 @@ struct Cache::Impl {
 			const double triangles = group.members[0].index_count / 3.0;
 			const double ratio     = static_cast<double>(group.most) / triangles * 100.0;
 			// Finer at once, coarser only after two counts.
-			group.small = ratio < static_cast<double>(settings[3]) * (group.far ? 1.5 : 1.0) ? group.small + 1u : 0u;
-			group.far   = group.small >= 2u || (group.far && group.small != 0);
+			// The error limit is a share of the surface's size, so it only stays below a pixel when the surface
+			// is small on the screen, however many triangles it has.
+			const double slack = group.far ? 1.5 : 1.0;
+			const bool   small = ratio < static_cast<double>(settings[3]) * slack &&
+			                   static_cast<double>(group.most) <= static_cast<double>(far_samples) * slack;
+			if (group.far && !small) {
+				finer++;
+				if (group.most != UINT64_MAX) finer_most = std::max(finer_most, group.most);
+			}
+			group.small = small ? group.small + 1u : 0u;
+			group.far   = group.small >= 2u || (group.far && small);
 		}
 	}
 
@@ -517,6 +531,7 @@ struct Cache::Impl {
 		                                     LiveKnobs::Int("lod_edge", edge), LiveKnobs::Int("lod_far", far_limit),
 		                                     LiveKnobs::Int("lod_far_err", 200),
 		                                     std::clamp<int64_t>(LiveKnobs::Int("lod_far_drop", 0), 0, 90)};
+		far_samples = LiveKnobs::Int("lod_far_px", 1000);
 		if (wanted != settings) {
 			settings = wanted;
 			Reset(context);
@@ -570,9 +585,10 @@ struct Cache::Impl {
 			if (settings[3] != 0) {
 				size_t with = 0, far = 0;
 				for (const auto& [hash, group]: groups) with += group.has_far, far += group.has_far && group.far;
-				Log::PrintfAlways("[AUTO_LOD] far: surfaces with a coarse list=%zu, small on the screen=%zu, coarse draws=%llu\n",
-				                  with, far, static_cast<unsigned long long>(far_draws));
-				far_draws = 0;
+				Log::PrintfAlways("[AUTO_LOD] far: surfaces with a coarse list=%zu, small on the screen=%zu, coarse draws=%llu, finer again: came into view=%llu counted=%llu (most samples %llu)\n",
+				                  with, far, static_cast<unsigned long long>(far_draws), static_cast<unsigned long long>(returned),
+				                  static_cast<unsigned long long>(finer), static_cast<unsigned long long>(finer_most));
+				far_draws = returned = finer = finer_most = 0;
 			}
 			drawn = original = draws = 0;
 			if (sorted > 0) {
@@ -695,6 +711,13 @@ Reduced Cache::Find(RenderContext& context, const Source& guest, Role role) {
 		const auto found = impl.groups.find(entry.hash);
 		if (found != impl.groups.end()) {
 			auto& group = found->second;
+			// The first draw after a frame without one, before any pass chose a list: it may be anywhere now.
+			if (impl.flip - group.seen >= 2u && group.far) {
+				group.far   = false;
+				group.small = 0;
+				impl.returned++;
+			}
+			group.seen = impl.flip;
 			if (group.far || impl.settings[3] < 0) {
 				result = entry.coarse;
 				impl.far_draws++;
@@ -703,7 +726,7 @@ Reduced Cache::Find(RenderContext& context, const Source& guest, Role role) {
 			// pass does not count, the colour is what is seen.
 			if (impl.settings[3] > 0 && role != RoleDepth) {
 				const uint32_t since = impl.flip - group.counted;
-				if (group.counted == 0 || (group.open == 0 && since >= Impl::CountEvery + entry.hash % 4u) ||
+				if (group.counted == 0 || (group.open == 0 && since >= (group.far ? Impl::CountFar : Impl::CountEvery + entry.hash % 4u)) ||
 				    since > Impl::CountLost) {
 					group.counted = impl.flip;
 					group.open    = 0;

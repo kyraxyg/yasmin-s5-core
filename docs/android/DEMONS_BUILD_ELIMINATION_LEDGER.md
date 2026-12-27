@@ -1904,3 +1904,12 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   scene passes from occlusion counts taken about every 8th frame; back to the finer list after one count above the limit. lod_far_err and lod_far_drop
   set its error limit and the share of small pieces (leaves) left out; lod_far=-1 uses it everywhere, for measuring. What comes into view can stay coarse
   for some frames. Checked with MeshDecimateTests (ASan, UBSan) and a local build, not measured on the device. No Demon's Souls branch was cut.
+- 175 results (9796698d, run 52152066391, artifact 17992154922, APK SHA-256
+  7f35adb72c5601b000df6ac13f905dda86ebaa78519afc0736069770212782b5, same signer, installed). First start: off 12.0 / 12.3 fps, GPU 78.1 / 76.7 ms;
+  lod_far=50 lod_far_drop=30 13.2 fps, 71.3 ms; coarse everywhere 12.4 fps, 71.4 ms, with half of the leaves 13.4 fps, 67.9 ms (path and trunks broken,
+  only a bound). Second start, no leaves left out: off 12.0 fps, lod_far_err 25 / 50 / 100 12.3 / 12.5 / 12.6 fps. The still view is whole, but a trunk
+  that comes into view while the camera turns has cracks until the end of a 4 s video, at every lod_far_err. CPU 90 to 93 C, 93 to 97 C in the second start
+  (93 C with it off). Stays off.
+- 176 (this change): lod_far only for surfaces of at most lod_far_px (1000) samples, the finer list for the first draws after a surface came into view, and
+  a count every 3rd frame for coarse ones. Which of these the trunk needed is not known. Local build and MeshDecimateTests pass, not measured on the device.
+  No Demon's Souls branch was cut.
