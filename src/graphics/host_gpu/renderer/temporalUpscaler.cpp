@@ -9,14 +9,18 @@
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/shader/shader.h"
 #include "loader/systemContent.h"
+#include "post_process_shaders/pp_fsr4_copy_spv.h"
 #include "post_process_shaders/pp_sgsr2_spv.h"
 
 #include <cstdlib>
 #include <cstring>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace Libs::Graphics {
 
@@ -28,6 +32,16 @@ namespace {
 constexpr int MaxFrameGap = 3;
 
 Policy::Size SizeOf(vk::Extent3D extent) { return {extent.width, extent.height}; }
+
+bool Fsr4Wanted() {
+	const char* option = std::getenv("KYTY_UPSCALER");
+	return option != nullptr && std::string_view(option) == "fsr4";
+}
+
+void Say(const std::string& line) {
+	Log::WriteToConsoleAndLog(line + "\n");
+	Common::PerfStats::EmitLine(line);
+}
 
 float JitterStrength() {
 	static const float strength = [] {
@@ -42,7 +56,7 @@ float JitterStrength() {
 bool TemporalUpscaler::Enabled() {
 	static const bool enabled = [] {
 		const char* option = std::getenv("KYTY_UPSCALER");
-		if (option == nullptr || std::string_view(option) != "gsr2") return false;
+		if (option == nullptr || (std::string_view(option) != "gsr2" && !Fsr4Wanted())) return false;
 		std::string title;
 		return Loader::SystemContentParamSfoGetString("TITLE_ID", &title) && title == "PPSA21567";
 	}();
@@ -57,8 +71,73 @@ void TemporalUpscaler::Hold(const PreparedBindings& pixel, vk::Extent3D output) 
 	             : Policy::Size {};
 }
 
+TemporalUpscaler::TemporalUpscaler(GraphicContext& graphics): m_graphics(graphics) {
+	if (!Fsr4Wanted()) return;
+	if (!m_graphics.fsr4_features_enabled) {
+		Say("[fsr4] this GPU driver lacks 8 or 16 bit arithmetic; GSR 2 runs");
+		return;
+	}
+	// The driver compiles the network's shaders for seconds; the game goes on meanwhile.
+	m_fsr4_loader = std::thread([this] { LoadFsr4(); });
+}
+
+void TemporalUpscaler::LoadFsr4() {
+	const char* path = std::getenv("KYTY_FSR4_FILE");
+	std::ifstream file(path != nullptr ? path : "", std::ios::binary);
+	if (!file) {
+		Say("[fsr4] KYTY_FSR4_FILE cannot be read; GSR 2 runs");
+		return;
+	}
+	const std::vector<char> pack((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	const auto error = m_fsr4.Create(m_graphics.physical_device, m_graphics.device,
+	                                 {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()});
+	Say(error.empty() ? "[fsr4] ready" : "[fsr4] failed: " + error + "; GSR 2 runs");
+	m_fsr4_ready.store(error.empty(), std::memory_order_release);
+}
+
+void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, Policy::Size input,
+                               bool has_depth, bool reset, vk::CommandBuffer command) {
+	const bool ran = std::exchange(m_fsr4_ran, false);
+	if (!has_depth || !m_reversed || !m_fsr4_ready.load(std::memory_order_acquire) ||
+	    !Policy::Fsr4Input(input)) {
+		return;
+	}
+	static const float exposure = [] {
+		const char* value = std::getenv("KYTY_FSR4_EXPOSURE");
+		const float e     = value != nullptr ? std::strtof(value, nullptr) : 1.0f;
+		return e > 0.0f ? e : 1.0f;
+	}();
+	vk::MemoryBarrier written {};
+	written.srcAccessMask = vk::AccessFlagBits::eMemoryWrite;
+	written.dstAccessMask = vk::AccessFlagBits::eShaderRead;
+	command.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
+	                        vk::PipelineStageFlagBits::eComputeShader, {}, 1, &written, 0, nullptr, 0,
+	                        nullptr);
+	Fsr4Network::Input in;
+	in.motion          = work.images[0];
+	in.color           = work.images[1];
+	in.depth           = work.images[3];
+	in.width           = input.width;
+	in.height          = input.height;
+	in.jitter[0]       = work.push.jitter.x;
+	in.jitter[1]       = work.push.jitter.y;
+	in.motion_scale[0] = in.motion_scale[1] = constants.motion ? -1.0f : 0.0f;
+	in.motion_bias[0]                       = work.push.motion_bias.x;
+	in.motion_bias[1]                       = work.push.motion_bias.y;
+	in.exposure                             = exposure;
+	in.reset                                = reset || constants.restart || !ran;
+	m_fsr4.Record(command, in);
+	const vk::DescriptorImageInfo picture {nullptr, m_fsr4.OutputView(), vk::ImageLayout::eGeneral};
+	work.images = {picture, picture, picture, picture};
+	work.fsr4   = true;
+	m_fsr4_ran  = true;
+}
+
 TemporalUpscaler::~TemporalUpscaler() {
+	if (m_fsr4_loader.joinable()) m_fsr4_loader.join();
 	auto& device = m_graphics.device;
+	m_fsr4.Destroy();
+	device.destroyPipeline(m_copy_pipeline, nullptr);
 	device.destroyPipeline(m_pipeline, nullptr);
 	device.destroyPipelineLayout(m_layout, nullptr);
 	device.destroyDescriptorSetLayout(m_set_layout, nullptr);
@@ -190,11 +269,14 @@ TemporalUpscaler::Prepare(const PreparedBindings& pixel, const RenderState& rend
 	}
 	work.push = Policy::MakePush(constants, input, output, moved, has_depth, m_reversed, reset);
 
+	RunFsr4(work, constants, input, has_depth, reset, command);
+
 	if (reset || m_count % 1024 == 0) {
 		const auto line = fmt::format(
-		    "[gsr2] {}x{} -> {}x{} (guest {}x{} -> {}x{}) frame={} depth={}{} motion={} restart={} "
+		    "[{}] {}x{} -> {}x{} (guest {}x{} -> {}x{}) frame={} depth={}{} motion={} restart={} "
 		    "game_jitter={:.6f},{:.6f} previous={:.6f},{:.6f} moved={:.3f},{:.3f}",
-		    input.width, input.height, output.width, output.height, scene.width, scene.height,
+		    work.fsr4 ? "fsr4" : "gsr2", input.width, input.height, output.width, output.height,
+		    scene.width, scene.height,
 		    constants.output.width, constants.output.height, frame, has_depth ? "yes" : "no",
 		    m_reversed ? "(reversed)" : "", constants.motion, constants.restart, constants.jitter.x,
 		    constants.jitter.y, constants.previous.x, constants.previous.y, moved.x, moved.y);
@@ -232,7 +314,7 @@ void TemporalUpscaler::Record(const Work& work, const RenderState& rendering, Co
 		work.depth->pass_serial = buffer.PassSerial(); // later barriers stay behind this pass
 	}
 	buffer.StateShadow().BeginDraw(command, buffer.PassSerial(), m_layout, RecordShadow::Mask());
-	buffer.BindGraphicsPipeline(m_pipeline);
+	buffer.BindGraphicsPipeline(work.fsr4 ? m_copy_pipeline : m_pipeline);
 	command.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, m_layout, 0,
 	                             static_cast<uint32_t>(writes.size()), writes.data());
 	command.pushConstants(m_layout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(work.push), &work.push);
@@ -286,6 +368,7 @@ void TemporalUpscaler::CreatePipeline(vk::Format format) {
 
 	const auto vertex   = CompileSPV(GPU_BLIT_FS_TRIANGLE_SPV, device);
 	const auto fragment = CompileSPV(PP_SGSR2_SPV, device);
+	const auto copy     = CompileSPV(PP_FSR4_COPY_SPV, device);
 	std::array<vk::PipelineShaderStageCreateInfo, 2> stages {};
 	stages[0].stage  = vk::ShaderStageFlagBits::eVertex;
 	stages[0].module = vertex;
@@ -331,7 +414,12 @@ void TemporalUpscaler::CreatePipeline(vk::Format format) {
 	create.pColorBlendState    = &blend;
 	create.pDynamicState       = &dynamic;
 	create.layout              = m_layout;
-	const auto result = device.createGraphicsPipelines(nullptr, 1, &create, nullptr, &m_pipeline);
+	auto result = device.createGraphicsPipelines(nullptr, 1, &create, nullptr, &m_pipeline);
+	if (result == vk::Result::eSuccess) {
+		stages[1].module = copy;
+		result           = device.createGraphicsPipelines(nullptr, 1, &create, nullptr, &m_copy_pipeline);
+	}
+	device.destroyShaderModule(copy, nullptr);
 	device.destroyShaderModule(vertex, nullptr);
 	device.destroyShaderModule(fragment, nullptr);
 	RequireVulkanSuccess(result, "create GSR 2 pipeline");

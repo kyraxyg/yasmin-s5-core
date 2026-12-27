@@ -4,13 +4,16 @@
 #include "common/common.h"
 #include "graphics/host_gpu/renderer/cache/textureCache.h"
 #include "graphics/host_gpu/renderer/dynamicState.h"
+#include "graphics/host_gpu/renderer/fsr4Network.h"
 #include "graphics/host_gpu/renderer/pipeline/descriptors.h"
 #include "graphics/host_gpu/renderer/renderTarget.h"
 #include "graphics/host_gpu/renderer/temporalUpscalePolicy.h"
 #include "graphics/host_gpu/vulkanCommon.h"
 
 #include <array>
+#include <atomic>
 #include <optional>
+#include <thread>
 
 namespace Libs::Graphics {
 
@@ -21,9 +24,12 @@ class CommandBuffer;
 // KYTY_UPSCALER=gsr2 in Astro Bot: Snapdragon GSR 2 draws in place of the game's own temporal
 // upscaling shader, with the same images, targets and constants (temporalUpscalePolicy.h). Every
 // other pass of the frame is the game's. Used under the renderer context mutex.
+// KYTY_UPSCALER=fsr4 is an experiment: AMD FSR 4 (fsr4Network.h) computes the picture on the GPU and
+// the draw only copies it. It needs the pack file KYTY_FSR4_FILE and the input size of that pack's
+// model; until it is ready, and wherever it cannot run, GSR 2 draws.
 class TemporalUpscaler {
 public:
-	explicit TemporalUpscaler(GraphicContext& graphics): m_graphics(graphics) {}
+	explicit TemporalUpscaler(GraphicContext& graphics);
 	~TemporalUpscaler();
 	KYTY_CLASS_NO_COPY(TemporalUpscaler);
 
@@ -47,6 +53,7 @@ public:
 		TemporalUpscale::Push                 push;
 		std::array<vk::DescriptorImageInfo, 4> images {};
 		Image*                                depth = nullptr;
+		bool                                  fsr4  = false; // images[1] is the finished picture
 	};
 	// Whether this draw is the guest's upscaling and can be replaced. Call after the bindings'
 	// layouts are final and before the pass begins; moves the depth buffer to a readable layout.
@@ -59,6 +66,10 @@ public:
 
 private:
 	void CreatePipeline(vk::Format format);
+	void LoadFsr4();
+	// Records the network for this frame when it can run.
+	void RunFsr4(Work& work, const TemporalUpscale::Constants& constants, TemporalUpscale::Size input,
+	             bool has_depth, bool reset, vk::CommandBuffer command);
 
 	static TemporalUpscale::Size s_held;
 
@@ -80,6 +91,12 @@ private:
 	ImageId               m_depth;
 	uint64_t              m_depth_address = 0;
 	uint32_t              m_refused       = 0;
+
+	Fsr4Network       m_fsr4;
+	std::thread       m_fsr4_loader;
+	std::atomic_bool  m_fsr4_ready = false;
+	bool              m_fsr4_ran   = false; // in the last upscaled frame, so its history is good
+	vk::Pipeline      m_copy_pipeline = nullptr;
 };
 
 } // namespace Libs::Graphics

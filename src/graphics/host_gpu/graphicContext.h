@@ -78,6 +78,8 @@ struct GraphicContext {
     uint32_t bindless_max_samplers = 0;
     vk::DescriptorSetLayout bindless_layout = nullptr;
     vk::DescriptorSet bindless_set = nullptr;
+	// Float16, Int8 and integer dot products, enabled only for KYTY_UPSCALER=fsr4.
+	bool                               fsr4_features_enabled                 = false;
 	bool                               compute_subgroup_size_control_enabled = false;
 	bool                               mesh_subgroup32_control_enabled        = false;
 	bool                               occlusion_query_precise_enabled    = false;

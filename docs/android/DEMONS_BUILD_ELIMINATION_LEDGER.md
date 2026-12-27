@@ -1921,3 +1921,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 177 (this change): the auto LOD frame ends where the flip packet lies among the draws, and a count covers two frames. Affects KYTY_AUTO_LOD=1, which is on
   for Astro Bot. The log has the fewest and most scene draws of a frame. Local build and MeshDecimateTests pass, not measured on the device.
   No Demon's Souls branch was cut.
+- 177 results (3b607cbd, run 52159435777, artifact 17996232769, APK SHA-256
+  78e40d4b23fb88ec198245ff6cf296dda13d875b89db5c61e8212c26d5d746a3, same signer, installed). The path is whole in 160 of 160 frames of the turning video.
+  lod_far=50 lod_far_drop=30 12.2 / 12.2 fps, off 11.8 / 11.5 fps, but a trunk still cracks: few visible samples do not mean a small object. With
+  lod_far_px=10 no crack and no gain (12.2 / 12.2 against 12.3 / 11.8 fps). CPU 90 to 96 C. lod_far stays off, idea closed.
+  --render-scale 0.5 (scene 960x540) with KYTY_SHARPEN=0.5: 12.1 fps, GPU 76 to 84 ms, 96 C, one start: as fast as 640x360 and visibly sharper.
+- 178 (this change): KYTY_UPSCALER=fsr4, an experiment for Astro Bot, off by default. AMD FSR 4.0.2 (INT8 model, published under MIT) runs in 14 compute passes
+  in place of GSR 2, from a pack file (KYTY_FSR4_FILE) that is not in the repository or the APK; GSR 2 draws until it is ready and wherever it cannot run.
+  tests/manual/fsr4_network_test.cpp alone on an Adreno 830 (system driver): 960x540 still scene 30.5 dB against 27.2 dB bilinear; 640x360 26.8 against
+  26.5 dB; 3 px per frame 28.4 against 28.5 dB. 81 ms per frame, 77 of them the network: on the GPU this is only for looking at the picture.
+  Not run in the game yet. No Demon's Souls branch was cut.

@@ -97,6 +97,11 @@ inline constexpr uint32_t JitterPhases = 32;
 	return shows_held ? std::max(render_scale, 0.5f) : render_scale;
 }
 
+// Input sizes FSR 4 has a model for at its 1920x1080 output: 2x and 3x.
+[[nodiscard]] constexpr bool Fsr4Input(Size input) {
+	return input == Size {960, 540} || input == Size {640, 360};
+}
+
 enum Flags : uint32_t { HasMotion = 1u, HasDepth = 2u, DepthReversed = 4u };
 
 struct Push { // sgsr2_yasmin.frag

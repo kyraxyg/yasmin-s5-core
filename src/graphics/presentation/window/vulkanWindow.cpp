@@ -618,6 +618,18 @@ static vk::Device VulkanCreateDevice(GraphicContext& graphics,
 		                            : kNativeFp16DefaultTurnip && half_driver.driverID == vk::DriverId::eMesaTurnip;
 		optional.native_float16 = supported && requested;
 		if (optional.native_float16) features12.shaderFloat16 = VK_TRUE;
+		const char* upscaler = std::getenv("KYTY_UPSCALER");
+		if (upscaler != nullptr && std::string_view(upscaler) == "fsr4") {
+			graphics.fsr4_features_enabled =
+			    supported_features12.shaderFloat16 == VK_TRUE &&
+			    supported_features12.shaderInt8 == VK_TRUE &&
+			    supported_features13.shaderIntegerDotProduct == VK_TRUE &&
+			    supported_features2.features.shaderStorageImageExtendedFormats == VK_TRUE;
+			if (graphics.fsr4_features_enabled) {
+				features12.shaderFloat16 = VK_TRUE;
+				features12.shaderInt8    = VK_TRUE;
+			}
+		}
 		LOGF("Vulkan native fp16: supported=%d requested=%d (shaderFloat16=%d denormPreserve16=%d "
 		     "rte16=%d szinp16=%d independence=%d/%d)\n", supported, requested,
 		     supported_features12.shaderFloat16 == VK_TRUE, half_controls.shaderDenormPreserveFloat16 == VK_TRUE,
@@ -787,6 +799,7 @@ static vk::Device VulkanCreateDevice(GraphicContext& graphics,
 	device_features.depthClamp = VK_TRUE;
 #endif
 	device_features.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+	device_features.shaderStorageImageExtendedFormats = graphics.fsr4_features_enabled ? VK_TRUE : VK_FALSE;
 	device_features.shaderStorageImageArrayDynamicIndexing =
 	    supported_features2.features.shaderStorageImageArrayDynamicIndexing;
 	device_features.shaderImageGatherExtended            = VK_TRUE;
@@ -883,6 +896,7 @@ static vk::Device VulkanCreateDevice(GraphicContext& graphics,
 	features13.pNext = robustness2_ext_enabled ? static_cast<void*>(&robustness2)
 	                                           : features12_predecessor;
 	features13.robustImageAccess   = supported_features13.robustImageAccess;
+	features13.shaderIntegerDotProduct = graphics.fsr4_features_enabled ? VK_TRUE : VK_FALSE;
 	features13.subgroupSizeControl =
 	    (graphics.compute_subgroup_size_control_enabled || graphics.mesh_subgroup32_control_enabled)
 	        ? VK_TRUE : VK_FALSE;

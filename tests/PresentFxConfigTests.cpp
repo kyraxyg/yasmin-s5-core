@@ -36,6 +36,7 @@ void TestDefaultsAreInactive() {
 void TestUpscalers() {
 	Check(Parse({{"KYTY_UPSCALER", "fsr1"}}).settings.upscaler == Upscaler::Fsr1, "fsr1");
 	Check(Parse({{"KYTY_UPSCALER", "GSR"}}).settings.upscaler == Upscaler::Sgsr1, "gsr, any case");
+	Check(Parse({{"KYTY_UPSCALER", "fsr4"}}).settings.upscaler == Upscaler::Sgsr1, "fsr4 enlarges the rest with gsr");
 	Check(Parse({{"KYTY_UPSCALER", "nearest"}}).settings.upscaler == Upscaler::Nearest, "nearest");
 	const auto bilinear = Parse({{"KYTY_UPSCALER", "bilinear"}});
 	Check(bilinear.settings.upscaler == Upscaler::Default && !bilinear.settings.NeedsPostProcessor(),
