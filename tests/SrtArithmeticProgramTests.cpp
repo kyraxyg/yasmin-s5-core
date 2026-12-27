@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <set>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -681,17 +682,27 @@ struct FanReader {
 };
 thread_local FanReader* FanReader::current = nullptr;
 
+std::set<uint64_t> Coverage(const std::vector<std::pair<uint64_t, uint64_t>>& reads) {
+	std::set<uint64_t> words;
+	for (const auto& [address, size]: reads)
+		for (uint64_t at = address; at < address + size; at += 4u) words.insert(at);
+	return words;
+}
+
 void TestFanReaders() {
 	uint32_t                completed = 0, total = 0;
+	uint64_t                covered = 0;
 	std::array<uint64_t, 4> calls {};
 	g_compact = true;
 	for (uint32_t seed = 1; seed <= 1500; ++seed) {
 		// The last slots of every other plan read consecutive words, so that runs fill the memo.
 		auto fixture = GraphFixture(true, seed, 20 + seed % 90, 2 + seed % 24, seed % 2 == 0, seed % 4 < 2);
+		fixture.plan.capture_specialization_reads = seed % 5 < 3;
 		for (uint32_t draw = 0; draw < 4; ++draw) {
 			std::array<ResourceSnapshot, 4>       snapshots;
 			std::array<ResourceSpecialization, 4> specializations;
 			std::array<bool, 4>                   ok {};
+			std::array<std::set<uint64_t>, 4>     coverage;
 			for (int level = 0; level < 4; ++level) {
 				FanReader reader;
 				reader.user     = {0x100000u + draw * 4096u, 0u, draw, draw & 1u};
@@ -699,19 +710,22 @@ void TestFanReaders() {
 				reader.runs     = seed % 3 != 0;
 				ok[level]       = MaterializeResources(fixture.plan, reader.Runtime(level), snapshots[level], specializations[level]);
 				calls[level] += reader.calls;
-				snapshots[level].specialization_reads.clear(); // the same ranges, fewer times
+				coverage[level] = Coverage(snapshots[level].specialization_reads);
+				snapshots[level].specialization_reads.clear(); // the same words, fewer times
 			}
 			for (int level = 1; level < 4; ++level) {
 				if (ok[level] != ok[0]) std::fprintf(stderr, "seed=%u draw=%u level=%d ok=%d/%d\n", seed, draw, level, ok[level], ok[0]);
 				Check(ok[level] == ok[0], "a fan walk changed success");
 				Check(!ok[0] || (SameSnapshot(snapshots[0], snapshots[level]) && specializations[0] == specializations[level]),
 				      "a fan walk changed the resources");
+				Check(!ok[0] || coverage[level] == coverage[0], "a fan walk's reads cover other words");
+				covered += coverage[level].size();
 			}
 			completed += ok[0] ? 1u : 0u;
 			++total;
 		}
 	}
-	Check(completed > total / 10u, "the fan walks hardly evaluate anything");
+	Check(completed > total / 10u && covered != 0, "the fan walks hardly evaluate anything");
 	Check(calls[1] == calls[2] && calls[3] <= calls[2], "the list or the shared memo reads more");
 	std::printf("Fan readers: %u walks, %u complete, reads %llu table, %llu list, %llu shared memo\n", total, completed,
 	            static_cast<unsigned long long>(calls[1]), static_cast<unsigned long long>(calls[2]),

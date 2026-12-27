@@ -2171,7 +2171,7 @@ struct PipelineCache::ProgramCache {
 		if (!(entry.specialization == mine_spec)) diff += " specialization";
 		uint64_t read_bytes = 0;
 		for (const auto& range: job.reads.ranges) read_bytes += range.end - range.begin;
-		LOGF("[fan-shadow] stage=%u gt_walk=%s view_gen=%" PRIu64 " reads=%zu (%" PRIu64
+		Log::PrintfAlways("[fan-shadow] stage=%u gt_walk=%s view_gen=%" PRIu64 " reads=%zu (%" PRIu64
 		     " B, %u calls)%s\n",
 		     job.stage, walked ? "ok" : "FAILED", job.view_generation, job.reads.ranges.size(),
 		     read_bytes, job.reads.reads, diff.c_str());

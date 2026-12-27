@@ -540,11 +540,26 @@ uint64_t TakeShadowMismatch() {
 	return g_shadow_mismatch.exchange(0, std::memory_order_relaxed);
 }
 
+std::vector<std::pair<uint64_t, uint64_t>> ReadCoverage(std::vector<std::pair<uint64_t, uint64_t>> reads) {
+	std::ranges::sort(reads);
+	std::vector<std::pair<uint64_t, uint64_t>> merged;
+	for (const auto& [address, size]: reads) {
+		if (merged.empty() || address > merged.back().first + merged.back().second) {
+			merged.emplace_back(address, size);
+		} else {
+			merged.back().second = std::max(merged.back().second, address + size - merged.back().first);
+		}
+	}
+	return merged;
+}
+
 bool SameResult(const IR::ResourceSnapshot& a, const IR::ResourceSpecialization& as,
                 const IR::ResourceSnapshot& b, const IR::ResourceSpecialization& bs) {
 	return as == bs && a.buffers == b.buffers && a.images == b.images && a.samplers == b.samplers &&
 	       a.flattened_srt == b.flattened_srt && a.user_data == b.user_data &&
-	       a.specialization_reads == b.specialization_reads && a.uniform_fill == b.uniform_fill;
+	       (a.specialization_reads == b.specialization_reads ||
+	        ReadCoverage(a.specialization_reads) == ReadCoverage(b.specialization_reads)) &&
+	       a.uniform_fill == b.uniform_fill;
 }
 
 } // namespace Libs::Graphics::WalkFan

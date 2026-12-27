@@ -1798,3 +1798,18 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   failing, unmapped and changing reads), the same resources for levels 1 to 3 against the instruction walk (6,000 walks with scalar runs
   and unmapped pages; level 3 makes 5.5 % fewer reads there); walk_fan_tests, srt_clean_batch_tests and knob_defaults_tests pass.
   Default unchanged. No Demon's Souls branch was cut. Not measured in a game yet.
+- 165 results (instrumented, so no fps claim; same scene and sky colour): the level draws its shadow map (0x529830000, 2048x2048, slices
+  0 to 2) with 298 + 539 + 721 = about 1,560 draws and 16.4 M indices per frame. shadow_every=2 drops half of them, 3 two thirds. GPU
+  busy per frame over the phases: 87 / 87 / 87 ms with every draw (0, 1, 0), 82 / 83 ms with 2, 81 ms with 3. The frame time did not
+  improve in this build (138 ms against 147 ms). Two still pictures per phase show the shadows in place; shadows while the camera
+  moves were not looked at. Hottest CPU sensor 90 C at the end. The effect on a normal build is not measured.
+- 167 results (50cfb092, run 52118779048, artifact 17979693999, APK SHA-256
+  07f21a85969de1b9383ffcbbf5149ecb27a1c16bec871388e1f8d4e6affe1114, same signer, installed; instrumented, so no fps claim): in the Astro
+  Bot level the recorder walked every accepted job itself as well (fan_shadow=1, 14 to 15 s per level). fan_compact=1: 0 differences,
+  2: 0 differences, 3: 4,641 per frame. The field that differed was not logged at this debug level. The check compared the list of reads
+  entry by entry, and one memo reads a word once where three memos read it again; that this is the whole difference is an assumption
+  until 168 shows it. The unit test now compares the words the reads cover, with read capture on (6,000 walks, same words, same
+  resources). The profile was collected for 40 s in the level (pgo_dump) in a second run, since the first one wrote it to a path adb
+  cannot read (KYTY_PGO_FILE was not set).
+- 168 (this change): back to KYTY_ANDROID_PGO=use with that profile; the old one was from build 131. fan_shadow compares reads by
+  the addresses they cover and always logs the first 32 differences. Defaults unchanged. No Demon's Souls branch was cut. Not measured yet.

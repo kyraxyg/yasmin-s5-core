@@ -415,7 +415,11 @@ RepeatCounts TakeRepeat();
 // The plans that cost the walk workers most since the last call, one line each (with fan_repeat=1).
 std::string  TakeCostliestPlans(size_t count);
 
-// Field-by-field equality of two materializations (fan_shadow).
+// The addresses a list of reads covers, sorted and merged. What the users of specialization_reads
+// look at: a walk with one memo (fan_compact=3) reads a word once where others read it again.
+[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> ReadCoverage(std::vector<std::pair<uint64_t, uint64_t>> reads);
+
+// Field-by-field equality of two materializations (fan_shadow); their reads by coverage.
 [[nodiscard]] bool SameResult(const IR::ResourceSnapshot& a, const IR::ResourceSpecialization& as,
                               const IR::ResourceSnapshot& b, const IR::ResourceSpecialization& bs);
 
