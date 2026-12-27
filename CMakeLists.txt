@@ -930,6 +930,11 @@ add_executable(ds_swizzle_lanes_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/DsSwiz
 target_include_directories(ds_swizzle_lanes_tests PRIVATE ${inc_headers})
 add_executable(knob_defaults_tests EXCLUDE_FROM_ALL "${KYTY_TESTS_DIR}/KnobDefaultsTests.cpp")
 target_include_directories(knob_defaults_tests PRIVATE ${inc_headers})
+add_executable(draw_visibility_tests EXCLUDE_FROM_ALL
+	"${KYTY_TESTS_DIR}/DrawVisibilityTests.cpp"
+	"${KYTY_SOURCE_DIR}/graphics/host_gpu/renderer/drawVisibility.cpp"
+)
+target_include_directories(draw_visibility_tests PRIVATE ${inc_headers})
 add_executable(lane_election_tests EXCLUDE_FROM_ALL
 	"${KYTY_TESTS_DIR}/LaneElectionTests.cpp"
 	"${KYTY_SOURCE_DIR}/graphics/shader/recompiler/frontend/translate/LaneElection.cpp"
@@ -1115,6 +1120,7 @@ if(BUILD_TESTING)
 	add_test(NAME pipeline_probe COMMAND $<TARGET_FILE:pipeline_probe_tests>)
 	add_test(NAME register_override COMMAND $<TARGET_FILE:register_override_tests>)
 	add_test(NAME walk_fan COMMAND $<TARGET_FILE:walk_fan_tests>)
+	add_test(NAME draw_visibility COMMAND $<TARGET_FILE:draw_visibility_tests>)
 	add_test(NAME ftz32 COMMAND $<TARGET_FILE:ftz32_tests>)
 	add_test(NAME bda_table_size COMMAND $<TARGET_FILE:bda_table_size_tests>)
 	add_test(NAME loop_guard COMMAND $<TARGET_FILE:loop_guard_tests>)

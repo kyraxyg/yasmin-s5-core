@@ -40,6 +40,8 @@
 #include "graphics/guest_gpu/command_processor/demonsMatrixCpRead.h"
 #include "graphics/guest_gpu/command_processor/demons038Policy.h"
 #include "kernel/threadPlacement.h"
+#include "graphics/host_gpu/renderer/drawSampler.h"
+#include "graphics/host_gpu/renderer/drawVisibility.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/submitStats.h"
 #include "libs/agc.h"
@@ -49,6 +51,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -1876,12 +1879,127 @@ bool CommandProcessor::SkipShadowDraw(uint32_t elements) {
 	return true;
 }
 
+bool CommandProcessor::SkipHiddenDraw(const VisibilityQuery& query, VisibilityTicket& ticket) {
+	struct Settings {
+		uint32_t               frame = UINT32_MAX;
+		int64_t                mode = 0, key = 0;
+		bool                   trace = false;
+		DrawVisibility::Policy color, equal, shadow;
+		uint32_t               reported = 0;
+	};
+	static Settings settings; // the front thread only
+	static const int64_t start = [] {
+		const char* value = std::getenv("KYTY_VIS_SKIP");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+	auto&      table = DrawVisibility::Instance();
+	const auto frame = static_cast<uint32_t>(m_renderer.GetGpu().GetFrameNum());
+	if (frame != settings.frame) {
+		const auto knob = [](const char* name, int64_t fallback, int64_t most) {
+			return static_cast<uint32_t>(std::clamp<int64_t>(LiveKnobs::Int(name, fallback), 0, most));
+		};
+		settings.frame         = frame;
+		settings.mode          = LiveKnobs::Int("vis_skip", start);
+		settings.key           = LiveKnobs::Int("vis_key", 0);
+		settings.trace         = DrawTrace::Enabled() && DrawTrace::WantsFrame(frame);
+		settings.color.every   = std::max(1u, knob("vis_every", 8, 1000));
+		settings.color.visible = knob("vis_visible", 4, 1000);
+		settings.color.confirm = std::max(1u, knob("vis_confirm", 2, 100));
+		settings.color.drop    = settings.mode == 2;
+		settings.equal = settings.shadow = settings.color;
+		// A surface that is drawn where the depth is equal needs its depth and its colour to go
+		// together, so only draws without any sample go there.
+		settings.color.samples  = knob("vis_samples", 0, 1 << 20);
+		settings.shadow.samples = knob("vis_shadow", 0, 1 << 24);
+		if (settings.mode != 0 && frame - settings.reported >= 60u) {
+			const double frames = frame - settings.reported;
+			for (const auto& [kind, name]: {std::pair {DrawVisibility::Kind::Color, "color"},
+			                                std::pair {DrawVisibility::Kind::Prepass, "prepass"},
+			                                std::pair {DrawVisibility::Kind::Shadow, "shadow"}}) {
+				const auto& total = table.Get(kind);
+				if (total.draws == 0) continue;
+				Log::PrintfAlways("[vis] mode=%" PRId64 " key=%" PRId64 " %s per frame: draws=%.0f counted=%.0f hidden=%.0f "
+				                  "(%.0f%% of the draws, %.0f%% of the elements) revealed=%.2f keys=%zu\n",
+				                  settings.mode, settings.key, name, total.draws / frames, total.sampled / frames,
+				                  total.hidden / frames, 100.0 * total.hidden / total.draws,
+				                  total.elements != 0 ? 100.0 * total.hidden_elements / total.elements : 0.0,
+				                  total.revealed / frames, table.Size());
+			}
+			table.ResetTotals();
+			settings.reported = frame;
+		}
+	}
+	if (settings.mode == 0 && !settings.trace) return false;
+
+	static uint32_t serial = 0;
+	ticket                 = {.key = 0, .frame = frame, .serial = ++serial, .trace = settings.trace};
+	const auto& depth      = m_ctx.GetDepthRenderTarget();
+	const auto& control    = m_ctx.GetDepthControl();
+	const auto& render     = m_ctx.GetRenderControl();
+	const auto& stencil    = m_ctx.GetStencilControl();
+	const auto& user       = CurrentBuffer().GetUserConfig();
+	const bool  has_depth  = depth.z_info.format != Prospero::DepthFormat::kInvalid && depth.z_write_base_addr != 0;
+	// Clears, and draws that change the stencil where they fail, do their work without passing.
+	if (render.depth_clear_enable || render.stencil_clear_enable || !has_depth || !control.z_enable ||
+	    Prospero::IsRectList(user.GetPrimType()) || query.count <= 6u ||
+	    (control.stencil_enable && (stencil.stencil_fail != 0 || stencil.stencil_zfail != 0 ||
+	                                stencil.stencil_fail_bf != 0 || stencil.stencil_zfail_bf != 0))) {
+		if (settings.trace) ticket.key = 1;
+		return false;
+	}
+	uint64_t   key = 0x9e3779b97f4a7c15ull;
+	const auto mix = [&key](uint64_t value) {
+		key = (key ^ value) * 0xff51afd7ed558ccdull;
+		key ^= key >> 32u;
+	};
+	const auto& vs     = m_sh_ctx.GetVs();
+	const auto& ps     = m_sh_ctx.GetPs();
+	const auto& target = m_ctx.GetRenderTarget(0);
+	const auto& view   = m_ctx.GetScreenViewport().viewports[0];
+	const auto  bits   = [](float value) { return uint64_t {std::bit_cast<uint32_t>(value)}; };
+	const bool  colors = m_ctx.GetRenderTargetMask() != 0;
+	mix(vs.gs_regs.data_addr ^ (vs.es_regs.data_addr << 1u));
+	mix(ps.ps_regs.data_addr);
+	mix(query.index_address);
+	mix(query.count | (uint64_t {query.instances} << 32u));
+	mix(query.first | (uint64_t {query.first_instance} << 32u));
+	mix(user.GetIndexOffset() | (uint64_t {user.GetObjectId()} << 32u));
+	mix(depth.z_write_base_addr);
+	mix(depth.depth_view.slice_start | (uint64_t {static_cast<uint32_t>(user.GetPrimType())} << 32u));
+	mix(colors ? target.base.addr : 0);
+	mix(bits(view.xoffset) | (bits(view.yoffset) << 32u));
+	mix(bits(view.xscale) | (bits(view.yscale) << 32u));
+	if (settings.key == 1) {
+		for (uint32_t i = 0; i < vs.gs_user_sgpr.count && i < HW::UserSgprInfo::SGPRS_MAX; i++) mix(vs.gs_user_sgpr.value[i]);
+	}
+	const bool shadow = !colors && depth.size.x_max == depth.size.y_max && depth.size.x_max >= 1023;
+	const bool equal  = colors && control.zfunc == 2u;
+	ticket.key        = key | 1u;
+	if (settings.mode == 0) return false;
+	const auto answer = table.Ask(ticket.key, frame, shadow ? settings.shadow : equal ? settings.equal : settings.color,
+	                              shadow   ? DrawVisibility::Kind::Shadow
+	                              : colors ? DrawVisibility::Kind::Color
+	                                       : DrawVisibility::Kind::Prepass,
+	                              uint64_t {query.count} * query.instances);
+	if (!answer.sample && !settings.trace) ticket.key = 0;
+	return answer.skip && !settings.trace;
+}
+
 void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 	args.index_type_and_size = m_index_type_and_size;
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
 	}
 	if (SkipShadowDraw(args.index_count * args.instance_count)) return;
+	VisibilityTicket ticket;
+	if (SkipHiddenDraw({.index_address  = reinterpret_cast<uint64_t>(args.index_addr),
+	                    .count          = args.index_count,
+	                    .instances      = args.instance_count,
+	                    .first          = static_cast<uint32_t>(args.base_vertex),
+	                    .first_instance = args.first_instance},
+	                   ticket)) {
+		return;
+	}
 	ProcessWatchdog::OnDraw(1, args.index_count, args.instance_count, m_sh_ctx.GetVs().gs_regs.data_addr);
 	if (GraphicsRunDebugDumpEnabled() && (args.base_vertex != 0 || args.first_instance != 0)) {
 		LOGF("\t draw indexed offsets: base_vertex = %" PRId32 ", first_instance = %" PRIu32 "\n",
@@ -1913,7 +2031,7 @@ void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 			    CurrentBuffer().GetUserConfig().GetPrimType() != Prospero::PrimitiveType::kPatch) {
 				ahead = StartAhead(*item, CurrentBuffer(), prepare);
 			}
-			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), args, fan = m_fan_on, submit_id = m_submit_id,
+			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), args, ticket, fan = m_fan_on, submit_id = m_submit_id,
 			             pending_writes](CommandBuffer& buffer) mutable {
 				struct PendingGuard {
 					BufferCache&                     cache;
@@ -1930,6 +2048,7 @@ void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 				const auto cache = LockCacheForItem(fan && !item->prepared);
 				const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), fan ? &item->walks : nullptr);
 				GpuPipeline::g_back_prepared_draw = item->prepared ? &item->shaders : nullptr;
+				const DrawSampler::Scope sampled(ticket);
 				m_renderer.GetRenderExecutor().DrawIndex(submit_id, buffer, args);
 				GpuPipeline::g_back_prepared_draw = nullptr;
 			});
@@ -1937,6 +2056,7 @@ void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 		}
 		GpuPipeline::DrainForFront(GpuPipeline::DrainCause::InlineDraw);
 	}
+	const DrawSampler::Scope sampled(ticket);
 	m_renderer.GetRenderExecutor().DrawIndex(m_submit_id, CurrentBuffer(), args);
 }
 
@@ -2578,6 +2698,15 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 		args.instance_count = NumInstances();
 	}
 	if (SkipShadowDraw(args.vertex_count * args.instance_count)) return;
+	VisibilityTicket ticket;
+	if (SkipHiddenDraw({.index_address  = 0,
+	                    .count          = args.vertex_count,
+	                    .instances      = args.instance_count,
+	                    .first          = args.first_vertex,
+	                    .first_instance = args.first_instance},
+	                   ticket)) {
+		return;
+	}
 	ProcessWatchdog::OnDraw(2, args.vertex_count, args.instance_count, m_sh_ctx.GetVs().gs_regs.data_addr);
 	if (m_pipe_on) {
 		auto item = MakePipeItem<GpuPipeline::DrawItem>();
@@ -2604,7 +2733,7 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 			    CurrentBuffer().GetUserConfig().GetPrimType() != Prospero::PrimitiveType::kPatch) {
 				ahead = StartAhead(*item, CurrentBuffer(), prepare);
 			}
-			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), args, fan = m_fan_on, submit_id = m_submit_id,
+			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), args, ticket, fan = m_fan_on, submit_id = m_submit_id,
 			             pending_writes](CommandBuffer& buffer) mutable {
 				struct PendingGuard {
 					BufferCache&                     cache;
@@ -2621,6 +2750,7 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 				const auto cache = LockCacheForItem(fan && !item->prepared);
 				const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), fan ? &item->walks : nullptr);
 				GpuPipeline::g_back_prepared_draw = item->prepared ? &item->shaders : nullptr;
+				const DrawSampler::Scope sampled(ticket);
 				m_renderer.GetRenderExecutor().DrawAuto(submit_id, buffer, args);
 				GpuPipeline::g_back_prepared_draw = nullptr;
 			});
@@ -2628,6 +2758,7 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 		}
 		GpuPipeline::DrainForFront(GpuPipeline::DrainCause::InlineDraw);
 	}
+	const DrawSampler::Scope sampled(ticket);
 	m_renderer.GetRenderExecutor().DrawAuto(m_submit_id, CurrentBuffer(), args);
 }
 

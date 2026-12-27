@@ -26,6 +26,7 @@
 #include "common/logging/log.h"
 #include "common/perfWaits.h"
 #include "graphics/host_gpu/renderer/autoLod.h"
+#include "graphics/host_gpu/renderer/drawSampler.h"
 #include "graphics/host_gpu/renderer/gpuPipeline.h"
 #include "graphics/host_gpu/renderer/gpuPipelineItems.h"
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
@@ -82,6 +83,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -464,6 +466,14 @@ static void UpdateGraphicsDynamicState(const CommandBuffer& buffer, DynamicState
 			// Keep empty slots at their guest index; Vulkan requires a positive viewport width.
 			viewport.width = 1.0f;
 			scissor.extent = vk::Extent2D {0, 0};
+		}
+	}
+	// Diagnostics: live diag_scissor=1 leaves one pixel of every pass with a depth buffer, so that its
+	// draws cost what their vertices cost. The picture is wrong while it is set.
+	if (depth.image_id && LiveKnobs::Int("diag_scissor", 0) != 0) {
+		for (auto& scissor: scissors) {
+			scissor.extent.width  = std::min(scissor.extent.width, 1u);
+			scissor.extent.height = std::min(scissor.extent.height, 1u);
 		}
 	}
 	dynamic_state.SetViewports(std::span {viewports}.first(viewport_count));
@@ -3402,6 +3412,86 @@ static bool CollectDrawAtomics(std::span<const ShaderVertexInputInfo> vertex_sta
 	       });
 }
 
+// Whether a stage does more than draw: such a draw counts as visible for DrawVisibility.
+static bool StageHasSideEffects(const ShaderStageRuntime& stage) {
+	if (stage.program == nullptr) return false;
+	return stage.program->has_address_writes || stage.program->info.uses_gds ||
+	       std::ranges::any_of(stage.program->info.images, [](const auto& image) { return image.written; });
+}
+
+// live draw_trace: what this draw reads and where it goes (DrawTrace, drawSampler.h). Bytes the GPU
+// wrote are left out: reading them would wait for it.
+static void TraceDraw(RenderContext& context, const VisibilityTicket& ticket, const DrawCallInfo& draw,
+                      const DrawEmitInfo& emit, const DrawRenderState& state, const DrawIndexBufferSource& source,
+                      CommandBuffer& buffer, uint32_t kind) {
+	constexpr uint32_t kWords = 16;
+	const auto&        hw     = buffer.GetRegisters();
+	const auto&        depth  = hw.GetDepthControl();
+	const auto&        view   = hw.GetScreenViewport().viewports[0];
+	const auto         extent = state.depth_info.image_id ? state.depth_info.desc.info.extent
+	                            : state.color_count != 0  ? state.color_info[0].desc.info.extent
+	                                                      : decltype(state.depth_info.desc.info.extent) {};
+	const auto*        vertex = state.vertex_info[0].stage.program;
+	const auto*        pixel  = state.ps_active ? state.ps_input_info.stage.program : nullptr;
+	DrawTrace::Draw    out {.frame          = ticket.frame,
+	                        .serial         = ticket.serial,
+	                        .vertex_shader  = vertex != nullptr ? vertex->shader_hash : 0,
+	                        .pixel_shader   = pixel != nullptr ? pixel->shader_hash : 0,
+	                        .index_address  = source.address,
+	                        .index_count    = draw.index_count,
+	                        .instance_count = draw.instance_count,
+	                        .vertex_offset  = emit.vertex_offset,
+	                        .first_instance = emit.first_instance,
+	                        .depth_address  = state.depth_info.image_id ? state.depth_info.desc.info.data.address : 0,
+	                        .color_address  = state.color_count != 0 ? state.color_info[0].desc.info.data.address : 0,
+	                        .width          = extent.width,
+	                        .height         = extent.height,
+	                        .colors         = state.color_count,
+	                        .depth_flags    = uint32_t {depth.z_enable} | uint32_t {depth.z_write_enable} << 1u |
+	                                       uint32_t {depth.zfunc} << 4u,
+	                        .kind           = kind,
+	                        .depth_slice    = hw.GetDepthRenderTarget().depth_view.slice_start,
+	                        .object_id      = buffer.GetUserConfig().GetObjectId(),
+	                        .viewport       = {view.xoffset, view.yoffset, view.xscale, view.yscale}};
+	static std::vector<DrawTrace::Piece>              pieces;
+	static std::deque<std::array<uint32_t, kWords>>   copies;
+	pieces.clear();
+	copies.clear();
+	auto&      cache = context.GetBufferCache();
+	const auto peek  = [&](uint32_t what, uint64_t address, uint64_t size) {
+		size = std::min<uint64_t>(size, kWords * sizeof(uint32_t)) & ~uint64_t {3};
+		if (address == 0 || size == 0 || cache.IsRegionGpuModified(address, size)) {
+			pieces.push_back({.kind = what, .address = address});
+			return;
+		}
+		auto& words = copies.emplace_back();
+		std::memcpy(words.data(), reinterpret_cast<const void*>(address), size);
+		pieces.push_back({.kind = what, .address = address, .words = {words.data(), size / sizeof(uint32_t)}});
+	};
+	const auto stage = [&](const ShaderStageRuntime& runtime, uint32_t base) {
+		if (runtime.resources == nullptr) return;
+		const auto& resources = *runtime.resources;
+		pieces.push_back({.kind = base, .words = resources.user_data});
+		pieces.push_back({.kind = base + 1u,
+		                  .words = std::span {resources.flattened_srt}.first(
+		                      std::min<size_t>(resources.flattened_srt.size(), 64u))});
+		for (const auto& [address, size]: resources.specialization_reads) peek(base + 2u, address, size);
+		for (const auto& descriptor: resources.buffers) {
+			pieces.push_back({.kind = base + 3u, .words = {descriptor.dwords.data(), 4u}});
+			ShaderBufferResource resource;
+			std::copy_n(descriptor.dwords.begin(), 4, resource.fields);
+			const uint64_t size = uint64_t {resource.NumRecords()} * std::max<uint32_t>(resource.Stride(), 1u);
+			peek(base + 4u, resource.Base48() & ~uint64_t {3}, size);
+		}
+	};
+	stage(state.vertex_info[0].stage, 0x10);
+	if (pixel != nullptr) stage(state.ps_input_info.stage, 0x20);
+	for (int i = 0; i < state.vertex_info[0].resources_num; i++) {
+		pieces.push_back({.kind = 0x30, .words = {state.vertex_info[0].resources[i].fields, 4u}});
+	}
+	DrawTrace::Write(out, pieces);
+}
+
 void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& buffer,
                                              const DrawCallInfo& draw, DrawRenderState& state,
                                              vk::PrimitiveTopology topology,
@@ -3844,6 +3934,25 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		                                                 .height    = rendering.height,
 		                                                 .colors    = rendering.num_color_attachments,
 		                                                 .instances = draw.instance_count});
+		auto&      samples = m_context.GetCommandScheduler().Samples();
+		const auto ticket  = DrawSampler::Take();
+		bool       sampled = false;
+		if (ticket.Active()) {
+			const bool writes = shader_write_stages || indirect != nullptr ||
+			                    std::ranges::any_of(vertex_stages, [](const auto& stage) {
+				                    return StageHasSideEffects(stage.stage);
+			                    }) || (state.ps_active && StageHasSideEffects(state.ps_input_info.stage));
+			if (ticket.trace) {
+				TraceDraw(m_context, ticket, draw, emit, state, index_source, buffer,
+				          (draw.IsIndexed() ? 1u : 0u) | (mesh_emulated ? 2u : 0u) | (indirect != nullptr ? 4u : 0u) |
+				              (writes ? 8u : 0u));
+			}
+			if (writes && !ticket.trace) {
+				DrawSampler::GiveUp(ticket);
+			} else {
+				sampled = samples.BeginDraw(vk_buffer, ticket);
+			}
+		}
 		if (mesh_emulated && indirect != nullptr) {
 			vk_buffer.drawIndexedIndirect(emulated_mesh.draw_buffer, emulated_mesh.draw_offset, 1,
 			                              5 * sizeof(uint32_t));
@@ -3860,6 +3969,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 		} else {
 			EmitDraw(ucfg, vk_buffer, emitted, emit, label_vs != nullptr ? label_vs->shader_hash : 0);
 		}
+		if (sampled) samples.EndDraw(vk_buffer);
 		if (counted) prims.EndDraw(vk_buffer);
 	}
 

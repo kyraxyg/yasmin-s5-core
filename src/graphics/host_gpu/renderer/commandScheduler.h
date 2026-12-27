@@ -5,6 +5,7 @@
 #include "common/uniqueFunction.h"
 #include "graphics/host_gpu/renderer/dynamicState.h"
 #include "graphics/host_gpu/renderer/gpuTimer.h"
+#include "graphics/host_gpu/renderer/drawSampler.h"
 #include "graphics/host_gpu/renderer/primCounter.h"
 #include "graphics/host_gpu/renderer/masterSemaphore.h"
 #include "graphics/host_gpu/renderer/render.h"
@@ -124,6 +125,7 @@ public:
 	[[nodiscard]] vk::CommandBuffer CommitPassBuffer() { return m_pass_pool.Commit(); }
 	[[nodiscard]] GpuTimer&        Timer() noexcept { return m_gpu_timer; }
 	[[nodiscard]] PrimCounter&     Prims() noexcept { return m_prim_counter; }
+	[[nodiscard]] DrawSampler&     Samples() noexcept { return m_draw_sampler; }
 	[[nodiscard]] RenderContext&   Context() const noexcept { return m_context; }
 	[[nodiscard]] GraphicContext&  Graphics() const noexcept { return m_graphics; }
 
@@ -198,6 +200,7 @@ private:
 	GraphicContext&              m_graphics;
 	GpuTimer                     m_gpu_timer;
 	PrimCounter                  m_prim_counter;
+	DrawSampler                  m_draw_sampler;
 	CommandPool                  m_command_pool;
 	CommandPool                  m_pass_pool;
 	CommandBuffer                m_command;

@@ -197,6 +197,16 @@ private:
 	                                        const uint32_t* ds_instance_value = nullptr);
 	[[nodiscard]] bool TryQueueIndirectDrawOnGpu(const IndirectDrawArgs& args);
 	[[nodiscard]] bool SkipShadowDraw(uint32_t elements);
+	// KYTY_VIS_SKIP / live vis_skip (renderer/drawVisibility.h): true when the draw is dropped because
+	// it put nothing on the screen in the last frames. The ticket goes to the record thread.
+	struct VisibilityQuery {
+		uint64_t index_address  = 0; // 0: not indexed
+		uint32_t count          = 0;
+		uint32_t instances      = 0;
+		uint32_t first          = 0; // vertex offset
+		uint32_t first_instance = 0;
+	};
+	[[nodiscard]] bool SkipHiddenDraw(const VisibilityQuery& query, VisibilityTicket& ticket);
 	// NUM_INSTANCES after a GPU-executed indirect draw: its last record's instance count, read
 	// only when a later draw relies on it.
 	[[nodiscard]] uint32_t NumInstances();

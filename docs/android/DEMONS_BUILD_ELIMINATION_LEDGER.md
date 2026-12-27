@@ -1813,3 +1813,19 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   cannot read (KYTY_PGO_FILE was not set).
 - 168 (this change): back to KYTY_ANDROID_PGO=use with that profile; the old one was from build 131. fan_shadow compares reads by
   the addresses they cover and always logs the first 32 differences. Defaults unchanged. No Demon's Souls branch was cut. Not measured yet.
+- 168 results (3ef43850, run 52122858095, artifact 17982191229, APK SHA-256
+  30e3953f7f278b4d0f89cfa9408453da718aaf5804630b784f361dd7ea47a8a5, same signer, installed): Astro Bot level, same scene and sky
+  colour, all memos and bind_fast=1, two rounds. Recorder instructions per item 94.7k / 93.3k (164 with the same settings: 109.2k /
+  104.8k), walks 88 to 91 ms of CPU per frame, 11.8 / 11.8 fps. fan_compact=3: 93.8k / 96.9k, walks 88 / 89 ms, 11.8 / 11.3 fps: no gain
+  over level 1, although fan_shadow=1 found 0 differences in 69 reports (so the 4,641 per frame of 167 were repeated reads).
+  shadow_every=2 on top: 12.3 / 12.4 fps, 5 % more, but in a video with the camera turning, dark patches come and go on a hill that has none
+  with every map drawn: the map no longer fits the matrices it is read with. Closed in this form. Hottest CPU sensor 90 to 92 C.
+  Where the frame goes (diagnostics, wrong picture): GPU 76 to 84 ms with everything, 45 to 50 ms with three indices per draw, 25 to 26 ms with
+  no geometry draw at all; the recorder still takes 56 to 60 ms per frame then, because the draws are left out after they were prepared.
+- 169 (this change), default off: KYTY_VIS_SKIP / live vis_skip. The GPU counts the samples that draws with a depth test pass (occlusion
+  queries, a part of the draws per frame); vis_skip=1 reports how many draws pass none, vis_skip=2 drops such draws on the front thread
+  after two counts in a row, before their resources are walked, and counts them again every 8 to 12 frames, so what comes into view can
+  be missing for that long. Never dropped: clears, rectangle lists, draws without a depth test, draws whose failing pixels change the
+  stencil, indirect draws, shaders that write buffers, images or GDS. KYTY_DRAW_TRACE=<file> with live draw_trace=<frames> writes what
+  each draw reads, to find out what names an object across frames. live diag_scissor=1 leaves one pixel per pass with a depth buffer
+  (vertex cost without pixel cost). draw_visibility_tests passes on the device. No Demon's Souls branch was cut. Not measured yet.
