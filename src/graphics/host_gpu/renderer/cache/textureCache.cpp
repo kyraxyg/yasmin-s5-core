@@ -1,6 +1,7 @@
 #include "graphics/shader/demonsPcRenderParity.h"
 #include "graphics/host_gpu/renderer/demonsPrelightTrace.h"
 #include "graphics/host_gpu/renderer/cache/textureCache.h"
+#include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/cache/astroDepthArrayGrowth.h"
 #include "graphics/host_gpu/renderer/cache/GpuColorMetadataPolicy.h"
 #include "graphics/host_gpu/renderer/demonsCounterImagePolicy.h"
@@ -2875,6 +2876,26 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageH
 				}
 			}
 		}
+		static const int64_t memo_start = [] {
+			const char* value = std::getenv("KYTY_IMAGE_LOOKUP_MEMO");
+			return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+		}();
+		const auto memo_mode = result || ViewPlacementEnabled() ? 0 : LiveKnobs::Int("image_memo", memo_start);
+		LookupRequest   request;
+		LookupMemoSlot* memo = nullptr;
+		ImageId         remembered {};
+		if (memo_mode != 0) {
+			request = {.data = desc.info.data, .extent = desc.info.extent, .resources = desc.info.resources,
+			           .pixel_format = desc.info.pixel_format, .guest_format = desc.info.guest_format,
+			           .type = desc.info.type, .tile_mode = desc.info.tile_mode, .samples = desc.info.samples,
+			           .bytes_per_block = desc.info.bytes_per_block, .binding = desc.type,
+			           .bgra16 = desc.info.bgra16, .exact = exact_format};
+			memo = &m_lookup_memo[LookupMemoIndex(request)];
+			if (memo->epoch == epoch && memo->request == request) {
+				remembered = memo->image;
+				if (memo_mode != 2) result = remembered;
+			}
+		}
 		const bool used_hint = bool(result);
 		const auto candidates = used_hint ? ImageIds {} :
 		    FindImagesInRegion(desc.info.data.address, desc.info.data.size, false);
@@ -2920,6 +2941,27 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_format, UniqueImageH
 			} else if (image.SafeToDownload() &&
 			           BcAlias::Matches(desc.info, image.info)) {
 				block_alias = true;
+			}
+		}
+
+		if (memo != nullptr && !used_hint) {
+			if (remembered) {
+				static std::atomic<uint64_t> checked {0}, wrong {0};
+				const auto n   = checked.fetch_add(1, std::memory_order_relaxed) + 1u;
+				const bool bad = remembered != result;
+				const auto w   = wrong.fetch_add(bad ? 1u : 0u, std::memory_order_relaxed) + (bad ? 1u : 0u);
+				if ((bad && w <= 32u) || (n & (n - 1u)) == 0u) {
+					Log::PrintfAlways("[IMAGE_MEMO] checked=%" PRIu64 " wrong=%" PRIu64 "\n", n, w);
+				}
+			}
+			// A block-compressed alias is published on every lookup, depending on who wrote last.
+			bool pure = bool(result);
+			for (const auto id: candidates) {
+				pure = pure && !BcAlias::Matches(desc.info, m_slot_images[id].info) &&
+				       !BcAlias::Matches(m_slot_images[result].info, m_slot_images[id].info);
+			}
+			if (pure && !(m_slot_images[result].info.resources < desc.info.resources)) {
+				*memo = {epoch, result, request};
 			}
 		}
 

@@ -1712,3 +1712,11 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   of the time, at the same priority as the guest's 11 job threads on cpu0-5.
 - 157 (this change): KYTY_HELPER_NICE / live helper_nice sets the priority of the walk workers and the prepare thread, default
   unchanged; a live knob that is absent costs one bit test. Not measured yet. No Demon's Souls branch was cut.
+  Revision 75e335ae, run 52094865552, artifact 17970058922, APK SHA-256
+  182c6ae145521e76a169d4634eaae8b8e5532bab4d3d5148e76f668d8377f316. Level start, fan_compact=1: helper_nice=0 11.8 and 12.0 fps,
+  -10 11.6; with ahead=1 11.6 (0), 11.6 and 11.8 (-10); no audio underruns, CPU 92 to 98 C. The workers still wait 17 % of the time for a
+  core. No gain: closed, stays off.
+- 158 (this change): KYTY_IMAGE_LOOKUP_MEMO / live image_memo=1 remembers which image a lookup in a region with several images
+  chose, for the same request and unchanged geometry; 2 checks each hit against the full search ([IMAGE_MEMO] in the log).
+  About half of the record thread's time in FindImage (6.6 % of its samples) is that search. Off by default, not measured yet.
+  No Demon's Souls branch was cut.

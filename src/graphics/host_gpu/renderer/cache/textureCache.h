@@ -316,6 +316,39 @@ private:
 	};
 	static constexpr size_t kUniqueOwnerCacheSize = 4096u;
 	std::array<UniqueOwnerCacheSlot, kUniqueOwnerCacheSize> m_unique_owner_cache {};
+	// KYTY_IMAGE_LOOKUP_MEMO (live knob image_memo; 1 on, 2 on and every hit checked against the full
+	// search): which image FindImage's scan of a region with several images chose. The scan depends only
+	// on the request below and on the registered images' geometry, and every change of that geometry
+	// starts a new epoch.
+	struct LookupRequest {
+		GuestRange             data;
+		vk::Extent3D           extent;
+		ImageSubresources      resources;
+		vk::Format             pixel_format = vk::Format::eUndefined;
+		Prospero::BufferFormat guest_format = Prospero::BufferFormat::kInvalid;
+		Prospero::ImageType    type         = Prospero::ImageType::kColor2D;
+		Prospero::TileMode     tile_mode    = Prospero::TileMode::kLinear;
+		uint32_t               samples         = 0;
+		uint32_t               bytes_per_block = 0;
+		BindingType            binding {};
+		bool                   bgra16 = false;
+		bool                   exact  = false;
+
+		bool operator==(const LookupRequest&) const = default;
+	};
+	struct LookupMemoSlot {
+		uint64_t      epoch = 0; // 0: empty
+		ImageId       image {};
+		LookupRequest request;
+	};
+	static constexpr size_t kLookupMemoSize = 2048u;
+	std::array<LookupMemoSlot, kLookupMemoSize> m_lookup_memo {};
+	[[nodiscard]] static constexpr size_t LookupMemoIndex(const LookupRequest& request) noexcept {
+		const uint64_t key = (request.data.address >> 8u) ^ (uint64_t {request.extent.width} << 7u) ^
+		                     (uint64_t {static_cast<uint32_t>(request.pixel_format)} << 3u) ^
+		                     static_cast<uint64_t>(request.binding);
+		return static_cast<size_t>((key * 0x9e3779b97f4a7c15ull) >> 40u) & (kLookupMemoSize - 1u);
+	}
 	[[nodiscard]] static constexpr size_t UniqueOwnerCacheIndex(uint64_t address) noexcept {
 		return static_cast<size_t>(((address >> 12u) ^ (address >> 24u)) & (kUniqueOwnerCacheSize - 1u));
 	}
