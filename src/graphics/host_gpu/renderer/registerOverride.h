@@ -53,6 +53,8 @@ using RegisterOverride = BasicRegisterOverride<HW::Context, HW::UserConfig, HW::
 inline thread_local RegisterOverride t_register_override {};
 // Single Back record-thread override slot (avoids dynamic TLSDESC lookup on Front & Back).
 inline RegisterOverride g_back_register_override {};
+// The prepare thread's (prepareAhead.h): set for every item it prepares.
+inline RegisterOverride g_ahead_register_override {};
 
 } // namespace Libs::Graphics
 

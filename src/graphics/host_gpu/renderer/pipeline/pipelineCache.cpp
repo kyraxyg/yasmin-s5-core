@@ -1771,8 +1771,25 @@ struct PipelineCache::ProgramCache {
 		std::shared_ptr<WalkFan::WalkJob> prewalk;
 		struct RecycleJob {
 			std::shared_ptr<WalkFan::WalkJob>& job;
-			~RecycleJob() { WalkFan::Recycler().Give(std::move(job)); }
-		} recycle_job {prewalk};
+			WalkFan::PrewalkList*              keep;
+			~RecycleJob() {
+				if (keep != nullptr) {
+					keep->Keep(std::move(job));
+				} else {
+					WalkFan::Recycler().Give(std::move(job));
+				}
+			}
+		};
+		// KYTY_PREPARE_AHEAD: this thread runs ahead of the recorder, so it neither walks nor
+		// compiles; the recorder does such an item itself.
+		auto* const      ahead = WalkFan::PrewalkSlot() != nullptr && WalkFan::PrewalkSlot()->Ahead()
+		                             ? WalkFan::PrewalkSlot() : nullptr;
+		const RecycleJob recycle_job {prewalk, ahead};
+		const auto       give_up = [&]() -> ShaderProgram {
+			ahead->Fail();
+			input_info.stage = {};
+			return {};
+		};
 		auto prewalk_reason = WalkFan::Outcome::Count;
 		if (auto* list = WalkFan::PrewalkSlot(); list != nullptr) {
 			prewalk = list->Next(prewalk_reason);
@@ -1783,6 +1800,7 @@ struct PipelineCache::ProgramCache {
 			}
 			if (!prewalk) WalkFan::Count(prewalk_reason);
 		}
+		if (ahead != nullptr && (entry == programs.end() || entry->second.call_source)) return give_up();
 		if constexpr(std::is_same_v<InputInfo,ShaderVertexInputInfo>) {
 			if(stage==ShaderType::Mesh && MeshPassesRejected(params,input_info)) {
 				input_info.stage={};
@@ -1804,6 +1822,8 @@ struct PipelineCache::ProgramCache {
 			} else {
 				if (prewalk && TakePrewalk(cached, *prewalk, runtime, astro_fan, params.hash)) {
 					permutation = cached.MatchPermutation<false>(push_data_cursor);
+				} else if (ahead != nullptr) {
+					return give_up();
 				} else {
 					permutation = cached.FindPermutation<false>(runtime, push_data_cursor);
 				}
@@ -1828,6 +1848,7 @@ struct PipelineCache::ProgramCache {
 				return permutation->handle;
 			}
 		}
+		if (ahead != nullptr) return give_up();
 
 		auto options = MakeOptions(stage, params.hash, user_data, params.back_code, input_info, label);
 		// Bind admission to the complete guest instruction stream and the
@@ -3699,7 +3720,8 @@ PipelineCache::GraphicsPrograms PipelineCache::GetGraphicsPrograms(
 	}
 	// A non-ready result after blocking is not a pending compiler job.
 	// Preserve the existing refusal/fallback semantics and identify it.
-	if (m_graphics_readiness.complete && !result.ready && WalkFan::WalkSinkSlot() == nullptr) {
+	if (m_graphics_readiness.complete && !result.ready && WalkFan::WalkSinkSlot() == nullptr &&
+	    !(WalkFan::PrewalkSlot() != nullptr && WalkFan::PrewalkSlot()->Ahead())) {
 		static std::atomic_uint32_t refused{0};
 		const auto n = refused.fetch_add(1, std::memory_order_relaxed) + 1u;
 		if (n <= 16u || (n & (n - 1u)) == 0u)

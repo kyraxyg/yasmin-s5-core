@@ -208,6 +208,19 @@ private:
 	uint64_t                             m_prev_ctx_id = 0;
 };
 
+// The same for the prepare thread (prepareAhead.h), which runs one item at a time.
+class AheadRegisterScope {
+public:
+	explicit AheadRegisterScope(const RegisterSnapshot& snapshot) {
+		g_ahead_register_override = {const_cast<HW::Context*>(snapshot.context.get()),
+		                             const_cast<HW::UserConfig*>(snapshot.user_config.get()),
+		                             const_cast<HW::Shader*>(snapshot.shaders.get())};
+	}
+	~AheadRegisterScope() { g_ahead_register_override = {}; }
+	AheadRegisterScope(const AheadRegisterScope&)            = delete;
+	AheadRegisterScope& operator=(const AheadRegisterScope&) = delete;
+};
+
 // Materialized resources copied for the item: the program cache keeps one snapshot per source
 // and the front's next materialization of the same source overwrites it (C2, round B4).
 // Snapshots are recycled through a small pool so their nested vectors keep heap capacity

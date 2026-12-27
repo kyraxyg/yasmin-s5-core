@@ -1036,6 +1036,7 @@ target_sources(shader_recompiler_compute_tests PRIVATE
 add_kyty_full_emulator_test(virtual_memory_allocation_tests "${KYTY_TESTS_DIR}/VirtualMemoryAllocationTests.cpp")
 # GpuPipeline::RecordThread handoff; run with KYTY_PIPE_BATCH=0 and =1.
 add_kyty_full_emulator_test(gpu_pipeline_batch_tests "${KYTY_TESTS_DIR}/GpuPipelineBatchTests.cpp")
+add_kyty_full_emulator_test(prepare_ahead_tests "${KYTY_TESTS_DIR}/PrepareAheadTests.cpp")
 target_compile_definitions(virtual_memory_allocation_tests PRIVATE
 	KYTY_VIRTUAL_MEMORY_ALLOCATION_TESTS=1)
 

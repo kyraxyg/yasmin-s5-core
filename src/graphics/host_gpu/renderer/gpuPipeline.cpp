@@ -8,6 +8,7 @@
 #include "graphics/guest_gpu/graphicsRun.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/host_gpu/renderer/pipeSpin.h"
+#include "graphics/host_gpu/renderer/prepareAhead.h"
 #include "graphics/host_gpu/renderer/rpStats.h"
 #include "graphics/host_gpu/renderer/submitStats.h"
 #include "graphics/host_gpu/renderer/uploadStats.h"
@@ -103,6 +104,11 @@ void AppendReport(std::string& out, double per_frame) {
 	              take(Outcome::Failed), take(Outcome::NoEntry), take(Outcome::CallSource),
 	              take(Outcome::Memo), take(Outcome::NoContext), take(Outcome::Compute), take(Outcome::Mismatch),
 	              take(Outcome::Rerequest));
+	out += part;
+	const auto ahead = [&](PrepareAhead::Outcome o) { return static_cast<double>(PrepareAhead::Take(o)) * per_frame; };
+	std::snprintf(part, sizeof(part), " ahead_ok=%.0f ahead_late=%.1f ahead_failed=%.1f ahead_inval=%.1f",
+	              ahead(PrepareAhead::Outcome::Ready), ahead(PrepareAhead::Outcome::Late),
+	              ahead(PrepareAhead::Outcome::Failed), ahead(PrepareAhead::Outcome::Invalidated));
 	out += part;
 	std::snprintf(part, sizeof(part), " reused=%.1f stolen=%.1f shadow_diff=%.1f workers=%u",
 	              take(Outcome::Reused), static_cast<double>(WalkFan::TakeStolen()) * per_frame,

@@ -12,7 +12,7 @@ namespace Common {
 
 template <typename Result, typename... Args>
 class UniqueFunction {
-	static constexpr std::size_t kInlineBytes = 160;
+	static constexpr std::size_t kInlineBytes = 288; // a queued draw with its prepare call
 	static constexpr std::size_t kInlineAlign = alignof(std::max_align_t);
 
 	struct Ops {

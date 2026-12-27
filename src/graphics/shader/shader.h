@@ -212,6 +212,16 @@ struct ShaderVertexInputInfo {
 
 	// Copies only active elements (0..resources_num-1, 0..buffers_num-1, 0..packed_varyings.count-1)
 	// plus scalar fields (~200 B instead of ~3 KB per stage).
+	// Only what the guest's attribute and buffer tables say (ShaderKnownVertexTables).
+	void CopyFetchFrom(const ShaderVertexInputInfo& src) noexcept {
+		const int rn = std::clamp(src.resources_num, 0, static_cast<int>(RES_MAX));
+		const int bn = std::clamp(src.buffers_num, 0, static_cast<int>(RES_MAX));
+		std::copy_n(src.resources, rn, resources);
+		std::copy_n(src.resources_dst, rn, resources_dst);
+		std::copy_n(src.buffers, bn, buffers);
+		resources_num = src.resources_num;
+		buffers_num   = src.buffers_num;
+	}
 	void CopyActiveFrom(const ShaderVertexInputInfo& src) noexcept {
 		const int rn = src.resources_num > 0 ? (src.resources_num <= RES_MAX ? src.resources_num : RES_MAX) : 0;
 		const int bn = src.buffers_num > 0 ? (src.buffers_num <= RES_MAX ? src.buffers_num : RES_MAX) : 0;
@@ -272,6 +282,11 @@ struct ShaderVertexInputInfo {
 		packed_varyings.count = 0;
 	}
 };
+
+// This thread's source for a draw's vertex tables, or nullptr to read them from guest memory. The
+// prepare thread (prepareAhead.h) gets what the front read: a fault there could wait for the front
+// while the front waits for it.
+[[nodiscard]] const ShaderVertexInputInfo*& ShaderKnownVertexTables() noexcept;
 
 struct ShaderComputeInputInfo: ShaderWorkgroupInputInfo {
 	bool               async_compute              = false;

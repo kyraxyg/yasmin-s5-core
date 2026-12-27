@@ -14,6 +14,7 @@
 #include "graphics/host_gpu/renderer/pipeline/descriptorSetReuse.h"
 #include "graphics/host_gpu/renderer/gpuPipeline.h"
 #include "graphics/host_gpu/renderer/pipelineProbe.h"
+#include "graphics/host_gpu/renderer/prepareAhead.h"
 #include "graphics/host_gpu/renderer/registerOverride.h"
 #include "graphics/host_gpu/renderer/pipeline/descriptors.h"
 #include "graphics/host_gpu/renderer/pipeline/pipelineCache.h"
@@ -284,6 +285,9 @@ public:
 				return *override_ctx;
 			}
 		}
+		if (PrepareAhead::OnThread()) [[unlikely]] {
+			return *g_ahead_register_override.context;
+		}
 		return *m_registers;
 	}
 	[[nodiscard]] HW::UserConfig& GetUserConfig() const noexcept {
@@ -294,6 +298,9 @@ public:
 				return *override_ucfg;
 			}
 		}
+		if (PrepareAhead::OnThread()) [[unlikely]] {
+			return *g_ahead_register_override.user_config;
+		}
 		return *m_user_config;
 	}
 	[[nodiscard]] HW::Shader& GetShaders() const noexcept {
@@ -302,6 +309,9 @@ public:
 			if (auto* override_sh = g_back_register_override.shaders; override_sh != nullptr) {
 				return *override_sh;
 			}
+		}
+		if (PrepareAhead::OnThread()) [[unlikely]] {
+			return *g_ahead_register_override.shaders;
 		}
 		return *m_shaders;
 	}

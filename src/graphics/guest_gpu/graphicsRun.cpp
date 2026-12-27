@@ -6,6 +6,7 @@
 #include "graphics/host_gpu/renderer/pipeline/walkFan.h"
 #include "graphics/host_gpu/renderer/pipeline/walkReader.h"
 #include "graphics/host_gpu/renderer/pipelineProbe.h"
+#include "graphics/host_gpu/renderer/prepareAhead.h"
 #include "graphics/host_gpu/renderer/cache/streamDefaults.h"
 #include "graphics/host_gpu/renderer/ufcPerf.h"
 #include "graphics/host_gpu/renderer/demonsIndirectWitness.h"
@@ -1744,6 +1745,71 @@ void CommandProcessor::SetPredication(uint32_t condition, uint32_t op, uint32_t 
 	}
 }
 
+// KYTY_PREPARE_AHEAD, front: hands a queued item, whose walk jobs are submitted, to the prepare
+// thread. `prefetch` is the item's Prefetch* call; the recorder runs it instead where needed. The
+// front must not touch the item's result afterwards. nullptr: the recorder prepares it.
+template <typename Item, typename Prefetch>
+static std::shared_ptr<PrepareAhead::Task> StartAhead(Item& item, CommandBuffer& buffer, Prefetch prefetch) {
+	if (!PrepareAhead::Enabled() || item.walks.Size() == 0 || WalkFan::Shadow() || WalkFan::Context() == nullptr) {
+		return nullptr;
+	}
+	auto task = std::make_shared<PrepareAhead::Task>([&item, &buffer, prefetch]() -> bool {
+		const std::lock_guard cache(PrepareAhead::CacheMutex());
+		const GpuPipeline::AheadRegisterScope registers(item.registers);
+		item.walks.SetAhead(true);
+		bool ready = false;
+		{
+			const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), &item.walks);
+			if constexpr (std::is_same_v<Item, GpuPipeline::DrawItem>) {
+				static auto* const tables = new ShaderVertexInputInfo; // this thread only
+				tables->CopyFetchFrom(item.shaders.vertex_info[0]);
+				ShaderKnownVertexTables() = tables;
+				ready = prefetch(buffer, item) == GpuPipeline::Prefetch::Prepared && item.shaders.programs.ready;
+				ShaderKnownVertexTables() = nullptr;
+			} else {
+				ready = prefetch(buffer, item) == GpuPipeline::Prefetch::Prepared &&
+				        static_cast<bool>(item.compute.program);
+			}
+		}
+		item.walks.SetAhead(false);
+		return ready && !item.walks.Failed();
+	});
+	PrepareAhead::Instance().Submit(task);
+	return task;
+}
+
+// The recorder's side: after it the item is prepared, by the prepare thread or here.
+template <typename Item, typename Prefetch>
+static void FinishAhead(PrepareAhead::Task& task, Item& item, CommandBuffer& buffer, Prefetch prefetch) {
+	using PrepareAhead::Outcome;
+	const auto result  = task.Resolve();
+	auto       outcome = result == PrepareAhead::Task::Result::Late ? Outcome::Late : Outcome::Failed;
+	if (result == PrepareAhead::Task::Result::Ready) {
+		outcome = item.walks.KeptStillValid(*WalkFan::Context()) ? Outcome::Ready : Outcome::Invalidated;
+	}
+	PrepareAhead::Note(outcome);
+	if (outcome == Outcome::Ready) {
+		item.prepared = true;
+		return;
+	}
+	const std::lock_guard cache(PrepareAhead::CacheMutex());
+	if (outcome != Outcome::Late) {
+		item.walks.Clear(); // its jobs are used up: walk here
+		if constexpr (std::is_same_v<Item, GpuPipeline::DrawItem>) {
+			item.shaders.copies.ReleaseAll();
+		} else {
+			item.compute.copies.ReleaseAll();
+		}
+	}
+	const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), &item.walks);
+	item.prepared = prefetch(buffer, item) == GpuPipeline::Prefetch::Prepared;
+}
+
+// The recorder, for an item without a task: it uses the program cache while it records.
+[[nodiscard]] static std::unique_lock<std::mutex> LockCacheForItem(bool fan) {
+	return fan ? std::unique_lock(PrepareAhead::CacheMutex()) : std::unique_lock<std::mutex> {};
+}
+
 void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 	args.index_type_and_size = m_index_type_and_size;
 	if (args.instance_count == 0) {
@@ -1771,7 +1837,16 @@ void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 			} else {
 				item->shaders.CollectPendingWrites(pending_writes);
 			}
-			QueueRecord([this, item = std::move(item), args, fan = m_fan_on, submit_id = m_submit_id,
+			const auto prepare = [this, args](CommandBuffer& buffer, GpuPipeline::DrawItem& queued) {
+				return m_renderer.GetRenderExecutor().PrefetchDraw(
+				    buffer, true, args.index_count, args.instance_count, queued.shaders);
+			};
+			std::shared_ptr<PrepareAhead::Task> ahead;
+			if (m_fan_on && prefetch == GpuPipeline::Prefetch::Prepared &&
+			    CurrentBuffer().GetUserConfig().GetPrimType() != Prospero::PrimitiveType::kPatch) {
+				ahead = StartAhead(*item, CurrentBuffer(), prepare);
+			}
+			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), args, fan = m_fan_on, submit_id = m_submit_id,
 			             pending_writes](CommandBuffer& buffer) mutable {
 				struct PendingGuard {
 					BufferCache&                     cache;
@@ -1784,6 +1859,8 @@ void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 					}
 				} pending_guard {m_renderer.GetBufferCache(), pending_writes};
 				const GpuPipeline::RegisterSnapshotScope registers(item->registers);
+				if (ahead != nullptr) FinishAhead(*ahead, *item, buffer, prepare);
+				const auto cache = LockCacheForItem(fan && !item->prepared);
 				const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), fan ? &item->walks : nullptr);
 				GpuPipeline::g_back_prepared_draw = item->prepared ? &item->shaders : nullptr;
 				m_renderer.GetRenderExecutor().DrawIndex(submit_id, buffer, args);
@@ -1897,6 +1974,7 @@ bool CommandProcessor::TryQueueIndirectDrawOnGpu(const IndirectDrawArgs& args) {
 			}
 		} pending_guard {m_renderer.GetBufferCache(), pending_writes};
 		const GpuPipeline::RegisterSnapshotScope registers(item->registers);
+		const auto cache = LockCacheForItem(fan);
 		const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), fan ? &item->walks : nullptr);
 		GpuPipeline::g_back_prepared_draw = item->prepared ? &item->shaders : nullptr;
 		const bool ok = m_renderer.GetRenderExecutor().DrawIndirect(submit_id, buffer, args);
@@ -2341,7 +2419,15 @@ void CommandProcessor::DispatchDirect(uint32_t thread_group_x, uint32_t thread_g
 			} else {
 				item->compute.CollectPendingWrites(pending_writes);
 			}
-			QueueRecord([this, item = std::move(item), thread_group_x, thread_group_y, thread_group_z, mode,
+			const auto prepare = [this, thread_group_x, thread_group_y, thread_group_z, mode, async_compute](CommandBuffer& buffer, GpuPipeline::DispatchItem& queued) {
+				return m_renderer.GetRenderExecutor().PrefetchDispatchDirect(
+				    buffer, thread_group_x, thread_group_y, thread_group_z, mode, async_compute, queued.compute);
+			};
+			std::shared_ptr<PrepareAhead::Task> ahead;
+			if (m_fan_on && prefetch == GpuPipeline::Prefetch::Prepared) {
+				ahead = StartAhead(*item, CurrentBuffer(), prepare);
+			}
+			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), thread_group_x, thread_group_y, thread_group_z, mode,
 			             async_compute, fan = m_fan_on, submit_id = m_submit_id,
 			             pending_writes](CommandBuffer& buffer) mutable {
 				struct PendingGuard {
@@ -2355,6 +2441,8 @@ void CommandProcessor::DispatchDirect(uint32_t thread_group_x, uint32_t thread_g
 					}
 				} pending_guard {m_renderer.GetBufferCache(), pending_writes};
 				const GpuPipeline::RegisterSnapshotScope registers(item->registers);
+				if (ahead != nullptr) FinishAhead(*ahead, *item, buffer, prepare);
+				const auto cache = LockCacheForItem(fan && !item->prepared);
 				const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), fan ? &item->walks : nullptr);
 				GpuPipeline::g_back_prepared_compute = item->prepared ? &item->compute : nullptr;
 				m_renderer.GetRenderExecutor().DispatchDirect(submit_id, buffer, thread_group_x,
@@ -2438,7 +2526,16 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 			} else {
 				item->shaders.CollectPendingWrites(pending_writes);
 			}
-			QueueRecord([this, item = std::move(item), args, fan = m_fan_on, submit_id = m_submit_id,
+			const auto prepare = [this, args](CommandBuffer& buffer, GpuPipeline::DrawItem& queued) {
+				return m_renderer.GetRenderExecutor().PrefetchDraw(
+				    buffer, false, args.vertex_count, args.instance_count, queued.shaders);
+			};
+			std::shared_ptr<PrepareAhead::Task> ahead;
+			if (m_fan_on && prefetch == GpuPipeline::Prefetch::Prepared &&
+			    CurrentBuffer().GetUserConfig().GetPrimType() != Prospero::PrimitiveType::kPatch) {
+				ahead = StartAhead(*item, CurrentBuffer(), prepare);
+			}
+			QueueRecord([this, ahead = std::move(ahead), prepare, item = std::move(item), args, fan = m_fan_on, submit_id = m_submit_id,
 			             pending_writes](CommandBuffer& buffer) mutable {
 				struct PendingGuard {
 					BufferCache&                     cache;
@@ -2451,6 +2548,8 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 					}
 				} pending_guard {m_renderer.GetBufferCache(), pending_writes};
 				const GpuPipeline::RegisterSnapshotScope registers(item->registers);
+				if (ahead != nullptr) FinishAhead(*ahead, *item, buffer, prepare);
+				const auto cache = LockCacheForItem(fan && !item->prepared);
 				const WalkFan::ScopedList prewalk(WalkFan::PrewalkSlot(), fan ? &item->walks : nullptr);
 				GpuPipeline::g_back_prepared_draw = item->prepared ? &item->shaders : nullptr;
 				m_renderer.GetRenderExecutor().DrawAuto(submit_id, buffer, args);

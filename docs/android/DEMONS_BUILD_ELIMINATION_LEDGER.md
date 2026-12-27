@@ -1660,4 +1660,10 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   because 9 % of the record thread is waiting for walk workers. The pending write ring holds 4096 entries instead of 512.
   AYN's OLED protection covered the running game every 16 to 25 s: it watches the activity's own window, and the game draws
   into a SurfaceView. ContentPulse redraws two nearly transparent pixels there while the frame counter advances.
-  Not measured yet. No Demon's Souls branch was cut.
+  Revision f7a72c19, run 52074501828, artifact 17962281530, APK SHA-256
+  2fbce926352701d19889bbbea8baa5adf3ad1932f5d6ab052c61f47a7895ce5c. Level start: pipe_depth 64: 12.1 fps, 256: 12.0, 1024: 11.2, so the
+  default stays 64. OLED protection: none in 102 s without any input (before: every 25 s). No Demon's Souls branch was cut.
+- 151 (this change): KYTY_PREPARE_AHEAD=1 / live ahead=1, default off, only with KYTY_GPU_FAN and so never for PPSA01341. A thread between
+  the front and the record thread turns the finished SRT walks into programs and owned resources; the recorder checks the write
+  journal again and records. It prepares the item itself when the thread was late, had to compile, or a write came in between.
+  tests/PrepareAheadTests.cpp passes, also under ThreadSanitizer. Not measured yet. No Demon's Souls branch was cut.

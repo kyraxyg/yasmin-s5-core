@@ -164,11 +164,34 @@ public:
 		return false;
 	}
 	void Clear() noexcept {
+		for (auto& job: m_kept) Recycler().Give(std::move(job));
+		m_kept.clear();
+		m_ahead  = false;
+		m_failed = false;
 		m_pending.clear();
 		m_jobs.clear();
 		m_walked_count = 0;
 		m_next         = 0;
 		view.reset();
+	}
+
+	// KYTY_PREPARE_AHEAD (prepareAhead.h): the prepare thread takes this item's jobs before the
+	// recorder has recorded the items in front of it. Anything but an accepted job ends the attempt
+	// (Fail), and accepted jobs are kept, so the recorder can check them again at its own time.
+	void               SetAhead(bool ahead) noexcept { m_ahead = ahead; }
+	[[nodiscard]] bool Ahead() const noexcept { return m_ahead; }
+	void               Fail() noexcept { m_failed = true; }
+	[[nodiscard]] bool Failed() const noexcept { return m_failed; }
+	void               Keep(std::shared_ptr<WalkJob>&& job) {
+        if (job) m_kept.push_back(std::move(job));
+	}
+	// The recorder, before it uses what the prepare thread made: no GPU write since the walks.
+	[[nodiscard]] bool KeptStillValid(const WalkContext& context) const {
+		if (context.journal == nullptr) return false;
+		for (const auto& job: m_kept) {
+			if (!WalkReader::StillValid(job->reads, job->view_generation, *context.journal)) return false;
+		}
+		return true;
 	}
 
 private:
@@ -181,6 +204,9 @@ private:
 	};
 	std::vector<Slot> m_jobs;
 	size_t            m_next = 0;
+	std::vector<std::shared_ptr<WalkJob>> m_kept;
+	bool              m_ahead  = false;
+	bool              m_failed = false;
 };
 
 // The front's sink while it requests the programs of an item (ProgramCache::Get submits jobs
