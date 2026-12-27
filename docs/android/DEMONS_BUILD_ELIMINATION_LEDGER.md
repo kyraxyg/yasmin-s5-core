@@ -1773,3 +1773,7 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 164 (this change): KYTY_BIND_FAST=1 / live bind_fast=1 (default off; 2 checks every hit against the full path): a sampled texture whose
   descriptor its program saw last keeps its translation and its image while no image is registered or retired. Ordinary color
   images without metadata and with one possible owner only. Not measured yet. No Demon's Souls branch was cut.
+- 165 (this change): one instrumented build (KYTY_ANDROID_PGO=generate), slow by nature, to collect a new renderer profile. The profile
+  in use is from build 131 and lacks everything written since: SrtWalker::EvaluateNode, where the walk workers (24 % of the process's CPU
+  samples) spend much of their time, is not in it. Also KYTY_SHADOW_EVERY=N / live shadow_every=N (default off), an experiment: large
+  square depth-only targets are drawn in one frame of N in turn and keep their contents in between. No Demon's Souls branch was cut.

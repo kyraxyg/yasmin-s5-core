@@ -1814,11 +1814,72 @@ static void FinishAhead(PrepareAhead::Task& task, Item& item, CommandBuffer& buf
 	return fan ? std::unique_lock(PrepareAhead::CacheMutex()) : std::unique_lock<std::mutex> {};
 }
 
+// An experiment (KYTY_SHADOW_EVERY=N / live knob shadow_every, default 0 = off): a game redraws its large
+// depth-only square targets (shadow maps) every frame, about a third of Astro Bot's draws. With N >= 2
+// each of them (its depth address, slice and viewport) is drawn in one frame of N, in turn, and keeps
+// its last contents in between: the draws are dropped here, before their walks, their recording and
+// their GPU work. A shadow then lags up to N - 1 frames. N = 1 draws everything and only reports.
+bool CommandProcessor::SkipShadowDraw(uint32_t elements) {
+	static const int64_t start = [] {
+		const char* value = std::getenv("KYTY_SHADOW_EVERY");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+	const auto every = LiveKnobs::Int("shadow_every", start);
+	if (every <= 0 || m_ctx.GetRenderTargetMask() != 0) return false;
+	const auto& depth = m_ctx.GetDepthRenderTarget();
+	if (depth.z_info.format == Prospero::DepthFormat::kInvalid || depth.z_write_base_addr == 0 ||
+	    depth.size.x_max != depth.size.y_max || depth.size.x_max < 1023) {
+		return false;
+	}
+	struct Target {
+		uint64_t address = 0;
+		uint32_t slice   = 0;
+		std::array<float, 4> viewport {};
+		uint64_t draws = 0, dropped = 0, elements = 0, clears = 0;
+	};
+	static std::vector<Target> targets; // the GPU thread only
+	static uint64_t            report = 0;
+	const auto&                view   = m_ctx.GetScreenViewport().viewports[0];
+	const std::array<float, 4> viewport {view.xoffset, view.yoffset, view.xscale, view.yscale};
+	const auto frame = static_cast<uint64_t>(m_renderer.GetGpu().GetFrameNum());
+	if (frame >= report + 60) {
+		if (report != 0) {
+			for (const auto& target: targets) {
+				if (target.draws == 0) continue;
+				Log::WriteToConsoleAndLog(fmt::format(
+				    "[SHADOW_EVERY] n={} target=0x{:x}/{} view=({:.0f},{:.0f},{:.0f},{:.0f}) per frame: draws={:.1f} dropped={:.1f} "
+				    "elements={:.0f} clears={:.2f}\n", every, target.address, target.slice, target.viewport[0],
+				    target.viewport[1], target.viewport[2], target.viewport[3], target.draws / double(frame - report),
+				    target.dropped / double(frame - report), target.elements / double(frame - report),
+				    target.clears / double(frame - report)));
+			}
+		}
+		if (targets.size() > 256) targets.clear();
+		for (auto& target: targets) target.draws = target.dropped = target.elements = target.clears = 0;
+		report = frame;
+	}
+	auto found = std::ranges::find_if(targets, [&](const Target& target) {
+		return target.address == depth.z_write_base_addr && target.slice == depth.depth_view.slice_start &&
+		       target.viewport == viewport;
+	});
+	if (found == targets.end()) {
+		found = targets.insert(targets.end(), {.address = depth.z_write_base_addr, .slice = depth.depth_view.slice_start,
+		                                       .viewport = viewport});
+	}
+	found->draws++;
+	found->elements += elements;
+	if (m_ctx.GetRenderControl().depth_clear_enable) found->clears++;
+	if (every < 2 || (frame + static_cast<uint64_t>(found - targets.begin())) % static_cast<uint64_t>(every) == 0) return false;
+	found->dropped++;
+	return true;
+}
+
 void CommandProcessor::DrawIndex(DrawIndexArgs args) {
 	args.index_type_and_size = m_index_type_and_size;
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
 	}
+	if (SkipShadowDraw(args.index_count * args.instance_count)) return;
 	ProcessWatchdog::OnDraw(1, args.index_count, args.instance_count, m_sh_ctx.GetVs().gs_regs.data_addr);
 	if (GraphicsRunDebugDumpEnabled() && (args.base_vertex != 0 || args.first_instance != 0)) {
 		LOGF("\t draw indexed offsets: base_vertex = %" PRId32 ", first_instance = %" PRIu32 "\n",
@@ -1948,6 +2009,7 @@ static void PatchIndirectDrawOffsets(CommandProcessor& cp, IndirectDrawRegisters
 }
 
 bool CommandProcessor::TryQueueIndirectDrawOnGpu(const IndirectDrawArgs& args) {
+	if (SkipShadowDraw(0)) return true;
 	auto item = MakePipeItem<GpuPipeline::DrawItem>();
 	const auto prefetch = [&] {
 		const Common::PerfStats::ScopedWait walk(Common::PerfStats::Wait::GpuPipeWalk);
@@ -2513,6 +2575,7 @@ void CommandProcessor::DrawIndexAuto(DrawAutoArgs args) {
 	if (args.instance_count == 0) {
 		args.instance_count = NumInstances();
 	}
+	if (SkipShadowDraw(args.vertex_count * args.instance_count)) return;
 	ProcessWatchdog::OnDraw(2, args.vertex_count, args.instance_count, m_sh_ctx.GetVs().gs_regs.data_addr);
 	if (m_pipe_on) {
 		auto item = MakePipeItem<GpuPipeline::DrawItem>();

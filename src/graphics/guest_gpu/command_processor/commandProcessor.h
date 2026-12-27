@@ -196,6 +196,7 @@ private:
 	                                        bool ds_split_child = false,
 	                                        const uint32_t* ds_instance_value = nullptr);
 	[[nodiscard]] bool TryQueueIndirectDrawOnGpu(const IndirectDrawArgs& args);
+	[[nodiscard]] bool SkipShadowDraw(uint32_t elements);
 	// NUM_INSTANCES after a GPU-executed indirect draw: its last record's instance count, read
 	// only when a later draw relies on it.
 	[[nodiscard]] uint32_t NumInstances();
