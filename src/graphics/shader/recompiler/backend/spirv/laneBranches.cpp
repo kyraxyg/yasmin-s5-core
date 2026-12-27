@@ -3,6 +3,7 @@
 #include "graphics/shader/recompiler/frontend/decode/ShaderDecoder.h"
 #include "graphics/shader/recompiler/frontend/cfg/ShaderCFG.h"
 #include "graphics/shader/recompiler/ir/ShaderIR.h"
+#include "graphics/shader/recompiler/ir/passes/DeadCodeElimination.h"
 
 #include "common/logging/log.h"
 
@@ -74,6 +75,7 @@ public:
 		}
 		// Only after every proof: they read the predicates this replaces.
 		for (const auto& [predicate, blocks]: m_folds) FoldPredicate(predicate, blocks);
+		if (!m_folds.empty()) IR::RemoveIdentities(m_program); // the emitter takes no Identity
 	}
 
 private:
@@ -585,9 +587,47 @@ private:
 				for (size_t i = 0; i < inst.NumArgs(); i++) {
 					if (op == ValueOpcode::Phi && !blocks.contains(inst.PhiBlock(i))) continue;
 					const auto* arg = InstOf(inst.Arg(i));
-					if (arg != nullptr && known.contains(arg)) inst.SetArg(i, Value(true));
+					if (arg != nullptr && known.contains(arg)) {
+						inst.SetArg(i, Value(true));
+						Simplify(inst);
+					}
 				}
 			}
+		}
+	}
+
+	// Drops an operation a constant predicate decided, and then those of its users it decides.
+	// Later code looks through selects on the lane's own EXEC (a sample's texel offset), so a
+	// Select(true, a, b) left behind would hide a constant `a`.
+	static void Simplify(Inst& first) {
+		std::vector<Inst*> pending {&first};
+		const auto constant = [](const Inst& inst, size_t i, bool value) {
+			const auto arg = inst.Arg(i).Resolve();
+			return arg.IsImmediate() && arg.GetType() == IR::Type::U1 && arg.U1() == value;
+		};
+		while (!pending.empty()) {
+			auto& inst = *pending.back();
+			pending.pop_back();
+			const auto op = inst.GetOpcode();
+			Value      result;
+			if (IsSelect(op)) {
+				if (constant(inst, 0, true)) result = inst.Arg(1).Resolve();
+				if (constant(inst, 0, false)) result = inst.Arg(2).Resolve();
+			} else if (op == ValueOpcode::LogicalNot) {
+				if (constant(inst, 0, true)) result = Value(false);
+				if (constant(inst, 0, false)) result = Value(true);
+			} else if (op == ValueOpcode::LogicalAnd || op == ValueOpcode::LogicalOr) {
+				const bool neutral = op == ValueOpcode::LogicalAnd;
+				for (size_t i = 0; i < 2 && result.IsEmpty(); i++) {
+					if (constant(inst, i, neutral)) result = inst.Arg(1 - i).Resolve();
+					if (constant(inst, i, !neutral)) result = Value(!neutral);
+				}
+			}
+			if (result.IsEmpty() || result.TryInstruction() == &inst) continue;
+			for (const auto& use: inst.Uses()) {
+				if (use.user != &inst) pending.push_back(use.user);
+			}
+			inst.ReplaceUsesWith(result);
 		}
 	}
 

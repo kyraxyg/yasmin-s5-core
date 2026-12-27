@@ -119,7 +119,9 @@ int main() {
 		Check(condition != nullptr && condition->GetOpcode() == ValueOpcode::LogicalNot &&
 		          condition->Arg(0).Resolve() == Value(loop->predicate),
 		      "the exit tests the lane's own predicate");
-		Check(loop->kept->Arg(0).IsImmediate() && loop->kept->Arg(0).U1(), "the EXEC select is folded in the body");
+		const auto* carried = loop->value->Arg(1).Resolve().TryInstruction();
+		Check(carried != nullptr && carried->GetOpcode() == ValueOpcode::IAdd32,
+		      "the EXEC select is gone: the loop carries the new value itself");
 		Check(loop->active->Arg(1).IsImmediate() && loop->active->Arg(1).U1(), "a lane that iterates is active");
 		Check(loop->active->Arg(0).Resolve().TryInstruction() != nullptr, "the entry value of the Phi stays");
 	}

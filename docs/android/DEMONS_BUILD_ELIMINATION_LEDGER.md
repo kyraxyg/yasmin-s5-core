@@ -1561,3 +1561,6 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   srt_scalar_run_tests did not link before (a missing stub). Now that it does, two failures show, both also present
   in the code before this change: "exact memo rebuilt a stale entry key", and "nested capture/log wrappers" with
   KYTY_DS_SRT_EXTENDED_BATCH=1. Not examined further; workers walk without a read log.
+  137 on the device: Astro Bot ended after 10 s at the start, "requires maintenance8 for a dynamic sample texel offset"
+  in pixel program cd79e9380be80ffb. The folded predicate left Select(true, a, b), which hid a constant offset. 137 and
+  the 138 run of e4f3edd2 must not be used. Correction: decided selects and logic are removed, not only marked.
