@@ -20,11 +20,13 @@
 #include "common/profiler.h"
 #include "graphics/host_gpu/gpuMemoryBudget.h"
 #include "graphics/host_gpu/graphicContext.h"
+#include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "loader/systemContent.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>
+#include <cstdlib>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -174,7 +176,13 @@ uint64_t GraphicContext::UpdateMemoryBudget() {
         return Loader::SystemContentParamSfoGetString("TITLE_ID", &title) &&
                (title == "PPSA24156" || title == "PPSA01341");
     }();
-    if (gt_title) {
+	// KYTY_BUDGET_LATCH=1 (live knob budget_latch): the same for any title. PPSA21567 was ended twice while
+	// a level loaded: the budget went from 3.9 back to 4.6 GiB with 0.8 to 1 GB of memory available.
+	static const int64_t latch_start = [] {
+		const char* value = std::getenv("KYTY_BUDGET_LATCH");
+		return value != nullptr ? std::strtoll(value, nullptr, 10) : 0ll;
+	}();
+    if (gt_title || LiveKnobs::Int("budget_latch", latch_start) != 0) {
         memory_budget_effective = GpuBudget::StabilizeGtBudget(
             memory_budget_configured, previous, memory_budget_effective, totals.usage,
             memory_budget_ext_enabled ? totals.budget : 0, available);

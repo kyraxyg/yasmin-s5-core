@@ -1750,3 +1750,16 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   its lock once per item and only when something was written, and compares each write with the span of all reads first; the
   pool of resource copies holds 4,096 instead of 256. In 161's profile with ahead=1 the check took 7.5 % and the freeing of
   items 4 % of the record thread. The same checks serve KYTY_GPU_FAN=1. Not measured yet. No Demon's Souls branch was cut.
+  Revision 41e4a193, run 52107739327, artifact 17976445610, APK SHA-256
+  d985f3438c652e2a21f65f81f771630a3b6af7c8d8bb63646073d7704bd5f29a. walk_fan_tests (with a comparison against a plain reference) and
+  prepare_ahead_tests pass on the Odin. ahead=0 11.9 and 11.8 fps; ahead=1 10.9 and 11.4 (depth 256), 11.4 and 11.1 (depth 64);
+  CPU 89 and 90 C. No gain: the freeing fell from 4 to 2 % of the record thread, the journal check stayed at 7.5 %. The
+  prepare thread stays off. The first start of 162 was killed by Android for low memory while the level loaded (11 GB resident,
+  0.4 GB free); the second was not. 161 had 0.6 to 0.9 GB free at the same place, so the cause is not known to be 162.
+  CPU counters of the record thread: 3.0 GHz, about 2.8 to 3.2 instructions per cycle, 4 % of the cycles stalled on memory: it is
+  limited by the number of instructions, about 140,000 per draw, not by memory.
+  A later start of 162 was also ended for low memory, twelve seconds after the level had begun to load (two of four starts;
+  none of the starts of 160 and 161 today). Android's reason: "device is not responding", after it had ended every other app.
+- 163 (this change), both default off: KYTY_BUDGET_LATCH=1 / live budget_latch=1 keeps a reduced GPU memory budget until 2 GB are
+  available again, as PPSA24156 and PPSA01341 already do; KYTY_BIND_REPEAT=1 / live bind_repeat=1 counts how many prepared
+  stages repeat the previous frame's (a measurement). Not measured yet. No Demon's Souls branch was cut.

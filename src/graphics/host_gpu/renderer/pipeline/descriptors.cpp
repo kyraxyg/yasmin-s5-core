@@ -26,6 +26,7 @@
 #include "graphics/host_gpu/renderer/temporalUpscaler.h"
 #include "graphics/host_gpu/renderer/image/textureCommon.h"
 #include "graphics/host_gpu/renderer/liveKnobs.h"
+#include "graphics/host_gpu/renderer/pipeline/bindRepeat.h"
 #include "graphics/host_gpu/renderer/pipeline/bindMemo.h"
 #include "graphics/host_gpu/renderer/pipeline/demonsLightingMemoryPolicy.h"
 #include "graphics/host_gpu/renderer/pipeline/sampledDepthMetadataPolicy.h"
@@ -1285,6 +1286,7 @@ void RenderExecutor::PrepareBindings(const ShaderStageRuntime& runtime,
 	EXIT_IF(!runtime);
 	const auto& program  = *runtime.program;
 	const auto& snapshot = *runtime.resources;
+	if (BindRepeat::Enabled()) BindRepeat::Note(&program, snapshot, m_context.GetGpu().GetFrameNum());
 	prepared.runtime = &runtime;
 	prepared.gds = {nullptr, 0, VK_WHOLE_SIZE};
 	prepared.flattened_srt = {};
