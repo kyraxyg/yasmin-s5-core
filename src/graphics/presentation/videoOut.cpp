@@ -23,6 +23,7 @@
 #include "graphics/presentation/gameStep.h"
 #include "graphics/presentation/presenter.h"
 #include "graphics/host_gpu/renderer/autoLod.h"
+#include "graphics/host_gpu/renderer/liveKnobs.h"
 #include "graphics/presentation/renderDoc.h"
 #include "kernel/addressFold.h"
 #include "kernel/pthread.h"
@@ -881,6 +882,14 @@ void VideoOutDriver::Impl::PresentThread(std::stop_token token) {
 	GameStep::Controller game_step;
     const auto frequency = Common::Timer::QueryPerformanceFrequency();
     EXIT_IF(frequency == 0);
+	// KYTY_FLIP_EARLY=1 (live: flip_early): a frame that gets ready between two vblanks is shown at
+	// once instead of at the next one, as a display with a variable refresh rate does. Below 60 FPS
+	// the game otherwise waits up to 16.7 ms per frame. Vblank counts and events keep their times.
+	static const int flip_early_env = [] {
+		const char* value = std::getenv("KYTY_FLIP_EARLY");
+		return value != nullptr && value[0] == '1' ? 1 : 0;
+	}();
+	uint64_t last_flip = 0;
     const bool ds_trace = Common::GuestTrace::Enabled();
     auto sample_start = std::chrono::steady_clock::now();
     uint64_t sample_vblanks = 0, sample_guest_flips = 0, sample_empty_vblanks = 0;
@@ -888,10 +897,21 @@ void VideoOutDriver::Impl::PresentThread(std::stop_token token) {
 	while (!token.stop_requested()) {
 		const auto sleep_begin = Common::Timer::QueryPerformanceCounter();
 		if (total_wait > 0) {
-			const auto remaining_us =
-			    (static_cast<uint64_t>(total_wait) * 1000000u + frequency - 1) / frequency;
-			Common::Thread::SleepMicro(static_cast<uint32_t>(
-			    std::clamp<uint64_t>(remaining_us, 1, std::numeric_limits<uint32_t>::max())));
+			const auto deadline    = sleep_begin + static_cast<uint64_t>(total_wait);
+			const auto min_gap     = frequency / std::max(Config::GetVblankFrequency(), 1u);
+			const bool early       = Graphics::LiveKnobs::Int("flip_early", flip_early_env) != 0;
+			for (auto now = sleep_begin; now < deadline && !token.stop_requested();
+			     now      = Common::Timer::QueryPerformanceCounter()) {
+				if (early && now - last_flip >= min_gap && !m_presenter.IsGuestPaused() &&
+				    m_flip_queue.Flip(0)) {
+					last_flip = now;
+					UpdateGameStep(game_step, now, frequency, std::max(Config::GetVblankFrequency(), 1u));
+					continue;
+				}
+				const auto remaining_us = ((deadline - now) * 1000000u + frequency - 1) / frequency;
+				Common::Thread::SleepMicro(static_cast<uint32_t>(std::clamp<uint64_t>(
+				    remaining_us, 1, early ? 1000u : std::numeric_limits<uint32_t>::max())));
+			}
 		}
 		if (token.stop_requested()) {
 			break;
@@ -918,7 +938,10 @@ void VideoOutDriver::Impl::PresentThread(std::stop_token token) {
             if (presented) ++sample_guest_flips;
             else ++sample_empty_vblanks;
         }
-        if (presented) UpdateGameStep(game_step, frame_begin, frequency, refresh);
+        if (presented) {
+			last_flip = frame_begin;
+			UpdateGameStep(game_step, frame_begin, frequency, refresh);
+		}
         if (!presented) presented = m_presenter.PresentGenerated();
 		if (!presented && m_presenter.NeedsSystemOverlayRefresh()) {
 			if (m_presenter.PresentLastFrame()) {

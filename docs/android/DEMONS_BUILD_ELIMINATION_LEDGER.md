@@ -1611,3 +1611,12 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   images of the bloom chain live in the same transient memory as the destination.
 - 144 (this change): the shortcut accepts a destination that shares memory with other images, as a buffer write does,
   and logs why it refuses. auto_lod=1 keeps every surface whole that another pass draws whole. Not measured yet.
+- 144: revision c862e275, run 52049046348, artifact 17951458304, APK SHA-256
+  2465202b9c4e7f6b6cc93ce783610d20a9e492e7c9588efd3912d0fa5c78ea80. Level start, auto_lod off: 11.0 to 11.2 fps, GPU
+  84 to 88 ms; 143 in another session: 10.1 to 10.4 fps, 91 to 93 ms. The scene copy now runs image to image
+  (path=image in the log), copies cost 0.8 ms instead of 7.8, the picture is right. auto_lod=1: 11.4 and 11.5 fps, 74 to
+  75 ms, but the path is still black, so it stays off. With lod_err=1 the path is in black pieces, with lod_shadow_err=1
+  all of it is black: two passes draw one surface and only one of them is reduced.
+- 145 (this change): live knob flip_early (KYTY_FLIP_EARLY, off by default) shows a frame when it is ready instead of at
+  the next 60 Hz vblank; the median frame times were 83.4 and 99.8 ms, 5 and 6 vblanks. Live knob lod_log lists large
+  draws once. Not measured yet. No Demon's Souls branch was cut.

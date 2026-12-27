@@ -93,6 +93,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Libs::Graphics {
@@ -2977,6 +2978,35 @@ static void LogIndirectDrawSample(const DrawRenderState& state, const IndirectDr
 static void EmitDrawPrimitives(const HW::UserConfig& ucfg, vk::CommandBuffer vk_buffer,
                                const DrawCallInfo& draw, const DrawEmitInfo& emit);
 
+// Live knob lod_log=1: every distinct large draw once, to see which passes draw one surface.
+static void LogLodDraw(Prospero::PrimitiveType primitive, const DrawCallInfo& draw, const DrawEmitInfo& emit,
+                       const DrawRenderState& state, const DrawIndexBufferSource& source,
+                       const HW::Context& hw) {
+	if (draw.index_count < 600u || LiveKnobs::Int("lod_log", 0) == 0) return;
+	static std::unordered_set<uint64_t> seen; // the thread that records draws
+	const auto& vertex   = state.vertex_info[0];
+	const auto  resource = vertex.resources_num != 0 ? vertex.resources[0] : ShaderBufferResource {};
+	const auto& depth    = hw.GetDepthControl();
+	const auto  extent   = state.depth_info.desc.info.extent;
+	const std::array<uint64_t, 6> key {source.address, resource.Base48(), draw.index_count,
+	                                   vertex.stage.program->shader_hash, state.color_count,
+	                                   uint64_t {depth.z_enable} | uint64_t {depth.z_write_enable} << 1u |
+	                                       uint64_t {depth.zfunc} << 2u | uint64_t {extent.width} << 8u};
+	uint64_t hash = 0;
+	for (const auto value: key) hash = (hash ^ value) * 0x9e3779b97f4a7c15ull ^ (hash >> 29u);
+	if (seen.size() >= 3000 || !seen.insert(hash).second) return;
+	Log::PrintfAlways("[lod-draw] ib=0x%010" PRIx64 " n=%u inst=%u voff=%d prim=%u vb=0x%010" PRIx64
+	                  " stride=%u fmt=%u records=%u fetch=%d vs=%016" PRIx64
+	                  " colors=%u ds=%ux%u z=%d write=%d func=%u host=%d\n",
+	                  source.address, draw.index_count, draw.instance_count, emit.vertex_offset,
+	                  static_cast<uint32_t>(primitive), resource.Base48(), resource.Stride(),
+	                  static_cast<uint32_t>(resource.Format()), resource.NumRecords(),
+	                  vertex.resources_num != 0 ? static_cast<int>(vertex.resources_dst[0].fetch_index) : -1,
+	                  static_cast<uint64_t>(vertex.stage.program->shader_hash), state.color_count, extent.width,
+	                  extent.height, depth.z_enable ? 1 : 0, depth.z_write_enable ? 1 : 0,
+	                  static_cast<uint32_t>(depth.zfunc), source.host_data != nullptr ? 1 : 0);
+}
+
 // KYTY_AUTO_LOD: a reduced index list for the draw, or a count of zero (autoLod.h).
 static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext& context,
                                            Prospero::PrimitiveType primitive, const DrawCallInfo& draw,
@@ -2984,6 +3014,7 @@ static AutoLod::Reduced FindReducedIndices(AutoLod::Cache& cache, RenderContext&
                                            const DrawIndexBufferSource& source, const HW::Context& hw) {
 	const auto& vertex = state.vertex_info[0];
 	const auto  mode   = AutoLod::Mode();
+	LogLodDraw(primitive, draw, emit, state, source, hw);
 	if (mode == 0 || primitive != Prospero::PrimitiveType::kTriList || !draw.IsIndexed() ||
 	    source.host_data != nullptr || source.address == 0 || vertex.resources_num == 0 ||
 	    vertex.stage.program->stage != ShaderType::Vertex ||
