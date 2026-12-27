@@ -115,7 +115,20 @@ bool ComputeEnabled() {
 	return LiveKnobs::Int("fan_compute", fallback ? 1 : 0) != 0;
 }
 
+namespace {
+std::atomic<bool> g_arithmetic {false};
+} // namespace
+
+bool ArithmeticEnabled() {
+	return g_arithmetic.load(std::memory_order_relaxed);
+}
+
 void PollWorkers() {
+	static const bool arithmetic = [] {
+		const char* value = std::getenv("KYTY_FAN_ARITHMETIC");
+		return value != nullptr && std::strcmp(value, "1") == 0;
+	}();
+	g_arithmetic.store(LiveKnobs::Int("fan_arith", arithmetic ? 1 : 0) != 0, std::memory_order_relaxed);
 	const auto workers = LiveKnobs::Int("fan_workers", 0);
 	if (workers > 0) {
 		Pool().Resize(static_cast<uint32_t>(workers));

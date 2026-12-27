@@ -1666,4 +1666,11 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
 - 151 (this change): KYTY_PREPARE_AHEAD=1 / live ahead=1, default off, only with KYTY_GPU_FAN and so never for PPSA01341. A thread between
   the front and the record thread turns the finished SRT walks into programs and owned resources; the recorder checks the write
   journal again and records. It prepares the item itself when the thread was late, had to compile, or a write came in between.
-  tests/PrepareAheadTests.cpp passes, also under ThreadSanitizer. Not measured yet. No Demon's Souls branch was cut.
+  tests/PrepareAheadTests.cpp passes, also under ThreadSanitizer. No Demon's Souls branch was cut.
+  Revision 3a9b7501, run 52077410462, artifact 17963502562, APK SHA-256
+  d66403f1b06128fba930a727876fa8a9dabc8137c209c393fbf40d21a96342ae. Level start: ahead=0 11.7 and 11.75 fps, ahead=1 11.7 and 11.4,
+  with 3 walk workers 11.25, with 4 11.5: no gain. The picture is right. Program lookup on the record thread falls from 27 % to 2 %, but the
+  record thread then waits 18 % of its time for the prepare thread, and that one waits half of its time for the walk workers, which
+  need about 130 ms of CPU time per frame. 6.2 to 6.7 of the 8 cores are busy and the CPU is at 95 C, so less work per walk is needed.
+- 152 (this change): KYTY_FAN_ARITHMETIC=1 / live fan_arith=1, default off: the walk workers use the plan's compiled arithmetic.
+  Up to 8 walk workers (live fan_workers; the default stays 2). Not measured yet. No Demon's Souls branch was cut.

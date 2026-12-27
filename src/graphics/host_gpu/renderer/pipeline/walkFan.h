@@ -76,6 +76,7 @@ struct WalkJob {
 	uint64_t                               shader_base           = 0;
 	std::array<uint32_t, 3>                workgroup_counts      {};
 	bool                                   has_workgroup_counts  = false;
+	bool                                   arithmetic            = false; // ArithmeticEnabled()
 	uint64_t                               indirect_args_address = 0;
 	IR::SrtAddressProbe                    mapped                = nullptr; // thread-safe probe
 	std::shared_ptr<const WalkReader::View> view; // the GPU-modified bytes as of submission
@@ -297,7 +298,7 @@ public:
 	// Waits until every submitted job has finished (shutdown, tests).
 	void Quiesce();
 
-	static constexpr uint32_t kMaxWorkers = 4;
+	static constexpr uint32_t kMaxWorkers = 8;
 
 private:
 	void Run(uint32_t index, const std::stop_token& stop);
@@ -366,6 +367,9 @@ WalkPool& Pool();
 // KYTY_FAN_COMPUTE=0 (live fan_compute=0): dispatches walk on the recorder, only draws fan out. What
 // a dispatch computes often lives on for the rest of a level; a draw is redone the next frame.
 [[nodiscard]] bool ComputeEnabled();
+// KYTY_FAN_ARITHMETIC=1 (live fan_arith): workers evaluate address arithmetic with the plan's compiled
+// program (SrtRuntime::serial_arithmetic) instead of the recursive evaluator; the reads are the same.
+[[nodiscard]] bool ArithmeticEnabled();
 // Applies live fan_workers to the pool (front, at submission boundaries).
 void PollWorkers();
 

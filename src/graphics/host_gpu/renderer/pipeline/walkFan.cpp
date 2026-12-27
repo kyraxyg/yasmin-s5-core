@@ -51,6 +51,7 @@ void WalkJob::Run(const WalkContext& context) {
 	    .indirect_args_address = indirect_args_address,
 	};
 	if (has_workgroup_counts) base.workgroup_counts = workgroup_counts;
+	base.serial_arithmetic = arithmetic;
 	WalkReader::WorkerWalk walk(view, context.memory);
 	walk.AdoptStorage(std::move(reads));
 	{
@@ -105,6 +106,7 @@ void WalkJob::Reset() {
 	shader_base           = 0;
 	workgroup_counts      = {};
 	has_workgroup_counts  = false;
+	arithmetic            = false;
 	indirect_args_address = 0;
 	mapped                = nullptr;
 	view.reset();

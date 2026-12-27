@@ -66,8 +66,8 @@ inline void UnregisterRecordThread() noexcept {
 	return 0;
 }
 
-// The prepare workers (KytyWalk0-3), for WorkerSlot below.
-inline constexpr uint32_t MaxWorkers = 4;
+// The prepare workers (KytyWalk0-7), for WorkerSlot below.
+inline constexpr uint32_t MaxWorkers = 8;
 inline std::array<std::atomic<uintptr_t>, MaxWorkers> g_worker_tp {};
 
 inline void RegisterWorkerThread(uint32_t index) noexcept {
