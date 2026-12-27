@@ -5,6 +5,7 @@
 #include "graphics/host_gpu/renderer/cache/textureCache.h"
 #include "graphics/host_gpu/renderer/dynamicState.h"
 #include "graphics/host_gpu/renderer/fsr4Network.h"
+#include "graphics/host_gpu/renderer/fsr4Npu.h"
 #include "graphics/host_gpu/renderer/pipeline/descriptors.h"
 #include "graphics/host_gpu/renderer/renderTarget.h"
 #include "graphics/host_gpu/renderer/temporalUpscalePolicy.h"
@@ -59,7 +60,7 @@ public:
 	// layouts are final and before the pass begins; moves the depth buffer to a readable layout.
 	[[nodiscard]] std::optional<Work> Prepare(const PreparedBindings& pixel,
 	                                          const RenderState& rendering, TextureCache& cache,
-	                                          vk::CommandBuffer command, int frame);
+	                                          CommandScheduler& scheduler, int frame);
 	// Records the draw into the open pass.
 	void Record(const Work& work, const RenderState& rendering, CommandBuffer& buffer,
 	            DynamicState& dynamic_state);
@@ -69,7 +70,7 @@ private:
 	void LoadFsr4();
 	// Records the network for this frame when it can run.
 	void RunFsr4(Work& work, const TemporalUpscale::Constants& constants, TemporalUpscale::Size input,
-	             bool has_depth, bool reset, vk::CommandBuffer command);
+	             bool has_depth, bool reset, CommandScheduler& scheduler);
 
 	static TemporalUpscale::Size s_held;
 
@@ -93,6 +94,7 @@ private:
 	uint32_t              m_refused       = 0;
 
 	Fsr4Network       m_fsr4;
+	Fsr4Npu           m_fsr4_npu; // KYTY_FSR4_NPU=<folder>: runs the network, the GPU only its ends
 	std::thread       m_fsr4_loader;
 	std::atomic_bool  m_fsr4_ready = false;
 	bool              m_fsr4_ran   = false; // in the last upscaled frame, so its history is good

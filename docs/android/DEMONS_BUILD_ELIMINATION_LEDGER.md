@@ -1931,3 +1931,13 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   tests/manual/fsr4_network_test.cpp alone on an Adreno 830 (system driver): 960x540 still scene 30.5 dB against 27.2 dB bilinear; 640x360 26.8 against
   26.5 dB; 3 px per frame 28.4 against 28.5 dB. 81 ms per frame, 77 of them the network: on the GPU this is only for looking at the picture.
   Not run in the game yet. No Demon's Souls branch was cut.
+- 178 results (aa9c61b0, run 52166687243, artifact 17998563902, APK SHA-256
+  6874bac94c2a185c3638c43a70379e34c349b3e7f62bb6c38a9a36e75c50fe32, same signer, installed). GSR 2 at 960x540 without sharpening: 12.25 fps, GPU 73 to
+  83 ms, CPU 92 C. FSR 4 in the game: no result, the app was ended for lack of memory (exit reason LOW_MEMORY, about 1 GB available) before the level.
+  The dB numbers written for 178 are void, two faults were found in the shaders: the system driver loses every second channel in the 8-bit pack
+  intrinsics (shifts are used now), and AMD's pass 11 writes past the end of the row at this size (a bound check now). After that, 960x540, 3 px per
+  frame: 36.2 dB against 30.2 bilinear after 4 frames, 33.6 against 28.5 after 40. The still scene and 640x360 are not measured again.
+- 179 (this change): KYTY_FSR4_NPU=<folder>, off by default: the network of FSR 4 runs on the Hexagon NPU, the GPU only does the first and last pass and
+  shares the memory. The folder holds ONNX Runtime, Qualcomm's QNN libraries, the network and libyasmin_npu.so (source tests/manual/fsr4_npu_shim.cpp); none
+  of the libraries or the network is in the repository or the APK. Alone on the device: network 2.8 to 6 ms on the NPU against 77 to 93 on the GPU, opening
+  105 ms once compiled, 33.59 dB against 33.62 on the GPU over 40 frames. Not run in the game yet. No Demon's Souls branch was cut.

@@ -1,5 +1,6 @@
 #include "graphics/host_gpu/renderer/fsr4Network.h"
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <string_view>
@@ -51,8 +52,6 @@ struct ShaderConstants { // MLSR_Optimized_Constants
 };
 static_assert(sizeof(ShaderConstants) == 104);
 
-constexpr vk::DeviceSize ScratchSize = 20736000; // largest tensor offset of the model plus its size
-
 struct Groups {
 	uint32_t x, y;
 };
@@ -61,12 +60,22 @@ constexpr std::array<Groups, 12> ModelGroups {{{15, 540}, {15, 540}, {8, 270}, {
                                                {4, 135}, {4, 135}, {4, 135}, {30, 17}, {8, 270},
                                                {8, 270}, {15, 540}}};
 
+vk::DescriptorBufferInfo Whole(vk::Buffer buffer) { return {buffer, 0, VK_WHOLE_SIZE}; }
+
 void Wait(vk::CommandBuffer command, vk::PipelineStageFlags from, vk::AccessFlags wrote,
           vk::PipelineStageFlags to, vk::AccessFlags reads) {
 	vk::MemoryBarrier barrier {};
 	barrier.srcAccessMask = wrote;
 	barrier.dstAccessMask = reads;
 	command.pipelineBarrier(from, to, {}, 1, &barrier, 0, nullptr, 0, nullptr);
+}
+
+// Between two passes.
+void Next(vk::CommandBuffer command) {
+	Wait(command, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite,
+	     vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eTransfer,
+	     vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite |
+	         vk::AccessFlagBits::eTransferRead);
 }
 
 } // namespace
@@ -156,12 +165,13 @@ void Fsr4Network::Destroy() {
 	m_edge_layout = m_model_layout = nullptr;
 	m_edge_set = m_model_set = nullptr;
 	m_sampler                = nullptr;
+	m_shared                 = nullptr;
 	m_device                 = nullptr;
 	m_fresh                  = true;
 }
 
 std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
-                                std::span<const uint8_t> pack) {
+                                std::span<const uint8_t> pack, bool shared) {
 	const auto word = [&](size_t offset) {
 		uint32_t value = 0;
 		std::memcpy(&value, pack.data() + offset, sizeof(value));
@@ -263,7 +273,7 @@ std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
 	};
 	if (!make_pipeline("pre", "main", m_edge_layout, m_pre)) return "first pass";
 	if (!make_pipeline("post", "main", m_edge_layout, m_post)) return "last pass";
-	for (uint32_t i = 0; i < ModelPasses; i++) {
+	for (uint32_t i = 0; i < ModelPasses && !shared; i++) {
 		const auto number = std::to_string(i + 1);
 		if (!make_pipeline("p" + number, ("fsr4_model_v07_i8_pass" + number).c_str(), m_model_layout,
 		                   m_model[i])) {
@@ -279,11 +289,20 @@ std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
 	    !MakeTexture(vk::Format::eR16G16B16A16Sfloat, m_reprojected) ||
 	    !MakeTexture(vk::Format::eR8G8B8A8Unorm, m_recurrent) ||
 	    !MakeTexture(vk::Format::eR16G16B16A16Sfloat, m_output) ||
-	    !MakeBuffer(ScratchSize, Usage::eStorageBuffer, Local, m_scratch) ||
+	    !MakeBuffer(ScratchSize,
+	                Usage::eStorageBuffer | Usage::eTransferSrc | Usage::eTransferDst,
+	                shared ? Mapped | vk::MemoryPropertyFlagBits::eHostCached : Local, m_scratch) ||
 	    !MakeBuffer(initializers.size(), Usage::eStorageBuffer, Mapped, m_initializers) ||
 	    !MakeBuffer(weights.size(), Usage::eUniformBuffer, Mapped, m_weights) ||
 	    !MakeBuffer(256, Usage::eUniformBuffer | Usage::eTransferDst, Local, m_constants)) {
 		return "memory";
+	}
+	if (shared) {
+		void* bytes = nullptr;
+		if (m_device.mapMemory(m_scratch.memory, 0, VK_WHOLE_SIZE, {}, &bytes) != vk::Result::eSuccess) {
+			return "mapping memory";
+		}
+		m_shared = static_cast<int8_t*>(bytes);
 	}
 	const auto fill = [&](Buffer& buffer, std::span<const uint8_t> data) {
 		void* bytes = nullptr;
@@ -297,13 +316,23 @@ std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
 
 void Fsr4Network::Record(vk::CommandBuffer command, const Input& input, vk::QueryPool queries,
                          uint32_t first_query) {
-	using Stage  = vk::PipelineStageFlagBits;
-	using Access = vk::AccessFlagBits;
 	const auto stamp = [&](uint32_t index) {
 		if (queries != nullptr) {
-			command.writeTimestamp(Stage::eBottomOfPipe, queries, first_query + index);
+			command.writeTimestamp(vk::PipelineStageFlagBits::eBottomOfPipe, queries, first_query + index);
 		}
 	};
+	stamp(0);
+	RecordFirst(command, input);
+	stamp(1);
+	RecordNetwork(command);
+	stamp(2);
+	RecordLast(command, input);
+	stamp(3);
+}
+
+void Fsr4Network::RecordFirst(vk::CommandBuffer command, const Input& input) {
+	using Stage  = vk::PipelineStageFlagBits;
+	using Access = vk::AccessFlagBits;
 	ShaderConstants c {};
 	c.inv_size[0]           = 1.0f / Width;
 	c.inv_size[1]           = 1.0f / Height;
@@ -351,76 +380,98 @@ void Fsr4Network::Record(vk::CommandBuffer command, const Input& input, vk::Quer
 	m_fresh = false;
 	command.updateBuffer(m_constants.buffer, 0, sizeof(c), &c);
 	Wait(command, Stage::eTransfer, Access::eTransferWrite, Stage::eComputeShader, Access::eUniformRead);
-	stamp(0);
+	BindEdge(command, input, 0);
+	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_pre);
+	command.dispatch(Width / 16, (Height + 15) / 16, 1);
+	Next(command);
+	if (m_shared != nullptr) {
+		Wait(command, Stage::eComputeShader, Access::eShaderWrite, Stage::eHost, Access::eHostRead);
+	}
+}
 
+void Fsr4Network::RecordNetwork(vk::CommandBuffer command, uint32_t passes) {
+	const std::array buffers {Whole(m_initializers.buffer), Whole(m_scratch.buffer)};
+	std::array<vk::WriteDescriptorSet, 2> writes {};
+	for (size_t i = 0; i < writes.size(); i++) {
+		writes[i].dstBinding      = i == 0 ? ModelWeights : ModelScratch;
+		writes[i].descriptorCount = 1;
+		writes[i].descriptorType  = vk::DescriptorType::eStorageBuffer;
+		writes[i].pBufferInfo     = &buffers[i];
+	}
+	command.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, m_model_layout, 0,
+	                             static_cast<uint32_t>(writes.size()), writes.data());
+	for (uint32_t i = 0; i < std::min(passes, ModelPasses); i++) {
+		command.bindPipeline(vk::PipelineBindPoint::eCompute, m_model[i]);
+		command.dispatch(ModelGroups[i].x, ModelGroups[i].y, 1);
+		Next(command);
+	}
+}
+
+void Fsr4Network::RecordLast(vk::CommandBuffer command, const Input& input) {
+	if (m_shared != nullptr) {
+		Wait(command, vk::PipelineStageFlagBits::eHost, vk::AccessFlagBits::eHostWrite,
+		     vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderRead);
+	}
+	BindEdge(command, input, m_shared != nullptr ? NetworkSize : 0);
+	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_post);
+	command.dispatch(Width / 16, (Height + 15) / 16, 1);
+	Wait(command, vk::PipelineStageFlagBits::eComputeShader, vk::AccessFlagBits::eShaderWrite,
+	     vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eFragmentShader |
+	         vk::PipelineStageFlagBits::eTransfer,
+	     vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eTransferRead);
+}
+
+void Fsr4Network::BindEdge(vk::CommandBuffer command, const Input& input,
+                           vk::DeviceSize scratch_offset) {
 	const auto general = [](const Texture& t) {
 		return vk::DescriptorImageInfo {nullptr, t.view, vk::ImageLayout::eGeneral};
 	};
-	const auto whole = [](const Buffer& b) { return vk::DescriptorBufferInfo {b.buffer, 0, b.size}; };
-	const auto scratch = whole(m_scratch);
-	const auto next    = [&] {
-		Wait(command, Stage::eComputeShader, Access::eShaderWrite, Stage::eComputeShader,
-		     Access::eShaderRead | Access::eShaderWrite);
+	struct ImageBinding {
+		uint32_t                binding;
+		vk::DescriptorType      type;
+		vk::DescriptorImageInfo info;
 	};
-
-	const std::array buffers {whole(m_constants), whole(m_weights), scratch};
-	const std::array views {general(m_history),     input.motion,       input.depth,
-	                        input.color,            general(m_recurrent), general(m_reprojected),
-	                        general(m_history),     general(m_output),  general(m_reprojected),
-	                        general(m_recurrent),   vk::DescriptorImageInfo {m_sampler}};
-	constexpr std::array<uint32_t, 11> view_bindings {
-	    History,    Motion, Depth,        Color,        Recurrent,    Reprojected,
-	    HistoryOut, Output, ReprojectOut, RecurrentOut, LinearSampler};
-	std::vector<vk::WriteDescriptorSet> writes;
-	const auto write_buffer = [&](uint32_t binding, vk::DescriptorType type,
-	                              const vk::DescriptorBufferInfo& info) {
-		vk::WriteDescriptorSet write {};
-		write.dstBinding      = binding;
-		write.descriptorCount = 1;
-		write.descriptorType  = type;
-		write.pBufferInfo     = &info;
-		writes.push_back(write);
+	struct BufferBinding {
+		uint32_t                 binding;
+		vk::DescriptorType       type;
+		vk::DescriptorBufferInfo info;
 	};
-	write_buffer(Constants, vk::DescriptorType::eUniformBuffer, buffers[0]);
-	write_buffer(Weights, vk::DescriptorType::eUniformBuffer, buffers[1]);
-	write_buffer(EdgeScratch, vk::DescriptorType::eStorageBuffer, buffers[2]);
-	for (size_t i = 0; i < views.size(); i++) {
-		vk::WriteDescriptorSet write {};
-		write.dstBinding      = view_bindings[i];
+	using Type = vk::DescriptorType;
+	const std::array<ImageBinding, 11> images {{
+	    {History, Type::eSampledImage, general(m_history)},
+	    {Motion, Type::eSampledImage, input.motion},
+	    {Depth, Type::eSampledImage, input.depth},
+	    {Color, Type::eSampledImage, input.color},
+	    {Recurrent, Type::eSampledImage, general(m_recurrent)},
+	    {Reprojected, Type::eSampledImage, general(m_reprojected)},
+	    {HistoryOut, Type::eStorageImage, general(m_history)},
+	    {Output, Type::eStorageImage, general(m_output)},
+	    {ReprojectOut, Type::eStorageImage, general(m_reprojected)},
+	    {RecurrentOut, Type::eStorageImage, general(m_recurrent)},
+	    {LinearSampler, Type::eSampler, vk::DescriptorImageInfo {m_sampler}},
+	}};
+	const std::array<BufferBinding, 3> buffers {{
+	    {Constants, Type::eUniformBuffer, Whole(m_constants.buffer)},
+	    {Weights, Type::eUniformBuffer, Whole(m_weights.buffer)},
+	    {EdgeScratch, Type::eStorageBuffer, {m_scratch.buffer, scratch_offset, VK_WHOLE_SIZE}},
+	}};
+	std::array<vk::WriteDescriptorSet, images.size() + buffers.size()> writes {};
+	for (size_t i = 0; i < writes.size(); i++) {
+		auto& write           = writes[i];
 		write.descriptorCount = 1;
-		write.descriptorType  = i < 6    ? vk::DescriptorType::eSampledImage
-		                        : i < 10 ? vk::DescriptorType::eStorageImage
-		                                 : vk::DescriptorType::eSampler;
-		write.pImageInfo      = &views[i];
-		writes.push_back(write);
+		if (i < images.size()) {
+			write.dstBinding     = images[i].binding;
+			write.descriptorType = images[i].type;
+			write.pImageInfo     = &images[i].info;
+		} else {
+			const auto& buffer   = buffers[i - images.size()];
+			write.dstBinding     = buffer.binding;
+			write.descriptorType = buffer.type;
+			write.pBufferInfo    = &buffer.info;
+		}
 	}
-	const auto edge_count = static_cast<uint32_t>(writes.size());
-	const auto initial    = whole(m_initializers);
-	write_buffer(ModelWeights, vk::DescriptorType::eStorageBuffer, initial);
-	write_buffer(ModelScratch, vk::DescriptorType::eStorageBuffer, scratch);
-
-	constexpr auto compute = vk::PipelineBindPoint::eCompute;
-	command.pushDescriptorSetKHR(compute, m_edge_layout, 0, edge_count, writes.data());
-	command.bindPipeline(compute, m_pre);
-	command.dispatch(Width / 16, (Height + 15) / 16, 1);
-	next();
-	stamp(1);
-
-	command.pushDescriptorSetKHR(compute, m_model_layout, 0, 2, writes.data() + edge_count);
-	for (uint32_t i = 0; i < ModelPasses; i++) {
-		command.bindPipeline(compute, m_model[i]);
-		command.dispatch(ModelGroups[i].x, ModelGroups[i].y, 1);
-		next();
-	}
-	stamp(2);
-
-	command.pushDescriptorSetKHR(compute, m_edge_layout, 0, edge_count, writes.data());
-	command.bindPipeline(compute, m_post);
-	command.dispatch(Width / 16, (Height + 15) / 16, 1);
-	Wait(command, Stage::eComputeShader, Access::eShaderWrite,
-	     Stage::eComputeShader | Stage::eFragmentShader | Stage::eTransfer,
-	     Access::eShaderRead | Access::eTransferRead);
-	stamp(3);
+	command.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, m_edge_layout, 0,
+	                             static_cast<uint32_t>(writes.size()), writes.data());
 }
 
 } // namespace Libs::Graphics

@@ -7,6 +7,7 @@
 // Exit code 0 when FSR 4 beats bilinear by at least 1 dB and the output has no NaN. DRIVER=<path>
 // loads that Vulkan HAL driver (Turnip) instead of the system's.
 #include "graphics/host_gpu/renderer/fsr4Network.h"
+#include "graphics/host_gpu/renderer/fsr4Npu.h"
 
 #include <algorithm>
 #include <chrono>
@@ -17,6 +18,7 @@
 #include <dlfcn.h>
 #include <fstream>
 #include <iterator>
+#include <thread>
 #include <vector>
 
 VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
@@ -114,6 +116,12 @@ float Halton(uint32_t index, uint32_t base) {
 	}
 	return result;
 }
+template <class F>
+void Rows(uint32_t height, F&& work) { // work(first, last) on six threads
+	std::vector<std::thread> threads;
+	for (uint32_t i = 0; i < 6; i++) threads.emplace_back([&, i] { work(height * i / 6, height * (i + 1) / 6); });
+	for (auto& thread: threads) thread.join();
+}
 float Display(float v) { return std::pow(std::clamp(v, 0.0f, 1.0f), 1.0f / 2.2f); }
 
 struct Memory {
@@ -196,7 +204,8 @@ int main(int argc, char** argv) {
 
 	Fsr4Network network;
 	const auto  start = std::chrono::steady_clock::now();
-	const auto  error = network.Create(physical, device, {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()});
+	const char* npu_folder = std::getenv("NPU");
+	const auto  error = network.Create(physical, device, {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()}, npu_folder != nullptr);
 	if (!error.empty()) Fail(error.c_str());
 	std::printf("kurulum %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 
@@ -253,6 +262,12 @@ int main(int argc, char** argv) {
 	const auto motion_upload  = make_buffer(pixels * 8, vk::BufferUsageFlagBits::eTransferSrc, &motion_bytes);
 	const auto out            = make_buffer(1920ull * 1080 * 8, vk::BufferUsageFlagBits::eTransferDst, &out_bytes);
 
+	const char* dump       = std::getenv("DUMP"); // file for the last frame's network input and output
+	void*       dump_bytes = nullptr;
+	const bool  dump_all    = std::getenv("DUMP_ALL") != nullptr;
+	const vk::DeviceSize dump_size = Fsr4Network::NetworkSize * 2 + (dump_all ? Fsr4Network::ModelPasses * Fsr4Network::ScratchSize : 0);
+	const auto  dump_buffer = make_buffer(dump_size, vk::BufferUsageFlagBits::eTransferDst, &dump_bytes);
+
 	vk::CommandPoolCreateInfo pool_info {};
 	pool_info.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
 	vk::CommandPool pool;
@@ -268,6 +283,23 @@ int main(int argc, char** argv) {
 	vk::QueryPool queries;
 	Check(device.createQueryPool(&query_info, nullptr, &queries), "queries");
 
+	Libs::Graphics::Fsr4Npu npu; // NPU=<folder> runs the network there
+	std::vector<double> npu_times;
+	vk::Semaphore       first_done;
+	uint64_t            first_value = 0;
+	if (npu_folder != nullptr) {
+		const auto why = npu.Open(device, npu_folder);
+		if (!why.empty()) {
+			std::printf("HATA: NPU: %s\n", why.c_str());
+			return 1;
+		}
+		vk::SemaphoreTypeCreateInfo type {};
+		type.semaphoreType = vk::SemaphoreType::eTimeline;
+		vk::SemaphoreCreateInfo semaphore {};
+		semaphore.pNext = &type;
+		Check(device.createSemaphore(&semaphore, nullptr, &first_done), "semaphore");
+	}
+
 	std::vector<Rgb>    low(pixels);
 	std::vector<double> times[3];
 	const float         sx = 1920.0f / static_cast<float>(width), sy = 1080.0f / static_cast<float>(height);
@@ -275,7 +307,8 @@ int main(int argc, char** argv) {
 		const uint32_t phase = static_cast<uint32_t>(frame) % 32 + 1;
 		const float    jx = Halton(phase, 2) - 0.5f, jy = Halton(phase, 3) - 0.5f;
 		const float    shift = pan * static_cast<float>(frame); // the content moves right
-		for (uint32_t y = 0; y < height; y++) {
+		Rows(height, [&](uint32_t first, uint32_t last) {
+		for (uint32_t y = first; y < last; y++) {
 			for (uint32_t x = 0; x < width; x++) {
 				const size_t i = static_cast<size_t>(y) * width + x;
 				low[i] = Scene((static_cast<float>(x) + 0.5f - jx) * sx - shift, (static_cast<float>(y) + 0.5f - jy) * sy);
@@ -289,6 +322,7 @@ int main(int argc, char** argv) {
 				static_cast<float*>(motion_bytes)[i * 2 + 1] = 0.0f;
 			}
 		}
+		});
 		vk::CommandBufferBeginInfo begin {};
 		Check(command.begin(&begin), "begin");
 		command.resetQueryPool(queries, 0, 4);
@@ -325,7 +359,59 @@ int main(int argc, char** argv) {
 		input.jitter[1] = jy * sign;
 		input.motion_scale[0] = input.motion_scale[1] = -1.0f;
 		input.reset                                   = frame == 0;
-		network.Record(command, input, queries, 0);
+		if (dump != nullptr && frame == frames - 1) { // the network's input and output, for checking another engine
+			const auto save = [&](vk::DeviceSize to, vk::DeviceSize size = Fsr4Network::NetworkSize) {
+				const vk::BufferCopy copy {0, to, size};
+				command.copyBuffer(network.Scratch(), dump_buffer, 1, &copy);
+				vk::MemoryBarrier done {};
+				done.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
+				done.dstAccessMask = vk::AccessFlagBits::eHostRead | vk::AccessFlagBits::eShaderWrite;
+				command.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eHost | vk::PipelineStageFlagBits::eComputeShader, {}, 1, &done, 0, nullptr, 0, nullptr);
+			};
+			for (uint32_t q = 0; q < 4; q++) command.writeTimestamp(vk::PipelineStageFlagBits::eBottomOfPipe, queries, q);
+			network.RecordFirst(command, input);
+			save(0);
+			network.RecordNetwork(command);
+			save(Fsr4Network::NetworkSize);
+			for (uint32_t pass = 1; pass <= Fsr4Network::ModelPasses && dump_all; pass++) { // the scratch buffer after each pass
+				network.RecordFirst(command, input);
+				network.RecordNetwork(command, pass);
+				save(Fsr4Network::NetworkSize * 2 + (pass - 1) * Fsr4Network::ScratchSize, Fsr4Network::ScratchSize);
+			}
+			network.RecordLast(command, input);
+		} else if (npu_folder != nullptr) { // as TemporalUpscaler does it
+			for (uint32_t q = 0; q < 4; q++) command.writeTimestamp(vk::PipelineStageFlagBits::eBottomOfPipe, queries, q);
+			network.RecordFirst(command, input);
+			Check(command.end(), "end");
+			first_value++;
+			vk::TimelineSemaphoreSubmitInfo values {};
+			values.signalSemaphoreValueCount = 1;
+			values.pSignalSemaphoreValues    = &first_value;
+			vk::SubmitInfo half {};
+			half.pNext                = &values;
+			half.commandBufferCount   = 1;
+			half.pCommandBuffers      = &command;
+			half.signalSemaphoreCount = 1;
+			half.pSignalSemaphores    = &first_done;
+			Check(queue.submit(1, &half, nullptr), "submit");
+			const auto            done = npu.Queue(first_done, first_value, network.SharedInput(), network.SharedOutput());
+			const vk::Semaphore   semaphore = npu.Done();
+			vk::SemaphoreWaitInfo wait {};
+			wait.semaphoreCount = 1;
+			wait.pSemaphores    = &semaphore;
+			wait.pValues        = &done;
+			Check(device.waitSemaphores(&wait, UINT64_MAX), "wait for the NPU");
+			if (!npu.Working()) {
+				std::printf("HATA: NPU\n");
+				return 1;
+			}
+			npu_times.push_back(npu.LastMicroseconds() / 1000.0);
+			Check(queue.waitIdle(), "wait");
+			Check(command.begin(&begin), "begin");
+			network.RecordLast(command, input);
+		} else {
+			network.Record(command, input, queries, 0);
+		}
 		if (frame == frames - 1) {
 			vk::BufferImageCopy copy {};
 			copy.imageSubresource = vk::ImageSubresourceLayers {vk::ImageAspectFlagBits::eColor, 0, 0, 1};
@@ -353,8 +439,16 @@ int main(int argc, char** argv) {
 		std::sort(t.begin(), t.end());
 		total += t[t.size() / 2];
 	}
+	if (!npu_times.empty()) {
+		std::sort(npu_times.begin(), npu_times.end());
+		std::printf("NPU ms: ortanca %.2f, en cok %.2f\n", npu_times[npu_times.size() / 2], npu_times.back());
+	}
 	std::printf("GPU ms (ortanca): ilk %.2f + model %.2f + son %.2f = %.2f\n", times[0][times[0].size() / 2],
 	            times[1][times[1].size() / 2], times[2][times[2].size() / 2], total);
+
+	if (dump != nullptr) {
+		std::ofstream(dump, std::ios::binary).write(static_cast<const char*>(dump_bytes), static_cast<std::streamsize>(dump_size));
+	}
 
 	const float         shift = pan * static_cast<float>(frames - 1);
 	const uint32_t      phase = static_cast<uint32_t>(frames - 1) % 32 + 1;
@@ -362,7 +456,9 @@ int main(int argc, char** argv) {
 	std::vector<uint8_t> rows[3];
 	double              error_fsr = 0.0, error_linear = 0.0;
 	size_t              bad = 0;
-	for (uint32_t y = 0; y < 1080; y++) {
+	std::vector<Rgb> truths(1920u * 1080u);
+	Rows(1080, [&](uint32_t first, uint32_t last) {
+	for (uint32_t y = first; y < last; y++) {
 		for (uint32_t x = 0; x < 1920; x++) {
 			Rgb truth {};
 			for (int s = 0; s < 16; s++) {
@@ -370,6 +466,13 @@ int main(int argc, char** argv) {
 				                    static_cast<float>(y) + (static_cast<float>(s / 4) + 0.5f) / 4.0f);
 				truth = {truth.r + c.r / 16, truth.g + c.g / 16, truth.b + c.b / 16};
 			}
+			truths[static_cast<size_t>(y) * 1920 + x] = truth;
+		}
+	}
+	});
+	for (uint32_t y = 0; y < 1080; y++) {
+		for (uint32_t x = 0; x < 1920; x++) {
+			const Rgb truth = truths[static_cast<size_t>(y) * 1920 + x];
 			const float px = std::clamp((static_cast<float>(x) + 0.5f) / sx - 0.5f + jx, 0.0f, static_cast<float>(width - 1));
 			const float py = std::clamp((static_cast<float>(y) + 0.5f) / sy - 0.5f + jy, 0.0f, static_cast<float>(height - 1));
 			const auto  x0 = static_cast<uint32_t>(px), y0 = static_cast<uint32_t>(py);

@@ -3779,7 +3779,7 @@ void RenderExecutor::ExecutePreparedDrawFast(uint64_t submit_id, CommandBuffer& 
 	std::optional<TemporalUpscaler::Work> upscale;
 	if (m_temporal_upscaler != nullptr && state.ps_active && !mesh_active) {
 		upscale = m_temporal_upscaler->Prepare(*bindings.pixel, rendering, m_context.GetTextureCache(),
-		                                       buffer.Handle(), frame);
+		                                       m_context.GetCommandScheduler(), frame);
 	}
 
 	LogDrawPhase(draw.Name(), "BeginRendering");

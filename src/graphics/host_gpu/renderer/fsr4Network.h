@@ -35,6 +35,7 @@ class Fsr4Network {
 public:
 	static constexpr uint32_t Width  = 1920;
 	static constexpr uint32_t Height = 1080;
+	static constexpr uint32_t ModelPasses = 12;
 
 	struct Input {
 		vk::DescriptorImageInfo color; // linear, the layout the image is in
@@ -54,9 +55,13 @@ public:
 	Fsr4Network(const Fsr4Network&)            = delete;
 	Fsr4Network& operator=(const Fsr4Network&) = delete;
 
-	// Empty on success, else what failed.
+	// Empty on success, else what failed. With `shared`, something else runs the network: its
+	// shaders are not compiled, RecordFirst leaves the input at SharedInput() for the host and
+	// RecordLast reads what the host wrote to SharedOutput().
 	[[nodiscard]] std::string Create(vk::PhysicalDevice physical, vk::Device device,
-	                                 std::span<const uint8_t> pack);
+	                                 std::span<const uint8_t> pack, bool shared = false);
+	[[nodiscard]] const int8_t* SharedInput() const { return m_shared; }
+	[[nodiscard]] int8_t*       SharedOutput() const { return m_shared + NetworkSize; }
 	void                      Destroy();
 
 	// Records the whole upscale outside a render pass. The output is then readable by fragment
@@ -64,6 +69,16 @@ public:
 	// timestamps from `first_query`: start, after the first pass, after the network, end.
 	void Record(vk::CommandBuffer command, const Input& input, vk::QueryPool queries = nullptr,
 	            uint32_t first_query = 0);
+
+	// The same in three parts. The first pass leaves the network's input, NetworkSize int8 values
+	// (960x540, 16 channels last), at the start of Scratch(); the last pass reads the network's
+	// output from the same place, so something else may do the middle part.
+	void RecordFirst(vk::CommandBuffer command, const Input& input);
+	void RecordNetwork(vk::CommandBuffer command, uint32_t passes = ModelPasses); // fewer: for tests
+	void RecordLast(vk::CommandBuffer command, const Input& input);
+	static constexpr vk::DeviceSize NetworkSize = 960 * 540 * 16;
+	static constexpr vk::DeviceSize ScratchSize = 20736000; // the largest end of a tensor in passes 1 to 12
+	[[nodiscard]] vk::Buffer        Scratch() const { return m_scratch.buffer; }
 
 	[[nodiscard]] vk::ImageView OutputView() const { return m_output.view; }
 	[[nodiscard]] vk::Image     OutputImage() const { return m_output.image; }
@@ -79,13 +94,12 @@ private:
 		vk::DeviceMemory memory;
 		vk::DeviceSize   size = 0;
 	};
-	static constexpr uint32_t ModelPasses = 12;
-
 	bool Allocate(const vk::MemoryRequirements& need, vk::MemoryPropertyFlags flags,
 	              vk::DeviceMemory& memory);
 	bool MakeTexture(vk::Format format, Texture& texture);
 	bool MakeBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage, vk::MemoryPropertyFlags flags,
 	                Buffer& buffer);
+	void BindEdge(vk::CommandBuffer command, const Input& input, vk::DeviceSize scratch_offset);
 	void Free(Texture& texture);
 	void Free(Buffer& buffer);
 
@@ -107,6 +121,7 @@ private:
 	Buffer                             m_initializers;
 	Buffer                             m_weights;
 	Buffer                             m_constants;
+	int8_t*                            m_shared = nullptr; // the scratch buffer, mapped
 	bool                               m_fresh = true; // images have no layout yet
 };
 

@@ -5,6 +5,7 @@
 #include "common/perfWaits.h"
 #include "gpu_blit_shaders/gpu_blit_fs_triangle_spv.h"
 #include "graphics/host_gpu/graphicContext.h"
+#include "graphics/host_gpu/renderer/commandScheduler.h"
 #include "graphics/host_gpu/renderer/depthRenderTarget.h"
 #include "graphics/host_gpu/renderer/render.h"
 #include "graphics/shader/shader.h"
@@ -89,19 +90,32 @@ void TemporalUpscaler::LoadFsr4() {
 		return;
 	}
 	const std::vector<char> pack((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	bool on_npu = false;
+	if (const char* folder = std::getenv("KYTY_FSR4_NPU"); folder != nullptr && folder[0] != '\0') {
+		const auto why = m_fsr4_npu.Open(m_graphics.device, folder);
+		on_npu         = why.empty();
+		if (!on_npu) Say("[fsr4] the NPU cannot run the network, the GPU does: " + why);
+	}
 	const auto error = m_fsr4.Create(m_graphics.physical_device, m_graphics.device,
-	                                 {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()});
-	Say(error.empty() ? "[fsr4] ready" : "[fsr4] failed: " + error + "; GSR 2 runs");
+	                                 {reinterpret_cast<const uint8_t*>(pack.data()), pack.size()}, on_npu);
+	Say(error.empty() ? (on_npu ? "[fsr4] ready, network on the NPU" : "[fsr4] ready") : "[fsr4] failed: " + error + "; GSR 2 runs");
 	m_fsr4_ready.store(error.empty(), std::memory_order_release);
 }
 
 void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, Policy::Size input,
-                               bool has_depth, bool reset, vk::CommandBuffer command) {
+                               bool has_depth, bool reset, CommandScheduler& scheduler) {
 	const bool ran = std::exchange(m_fsr4_ran, false);
 	if (!has_depth || !m_reversed || !m_fsr4_ready.load(std::memory_order_acquire) ||
 	    !Policy::Fsr4Input(input)) {
 		return;
 	}
+	const bool on_npu = m_fsr4.SharedInput() != nullptr;
+	if (on_npu && !m_fsr4_npu.Working()) {
+		m_fsr4_ready.store(false, std::memory_order_release);
+		Say("[fsr4] the NPU failed; GSR 2 runs");
+		return;
+	}
+	auto command = scheduler.Current().Handle();
 	static const float exposure = [] {
 		const char* value = std::getenv("KYTY_FSR4_EXPOSURE");
 		const float e     = value != nullptr ? std::strtof(value, nullptr) : 1.0f;
@@ -126,7 +140,21 @@ void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, P
 	in.motion_bias[1]                       = work.push.motion_bias.y;
 	in.exposure                             = exposure;
 	in.reset                                = reset || constants.restart || !ran;
-	m_fsr4.Record(command, in);
+	if (on_npu) {
+		// The GPU makes the network's input, the NPU runs behind that submission, and the next
+		// submission waits for the NPU's output.
+		m_fsr4.RecordFirst(command, in);
+		const auto tick = scheduler.CurrentTick();
+		scheduler.Flush();
+		const auto done = m_fsr4_npu.Queue(scheduler.GetMasterSemaphore().Handle(), tick,
+		                                   m_fsr4.SharedInput(), m_fsr4.SharedOutput());
+		m_fsr4.RecordLast(scheduler.Current().Handle(), in);
+		SubmitInfo submit;
+		submit.AddWait(m_fsr4_npu.Done(), done);
+		scheduler.Flush(submit);
+	} else {
+		m_fsr4.Record(command, in);
+	}
 	const vk::DescriptorImageInfo picture {nullptr, m_fsr4.OutputView(), vk::ImageLayout::eGeneral};
 	work.images = {picture, picture, picture, picture};
 	work.fsr4   = true;
@@ -136,6 +164,7 @@ void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, P
 TemporalUpscaler::~TemporalUpscaler() {
 	if (m_fsr4_loader.joinable()) m_fsr4_loader.join();
 	auto& device = m_graphics.device;
+	m_fsr4_npu.Close();
 	m_fsr4.Destroy();
 	device.destroyPipeline(m_copy_pipeline, nullptr);
 	device.destroyPipeline(m_pipeline, nullptr);
@@ -176,7 +205,7 @@ Policy::Vec2 TemporalUpscaler::SceneJitter(const RenderDepthInfo& depth, bool in
 
 std::optional<TemporalUpscaler::Work>
 TemporalUpscaler::Prepare(const PreparedBindings& pixel, const RenderState& rendering,
-                          TextureCache& cache, vk::CommandBuffer command, int frame) {
+                          TextureCache& cache, CommandScheduler& scheduler, int frame) {
 	if (pixel.runtime->program->shader_hash != Policy::UpscaleShader) {
 		return std::nullopt;
 	}
@@ -250,7 +279,7 @@ TemporalUpscaler::Prepare(const PreparedBindings& pixel, const RenderState& rend
 		const auto view = depth->FindView(info);
 		if (view != nullptr) {
 			depth->Transit(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-			               vk::AccessFlagBits2::eShaderRead, {}, command);
+			               vk::AccessFlagBits2::eShaderRead, {}, scheduler.Current().Handle());
 			work.images[3] = {nullptr, view, vk::ImageLayout::eDepthStencilReadOnlyOptimal};
 			work.depth     = depth;
 			has_depth      = true;
@@ -269,17 +298,18 @@ TemporalUpscaler::Prepare(const PreparedBindings& pixel, const RenderState& rend
 	}
 	work.push = Policy::MakePush(constants, input, output, moved, has_depth, m_reversed, reset);
 
-	RunFsr4(work, constants, input, has_depth, reset, command);
+	RunFsr4(work, constants, input, has_depth, reset, scheduler);
 
 	if (reset || m_count % 1024 == 0) {
 		const auto line = fmt::format(
 		    "[{}] {}x{} -> {}x{} (guest {}x{} -> {}x{}) frame={} depth={}{} motion={} restart={} "
-		    "game_jitter={:.6f},{:.6f} previous={:.6f},{:.6f} moved={:.3f},{:.3f}",
+		    "game_jitter={:.6f},{:.6f} previous={:.6f},{:.6f} moved={:.3f},{:.3f} npu={}us",
 		    work.fsr4 ? "fsr4" : "gsr2", input.width, input.height, output.width, output.height,
 		    scene.width, scene.height,
 		    constants.output.width, constants.output.height, frame, has_depth ? "yes" : "no",
 		    m_reversed ? "(reversed)" : "", constants.motion, constants.restart, constants.jitter.x,
-		    constants.jitter.y, constants.previous.x, constants.previous.y, moved.x, moved.y);
+		    constants.jitter.y, constants.previous.x, constants.previous.y, moved.x, moved.y,
+		    m_fsr4_npu.LastMicroseconds());
 		Log::WriteToConsoleAndLog(line + "\n");
 		Common::PerfStats::EmitLine(line);
 	}
