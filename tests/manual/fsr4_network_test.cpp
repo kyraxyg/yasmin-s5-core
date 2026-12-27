@@ -351,6 +351,7 @@ int main(int argc, char** argv) {
 		const auto read = vk::ImageLayout::eShaderReadOnlyOptimal;
 		input.color     = {nullptr, color.view, read};
 		input.depth     = {nullptr, depth.view, read};
+		input.reversed  = std::getenv("FWD") == nullptr;
 		input.motion    = {nullptr, motion.view, read};
 		input.width     = width;
 		input.height    = height;

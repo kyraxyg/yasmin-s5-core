@@ -1946,3 +1946,7 @@ No Demon's Souls branch was cut by these builds, and none was tested on them.
   /data/local/tmp, so the network ran on the GPU.
 - 180 (this change): the app copies the KYTY_FSR4_NPU folder to its private folder and loads it there, as with custom GPU drivers. Local build passes, not
   measured on the device. No Demon's Souls branch was cut.
+- 179, more: at 960x540 FSR 4 did not run at all, GSR 2 drew: Astro Bot's depth is not reversed and the first pass existed only for reversed depth.
+  11.8 fps, GPU 74 to 84 ms, CPU 88 C, least free memory 731 MB, most resident 7.5 GB. That is one more GSR 2 result, no FSR 4 result.
+- 181 (this change): the pack file has the first pass for both depth directions ("pre", "pre_fwd") and the draw picks one. Alone on the device, network on the
+  NPU, both 35.8 dB against 28.6 bilinear (12 frames, flat depth). 180 was not measured. No Demon's Souls branch was cut.

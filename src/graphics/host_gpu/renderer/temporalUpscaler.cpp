@@ -144,7 +144,7 @@ void TemporalUpscaler::LoadFsr4() {
 void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, Policy::Size input,
                                bool has_depth, bool reset, CommandScheduler& scheduler) {
 	const bool ran = std::exchange(m_fsr4_ran, false);
-	if (!has_depth || !m_reversed || !m_fsr4_ready.load(std::memory_order_acquire) ||
+	if (!has_depth || !m_fsr4_ready.load(std::memory_order_acquire) ||
 	    !Policy::Fsr4Input(input)) {
 		return;
 	}
@@ -178,6 +178,7 @@ void TemporalUpscaler::RunFsr4(Work& work, const Policy::Constants& constants, P
 	in.motion_bias[0]                       = work.push.motion_bias.x;
 	in.motion_bias[1]                       = work.push.motion_bias.y;
 	in.exposure                             = exposure;
+	in.reversed                             = m_reversed;
 	in.reset                                = reset || constants.restart || !ran;
 	if (on_npu) {
 		// The GPU makes the network's input, the NPU runs behind that submission, and the next

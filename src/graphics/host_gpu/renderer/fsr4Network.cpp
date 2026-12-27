@@ -155,13 +155,14 @@ void Fsr4Network::Destroy() {
 		pipeline = nullptr;
 	}
 	m_device.destroyPipeline(m_pre, nullptr);
+	m_device.destroyPipeline(m_pre_fwd, nullptr);
 	m_device.destroyPipeline(m_post, nullptr);
 	m_device.destroyPipelineLayout(m_edge_layout, nullptr);
 	m_device.destroyPipelineLayout(m_model_layout, nullptr);
 	m_device.destroyDescriptorSetLayout(m_edge_set, nullptr);
 	m_device.destroyDescriptorSetLayout(m_model_set, nullptr);
 	m_device.destroySampler(m_sampler, nullptr);
-	m_pre = m_post = nullptr;
+	m_pre = m_pre_fwd = m_post = nullptr;
 	m_edge_layout = m_model_layout = nullptr;
 	m_edge_set = m_model_set = nullptr;
 	m_sampler                = nullptr;
@@ -271,7 +272,10 @@ std::string Fsr4Network::Create(vk::PhysicalDevice physical, vk::Device device,
 		m_device.destroyShaderModule(module, nullptr);
 		return result == vk::Result::eSuccess;
 	};
-	if (!make_pipeline("pre", "main", m_edge_layout, m_pre)) return "first pass";
+	if (!make_pipeline("pre", "main", m_edge_layout, m_pre) ||
+	    !make_pipeline("pre_fwd", "main", m_edge_layout, m_pre_fwd)) {
+		return "first pass";
+	}
 	if (!make_pipeline("post", "main", m_edge_layout, m_post)) return "last pass";
 	for (uint32_t i = 0; i < ModelPasses && !shared; i++) {
 		const auto number = std::to_string(i + 1);
@@ -381,7 +385,7 @@ void Fsr4Network::RecordFirst(vk::CommandBuffer command, const Input& input) {
 	command.updateBuffer(m_constants.buffer, 0, sizeof(c), &c);
 	Wait(command, Stage::eTransfer, Access::eTransferWrite, Stage::eComputeShader, Access::eUniformRead);
 	BindEdge(command, input, 0);
-	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_pre);
+	command.bindPipeline(vk::PipelineBindPoint::eCompute, input.reversed ? m_pre : m_pre_fwd);
 	command.dispatch(Width / 16, (Height + 15) / 16, 1);
 	Next(command);
 	if (m_shared != nullptr) {

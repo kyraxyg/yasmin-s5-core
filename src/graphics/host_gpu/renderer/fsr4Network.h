@@ -30,7 +30,7 @@ namespace Libs::Graphics {
 // shaderInt8 and shaderIntegerDotProduct. Only needs Vulkan, so a test can run it alone.
 //
 // The shaders and weights come from one pack file: "YSFSR4P1", count, 0, then per entry a
-// 16-byte name, offset and size. Entries: pre, p1..p12, post (SPIR-V), init, weights.
+// 16-byte name, offset and size. Entries: pre, pre_fwd, p1..p12, post (SPIR-V), init, weights.
 class Fsr4Network {
 public:
 	static constexpr uint32_t Width  = 1920;
@@ -47,6 +47,7 @@ public:
 		float                   motion_scale[2] {}; // history uv = uv + motion * scale - bias
 		float                   motion_bias[2] {};
 		float                   exposure = 1.0f;
+		bool                    reversed = true; // depth: 1 is near
 		bool                    reset    = false;
 	};
 
@@ -110,7 +111,8 @@ private:
 	vk::DescriptorSetLayout            m_model_set; // passes 1 to 12
 	vk::PipelineLayout                 m_edge_layout;
 	vk::PipelineLayout                 m_model_layout;
-	vk::Pipeline                       m_pre;
+	vk::Pipeline                       m_pre;     // for reversed depth
+	vk::Pipeline                       m_pre_fwd; // for depth where 0 is near
 	vk::Pipeline                       m_post;
 	std::array<vk::Pipeline, ModelPasses> m_model {};
 	Texture                            m_history;
