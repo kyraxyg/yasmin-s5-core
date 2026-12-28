@@ -170,7 +170,7 @@ class LauncherSettings(context: Context) {
     companion object {
         /** Stored driver id meaning "the device's own Vulkan driver". */
         const val SYSTEM_DRIVER = ""
-        const val DEFAULT_GAMES_ROOT = "/sdcard/KytyPS5/games"
+        const val DEFAULT_GAMES_ROOT = "/sdcard/YasminS5Org/games"
         const val DEFAULT_GPU_TURBO = true
         const val DEFAULT_CONTROLS_OPACITY = 100
         const val MIN_CONTROLS_OPACITY = 20

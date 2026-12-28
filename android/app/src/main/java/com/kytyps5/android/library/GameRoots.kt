@@ -4,11 +4,11 @@ import com.kytyps5.android.GameEntry
 import com.kytyps5.android.ScanResult
 import java.io.File
 
-/** The folders the library scans (main folder, extra folders, the app's own folder) and how their results combine. */
+/** The folders the library scans (main folder, extra folders, detected folders, the app's own folder) and how their results combine. */
 object GameRoots {
     /** Distinct roots in scan order; blank entries are dropped. */
-    fun all(primary: String, extras: List<String>, appFolder: String?): List<File> =
-        (listOf(primary) + extras + listOfNotNull(appFolder))
+    fun all(primary: String, extras: List<String>, appFolder: String?, detected: List<File> = emptyList()): List<File> =
+        (listOf(primary) + extras + detected.map { it.path } + listOfNotNull(appFolder))
             .filter { it.isNotBlank() }
             .distinct()
             .map(::File)

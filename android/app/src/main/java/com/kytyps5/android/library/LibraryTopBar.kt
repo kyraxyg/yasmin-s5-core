@@ -23,7 +23,7 @@ import com.kytyps5.android.ui.dp
 
 /**
  * CapyPS5's top bar: the app mark and name, text tabs (selected white, others grey), then round icon
- * buttons (add folder, rescan, settings), a controller indicator and the clock. On narrow screens the
+ * buttons (add games, rescan, settings), a controller indicator and the clock. On narrow screens the
  * name, indicator and clock are dropped so the tabs and buttons fit.
  */
 class LibraryTopBar(
@@ -53,7 +53,7 @@ class LibraryTopBar(
             marginEnd = context.dp(if (wide) TAB_GAP else Theme.SPACE_XS)
         }) }
         addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        addView(topIcon(R.drawable.ic_add, "Choose games folder", onAdd))
+        addView(topIcon(R.drawable.ic_add, "Add games", onAdd))
         addView(topIcon(R.drawable.ic_refresh, "Rescan games", onRescan))
         addView(topIcon(R.drawable.ic_settings, "Settings", onSettings))
         if (wide) {

@@ -22,6 +22,10 @@ interface LibraryActions {
     fun openGameOptions(game: GameEntry)
     fun openSettings()
     fun chooseFolder()
+    /** Picks and installs a PS5 .pkg, or offers to cancel the running installation. */
+    fun installPackage()
+    /** Asks whether to install a package or choose a folder. */
+    fun addGames()
     fun rescan()
     fun grantAccess()
     fun summaryFor(game: GameEntry): String
@@ -61,7 +65,7 @@ class LibraryScreen(
     )
     private val topBar = LibraryTopBar(
         context, wide, LibraryTab.entries.map { it.title }, onTab = ::switchTab,
-        onAdd = actions::chooseFolder, onRescan = actions::rescan, onSettings = actions::openSettings,
+        onAdd = actions::addGames, onRescan = actions::rescan, onSettings = actions::openSettings,
     )
     private val status = Text.oneLine(Text.description(context, "")).apply { visibility = View.GONE }
     private val emptyMessage = Text.body(context, "", Theme.TEXT_DIM)
@@ -207,6 +211,7 @@ class LibraryScreen(
             if (!recentEmpty) {
                 if (!accessGranted) addView(Buttons.primary(context, "Grant all-files access") { actions.grantAccess() }, buttonParams())
                 addView(Buttons.secondary(context, "Choose games folder") { actions.chooseFolder() }, buttonParams())
+                addView(Buttons.secondary(context, "Install PS5 package (.pkg)") { actions.installPackage() }, buttonParams())
                 addView(Buttons.secondary(context, "Rescan") { actions.rescan() }, buttonParams())
             }
         }

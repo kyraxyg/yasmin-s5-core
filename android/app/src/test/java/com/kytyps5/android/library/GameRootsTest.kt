@@ -17,6 +17,12 @@ class GameRootsTest {
     }
 
     @Test
+    fun detectedFoldersAreScannedBeforeTheAppFolder() {
+        val roots = GameRoots.all("/a", listOf("/b"), "/app", listOf(File("/card/games"), File("/b")))
+        assertEquals(listOf("/a", "/b", "/card/games", "/app"), roots.map { it.path })
+    }
+
+    @Test
     fun gamesFromEveryRootMergeWithoutDuplicates() {
         val merged = GameRoots.merge(
             listOf(

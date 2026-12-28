@@ -1,3 +1,25 @@
+# YasminS5 Org
+
+This branch is [KytyPS5 Android](https://github.com/tarek369/KytyPS5-Android) by tarek369 (revision `77c5a50f`),
+packaged to install beside YasminS5 and KytyPS5. It adds:
+
+- **PS5 `.pkg` installation** (＋ in the library, or Settings → Game folders) to internal storage, an SD card or a
+  USB drive. The package is extracted to `<games folder>/<TITLE_ID>`; the installation runs in the background and can
+  be cancelled. Only unencrypted (debug/fake) PS5 packages work. No keys are included; encrypted retail packages and
+  PS4 packages are refused. An SD card must be exFAT.
+- **Its own app id**, `com.yasmins5org.app`, and games folder, `YasminS5Org/games`. Games in `YasminS5/games` and
+  `KytyPS5/games` are found too, on every storage volume.
+
+APKs are built by the *Android APK* workflow on the `yasmins5org` branch. The package extractor is built from pinned
+sources of [pkg-to-anyps5](https://github.com/awake-devel/pkg-to-anyps5) and
+[pkg-extractor-android](https://github.com/not-so-vishal/pkg-extractor-android), as integrated by
+[KytyPS5 Plus](https://github.com/erickmendes22/KytyPS5Plus-Android). It is GPL-3.0-or-later and ships as a separate
+library, because the emulator core is GPL-2.0-only.
+
+The upstream README follows.
+
+---
+
 # KytyPS5 Android
 
 [![Platform](https://img.shields.io/badge/platform-Android%20ARM64-3DDC84.svg)](#requirements)

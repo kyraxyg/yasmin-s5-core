@@ -44,6 +44,7 @@ sealed interface ScanResult {
 
 object GameLibrary {
     private const val TAG = "GameLibrary"
+    const val EBOOT = "eboot.bin"
     const val PARAM_JSON = "sce_sys/param.json"
     const val PARAM_SFO = "sce_sys/param.sfo"
     const val ICON = "sce_sys/icon0.png"

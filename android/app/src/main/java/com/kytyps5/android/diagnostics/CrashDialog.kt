@@ -12,7 +12,7 @@ import com.kytyps5.android.ui.dp
 
 /**
  * "The game closed because of an error": the error text from the emulator log with Save log (a zip in
- * Downloads/KytyPS5), Share and Close. Closing clears the run marker so the report is shown once.
+ * Downloads/YasminS5Org), Share and Close. Closing clears the run marker so the report is shown once.
  * Same shape as CapyPS5's crash dialog (github.com/Ghael-V/CapyPS5, GPL-2.0).
  */
 object CrashDialog {

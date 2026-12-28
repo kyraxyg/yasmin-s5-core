@@ -34,7 +34,22 @@ val kytyJniLibsDir: File = layout.projectDirectory.dir("src/main/jniLibs/arm64-v
 val validationLayerName = "libVkLayer_khronos_validation.so"
 val validationLayer: File? = providers.gradleProperty("kytyValidationLayer").orNull?.let { file(it) }
 
+// The PS5 package extractor (GPL-3.0-or-later) is built from pinned sources and stays a library of its
+// own: the emulator core is GPL-2.0-only and never links it.
+val buildPs5Extractor = tasks.register<Exec>("buildPs5Extractor") {
+    val script = rootProject.file("../scripts/android/build-ps5-extractor.sh")
+    inputs.file(script)
+    inputs.file(rootProject.file("../scripts/android/patch_ps5_progress.py"))
+    outputs.file(kytyJniLibsDir.resolve("libps5extract.so"))
+    workingDir(rootProject.file(".."))
+    val ndk = System.getenv("ANDROID_NDK") ?: System.getenv("ANDROID_NDK_HOME")
+        ?: androidComponents.sdkComponents.sdkDirectory.get().asFile.resolve("ndk/28.2.13676358").absolutePath
+    environment("ANDROID_NDK", ndk)
+    commandLine("bash", script.absolutePath)
+}
+
 val syncKytyNativeLibs = tasks.register("syncKytyNativeLibs") {
+    dependsOn(buildPs5Extractor)
     description = "Copies the emulator's native libraries into src/main/jniLibs/arm64-v8a (if present)."
     kytyNativeLibs.forEach { (name, source) ->
         inputs.files(source).optional().withPropertyName("kytyNative_$name")
@@ -130,7 +145,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kytyps5.android"
+        applicationId = "com.yasmins5org.app"
         minSdk = 31
         targetSdk = 35
         // CI passes -PkytyVersionCode=<run number> -PkytyVersionName=<tag or 0.1.0-nightly.N> so every

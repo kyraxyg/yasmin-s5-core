@@ -23,6 +23,8 @@ interface SettingsHost {
     /** The app's own games folder (always scanned), created on demand. */
     fun appGamesFolder(): String
     fun rescanGames()
+    /** Picks and installs a PS5 .pkg, or offers to cancel the running installation. */
+    fun installPackage()
     fun grantAllFilesAccess()
     fun exportLog()
     fun nativeLibraryStatus(): String

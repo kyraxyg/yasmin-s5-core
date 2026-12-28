@@ -50,12 +50,12 @@ class CrashReports(private val context: Context) {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/KytyPS5")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/YasminS5Org")
         }
         val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: throw IOException("Downloads is not writable")
         context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw IOException("cannot open $uri")
-        "Download/KytyPS5/$name"
+        "Download/YasminS5Org/$name"
     }
 
     /** Writes the bundle into shared_logs and returns a share-sheet intent for it. */

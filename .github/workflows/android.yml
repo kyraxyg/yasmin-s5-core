@@ -1,11 +1,10 @@
 name: Android APK
 
-# Every push to android-boot-wip builds the APK and refreshes the rolling "nightly" pre-release;
-# a v* tag publishes a versioned pre-release. Signing uses the repository's KYTY_* secrets.
+# Every push to yasmins5org builds the signed "YasminS5 Org" APK (com.yasmins5org.app) and keeps it as a
+# run artifact. No GitHub release or tag is touched: this branch shares its repository with YasminS5.
 on:
   push:
-    branches: [ android-boot-wip ]
-    tags: [ 'v*' ]
+    branches: [ yasmins5org ]
     paths-ignore: [ 'docs/**', '**.md' ]
   workflow_dispatch:
 
@@ -14,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   NDK_VERSION: 28.2.13676358
@@ -29,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Free disk space
         run: |
@@ -101,23 +100,44 @@ jobs:
       - name: Version
         id: version
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            name="${GITHUB_REF_NAME#v}"; tag="$GITHUB_REF_NAME"
-          else
-            name="0.1.0-nightly.${GITHUB_RUN_NUMBER}"; tag="nightly"
-          fi
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=0.1.0-org.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
 
-      - name: Signing key
+      # Preferred: the repository's KYTY_* secrets. Without them the key YasminS5 keeps in the Actions
+      # cache is used, or created once. Losing that cache changes the certificate, and Android then
+      # requires uninstalling the previous APK first.
+      - name: Signing key from secrets
         env:
           KEYSTORE_B64: ${{ secrets.KYTY_KEYSTORE_B64 }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "KYTY_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
+
+      - name: Restore fork signing key
+        if: env.KYTY_KEYSTORE_FILE == ''
+        id: fork_key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/fork-signing.keystore
+          key: fork-signing-v1
+
+      - name: Create fork signing key on first use
+        if: env.KYTY_KEYSTORE_FILE == '' && steps.fork_key.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/fork-signing.keystore -storetype PKCS12 \
+            -storepass android -keypass android -alias androiddebugkey -dname 'CN=Fork test build' \
+            -keyalg RSA -keysize 3072 -validity 10000
+          echo "::warning::New fork signing key created. APKs signed with an earlier key must be uninstalled first."
+
+      - name: Save fork signing key
+        if: env.KYTY_KEYSTORE_FILE == '' && steps.fork_key.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/fork-signing.keystore
+          key: fork-signing-v1
 
       - name: Unit tests and APK
         working-directory: android
@@ -126,47 +146,37 @@ jobs:
           KYTY_KEY_ALIAS: ${{ secrets.KYTY_KEY_ALIAS }}
           KYTY_KEY_PASSWORD: ${{ secrets.KYTY_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
+          if [ -z "${KYTY_KEYSTORE_FILE:-}" ]; then
+            export KYTY_KEYSTORE_FILE="$HOME/.android/fork-signing.keystore"
+            export KYTY_KEYSTORE_PASSWORD=android KYTY_KEY_ALIAS=androiddebugkey KYTY_KEY_PASSWORD=android
+          fi
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           ./gradlew --no-daemon testDebugUnitTest assembleRelease \
             -PkytyNativeDir="$RUNNER_TEMP/native" \
             -PkytyVersionCode=${{ steps.version.outputs.code }} \
             -PkytyVersionName=${{ steps.version.outputs.name }}
-          out=app/build/outputs/apk/release
-          apk=$(ls $out/*.apk | head -1)
-          mv "$apk" "$GITHUB_WORKSPACE/KytyPS5-Android-${{ steps.version.outputs.name }}.apk"
+          mv app/build/outputs/apk/release/*.apk "$GITHUB_WORKSPACE/YasminS5-Org-${{ steps.version.outputs.name }}.apk"
           rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Check the package
+        run: |
+          set -euo pipefail
+          apk=$(ls YasminS5-Org-*.apk)
+          tools="$ANDROID_SDK_ROOT/build-tools/$(ls "$ANDROID_SDK_ROOT/build-tools" | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -E "^package:|^application-label:|^native-code:" badging.txt
+          grep -q "^package: name='com.yasmins5org.app'" badging.txt
+          unzip -l "$apk" > files.txt
+          for lib in libmain libSDL3 libps5extract libhook_impl libmain_hook libfile_redirect_hook libgsl_alloc_hook; do
+            grep -q "lib/arm64-v8a/$lib.so" files.txt || { echo "::error::$lib.so is missing"; exit 1; }
+          done
+          grep -q 'assets/gpu_drivers/.*\.zip' files.txt || { echo "::error::The bundled GPU driver is missing"; exit 1; }
+          sha256sum "$apk"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KytyPS5-Android-${{ steps.version.outputs.name }}
-          path: KytyPS5-Android-*.apk
-
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          NAME: ${{ steps.version.outputs.name }}
-        run: |
-          apk="KytyPS5-Android-${NAME}.apk"
-          sha=$(sha256sum "$apk" | cut -d' ' -f1)
-          {
-            echo "Automatic build of \`${GITHUB_SHA::8}\` ($(git log -1 --format=%s))."
-            echo
-            echo "Install **${apk}**. The Turnip GPU driver is bundled. Nightlies install over each other."
-            echo "Coming from v0.1.0-alpha? Uninstall it once first; it was signed with a different key."
-            echo "SHA-256: \`${sha}\`"
-            echo
-            echo "Status, roadmap and how to help: [docs/android](https://github.com/${GITHUB_REPOSITORY}/tree/android-boot-wip/docs/android)."
-            echo
-            echo "Recent changes:"
-            git log -15 --format='- %s (%h)' --no-merges
-          } > notes.md
-          if [ "$TAG" = nightly ]; then
-            gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
-            gh release create nightly "$apk" --target "$GITHUB_SHA" --prerelease \
-              --title "Nightly (${NAME})" --notes-file notes.md
-          else
-            gh release create "$TAG" "$apk" --prerelease --title "KytyPS5 Android ${TAG}" \
-              --notes-file notes.md || gh release upload "$TAG" "$apk" --clobber
-          fi
+          name: YasminS5-Org-${{ steps.version.outputs.name }}
+          path: YasminS5-Org-*.apk

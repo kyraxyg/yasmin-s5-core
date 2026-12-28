@@ -20,14 +20,14 @@
 #   DEVICE_DIR       scratch dir on the device (default /data/local/tmp/kyty-shadercheck)
 #   DEVICE_LOCK      optional lock command serializing device use, called as
 #                    "$DEVICE_LOCK acquire|release $DEVICE_LOCK_NAME"
-#   APP_ID           application id (default com.kytyps5.android)
+#   APP_ID           application id (default com.yasmins5org.app)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUILD="$ROOT/_Build/android"
 PULL=1
 KEEP=0
-APP_ID="${APP_ID:-com.kytyps5.android}"
+APP_ID="${APP_ID:-com.yasmins5org.app}"
 DEVICE_DIR="${DEVICE_DIR:-/data/local/tmp/kyty-shadercheck}"
 NDK="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/28.2.13676358}"
 

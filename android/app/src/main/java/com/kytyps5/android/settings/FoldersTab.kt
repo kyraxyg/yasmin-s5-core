@@ -19,8 +19,15 @@ object FoldersTab {
         val host = env.host
         addView(
             OptionRow.option(
-                activity, "Main folder", "Where KytyPS5 looks for game dumps (up to three folders deep).",
+                activity, "Main folder", "Where the launcher looks for game dumps (up to three folders deep).",
                 folderRow(activity, host.gamesRoot(), null),
+            ),
+        )
+        addView(
+            OptionRow.option(
+                activity, "Install a PS5 package",
+                "Extracts a .pkg into a games folder. Progress is shown in the library and in a notification.",
+                Buttons.secondary(activity, "Install .pkg") { host.installPackage() },
             ),
         )
         addView(OptionRow.sectionHeader(activity, "More folders"))

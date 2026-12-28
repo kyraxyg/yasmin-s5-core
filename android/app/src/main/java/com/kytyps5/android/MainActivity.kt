@@ -30,10 +30,12 @@ import com.kytyps5.android.library.GameOptionsDialog
 import com.kytyps5.android.library.GameRoots
 import com.kytyps5.android.library.LibraryActions
 import com.kytyps5.android.library.LibraryScreen
+import com.kytyps5.android.pkg.PkgInstallController
 import com.kytyps5.android.presets.GamePresets
 import com.kytyps5.android.settings.SettingsHost
 import com.kytyps5.android.settings.SettingsScope
 import com.kytyps5.android.settings.SettingsScreen
+import com.kytyps5.android.ui.ChoiceDialog
 import com.kytyps5.android.ui.ModalDialog
 import com.kytyps5.android.ui.Theme
 import com.kytyps5.android.ui.dp
@@ -58,6 +60,7 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
     private lateinit var covers: CoverLoader
     private lateinit var heroArt: CoverLoader
     private lateinit var crashReports: CrashReports
+    private lateinit var packages: PkgInstallController
     private val nav = NavStack()
     private var firstRunShown = false
     private var crashDialog: android.app.Dialog? = null
@@ -81,6 +84,9 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
         covers = CoverLoader(targetPx = dp(Theme.TILE_SELECTED))
         heroArt = CoverLoader(targetPx = HERO_ART_PX)
         crashReports = CrashReports(this)
+        packages = PkgInstallController(
+            this, { settings.gamesRoot }, ::grantAllFilesAccess, ::showProgress, ::showMessage, ::rescanGames,
+        )
         nav.push { key -> settingsScreen?.onNav(key) ?: library.onNav(key) }
         root = FrameLayout(this).apply {
             background = Theme.nightSky()
@@ -107,7 +113,7 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
             this,
             "Switched back to the system driver",
             "The GPU driver \"${revert.driverName}\" stopped the emulator during startup ${revert.failedLaunches} times in a row, " +
-                "so KytyPS5 turned it off and will use the system driver instead. " +
+                "so ${getString(R.string.app_name)} turned it off and will use the system driver instead. " +
                 "You can select it again under Settings > GPU driver.",
             button = "Got it",
         )
@@ -133,6 +139,12 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
         scanGames()
         settingsScreen?.rebuildPanel()
         showStartupDialogs()
+        packages.attach()
+    }
+
+    override fun onPause() {
+        packages.detach()
+        super.onPause()
     }
 
     /** A crash of the last run is reported first; the games-folder prompt only on the very first start. */
@@ -303,6 +315,14 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
 
     override fun chooseFolder() = chooseGamesFolder()
 
+    override fun installPackage() = packages.open()
+
+    override fun addGames() {
+        ChoiceDialog.show(this, "Add games", listOf("Install PS5 package (.pkg)", "Choose games folder"), selected = -1) {
+            if (it == 0) installPackage() else chooseFolder()
+        }
+    }
+
     private fun pickFolder(requestCode: Int) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         StoragePaths.nearestExistingFolder(settings.gamesRoot)
@@ -322,6 +342,10 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
             data?.data?.let(drivers::onPicked)
             return
         }
+        if (requestCode == PkgInstallController.REQUEST_PICK_PKG) {
+            if (resultCode == RESULT_OK) data?.data?.let(packages::onPicked)
+            return
+        }
         val isFolderRequest = requestCode == REQUEST_PICK_GAMES_FOLDER || requestCode == REQUEST_ADD_GAMES_FOLDER
         if (!isFolderRequest || resultCode != RESULT_OK) return
         val path = data?.data?.let(StoragePaths::treeUriToPath)
@@ -338,7 +362,7 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
     /** Scans every games folder off the main thread. Only the most recent request may update the list. */
     private fun scanGames() {
         val request = ++scanRequest
-        val roots = GameRoots.all(settings.gamesRoot, settings.extraGameFolders, appGamesFolder())
+        val roots = GameRoots.all(settings.gamesRoot, settings.extraGameFolders, appGamesFolder(), detectedGameFolders())
         showMessage("Scanning ${roots.size} folder${if (roots.size == 1) "" else "s"} ...")
         worker.execute {
             val result = GameRoots.merge(roots.map { GameLibrary.scan(it) })
@@ -347,6 +371,10 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
             }
         }
     }
+
+    /** Games on an SD card or USB drive, and those of the YasminS5 and KytyPS5 apps, are found without adding a folder. */
+    private fun detectedGameFolders(): List<File> =
+        StorageVolumes.extraRoots(StorageVolumes.list(this).map { it.root }, settings.gamesRoot)
 
     private fun renderScan(result: ScanResult) {
         games = (result as? ScanResult.Found)?.games.orEmpty()
@@ -379,9 +407,14 @@ class MainActivity : Activity(), SettingsHost, LibraryActions, FirstRunActions {
         }
     }
 
-    private fun showMessage(text: String) {
+    /** Status line only: it changes too often for a toast. */
+    private fun showProgress(text: String) {
         lastStatus = text
         library.setStatus(text)
+    }
+
+    private fun showMessage(text: String) {
+        showProgress(text)
         if (settingsScreen != null) Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
 
